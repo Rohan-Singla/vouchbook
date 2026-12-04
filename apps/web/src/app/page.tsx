@@ -6,10 +6,10 @@ import { Markets } from "@/components/markets";
 export const instant = false;
 
 const STEPS = [
-  ["A creator makes a call", "A price call from X, like “SOL above $70 by Friday”, is listed with a threshold, a deadline and the exact pool that settles it. The creator's words and the terms are written on-chain."],
-  ["Back them or fade them", "During the challenge, stake on the creator being right or wrong. The stakes on each side set the opening odds. If nobody takes the other side, everyone is refunded."],
-  ["It becomes a live market", "When the challenge closes, the pot seeds a pm-AMM market. Anyone can buy either side until the settlement window opens, and the odds move with every trade."],
-  ["CoinGecko settles it", "After the deadline, the average of CoinGecko's 1-minute candles decides YES or NO. The price and the evidence are recorded on-chain, and winners claim."],
+  ["A creator makes a call", "A price call from X, like “SOL above $70 by Friday”, is listed as a Yes/No market with a price line, a deadline and the exact pool that resolves it. The creator's words and the terms are written on-chain."],
+  ["Back them or fade them", "In the pre-market, buy Back if you think the creator is right or Fade if not. Early orders set the opening odds. If one side gets no orders, everyone is refunded."],
+  ["It becomes a live market", "When the pre-market ends, its pool seeds a pm-AMM market. Anyone can buy or sell Yes and No shares until trading ends, and the odds move with every trade."],
+  ["CoinGecko resolves it", "At the deadline, the average of CoinGecko's 1-minute candles decides Yes or No. The price and the evidence are recorded on-chain, and winners claim."],
 ];
 
 // The steps walk through the phase colours: listing, challenge, live market, settlement.
@@ -21,8 +21,8 @@ const STEP_TONE = [
 ];
 
 const FAIR = [
-  ["Terms can't move", "Threshold, deadline, pool and settlement rule are hashed and stored on Solana before anyone stakes. The page re-checks the hash in your browser."],
-  ["One trade can't flip it", "Settlement is the mean of several 1-minute closes, not a single print, and trading stops before the window opens."],
+  ["Terms can't move", "Price line, deadline, pool and resolution rule are hashed and stored on Solana before anyone trades. The page re-checks the hash in your browser."],
+  ["One trade can't flip it", "The result is the mean of several 1-minute closes, not a single print, and trading stops before that window opens."],
   ["Evidence you can open", "Every resolution stores the public CoinGecko URL it read and a hash of the response, so anyone can check the number."],
 ];
 
@@ -38,8 +38,8 @@ export default function Landing() {
             <span className="font-serif font-normal italic text-back">Now they stand behind them.</span>
           </h1>
           <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-paper-2">
-            Vouchbook turns a call on X into a market with a deadline. The creator stakes on their own take, you back them or fade
-            them, and real price data from CoinGecko settles who was right.
+            Vouchbook turns a call on X into a market with a deadline. The creator puts money on their own call, you back them or fade
+            them, and real price data from CoinGecko decides who was right.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/markets" className="rounded-[4px] bg-back px-5 py-3 text-sm font-semibold text-on-accent hover:bg-back/90">

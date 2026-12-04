@@ -252,7 +252,7 @@ export function SubmitForm() {
               )}
               <p className="mt-2 text-xs text-paper-3">
                 Pools from CoinGecko&apos;s on-chain data, deepest first. Only coins CoinGecko lists can be used, which keeps out copycat
-                tokens with the same ticker, and pools under $50k of liquidity are refused so one trade cannot move the settlement price.
+                tokens with the same ticker, and pools under $50k of liquidity are refused so one trade cannot move the resolution price.
               </p>
             </>
           )}
@@ -269,7 +269,7 @@ export function SubmitForm() {
                     onClick={() => setSide(s)}
                     className={`py-2 text-sm ${side === s ? "bg-paper text-ink" : "bg-ink-2 text-paper-2 hover:text-paper"}`}
                   >
-                    {s === "yes" ? "Above" : "Not above"}
+                    {s === "yes" ? "Above" : "Below"}
                   </button>
                 ))}
               </div>
@@ -294,7 +294,7 @@ export function SubmitForm() {
               />
             </label>
             <label className="block">
-              <span className="label">Challenge lasts</span>
+              <span className="label">Pre-market lasts</span>
               <select
                 value={challengeMins}
                 onChange={(e) => setChallengeMins(Number(e.target.value))}
@@ -306,7 +306,7 @@ export function SubmitForm() {
               </select>
             </label>
             <label className="block">
-              <span className="label">Settlement average</span>
+              <span className="label">Resolution price</span>
               <select
                 value={windowMins}
                 onChange={(e) => setWindowMins(Number(e.target.value))}
@@ -327,7 +327,7 @@ export function SubmitForm() {
           <p className="mt-3 text-lg leading-snug">
             {pool && above ? (
               <>
-                {post ? `@${post.author.handle}` : "The creator"} says {pool.symbol} {side === "yes" ? "ends above" : "does not end above"} ${above} at{" "}
+                {post ? `@${post.author.handle}` : "The creator"} says {pool.symbol} {side === "yes" ? "ends above" : "ends at or below"} ${above} at{" "}
                 {Number.isFinite(deadlineTs) ? shortTime(deadlineTs) : "…"}.
               </>
             ) : (
@@ -336,8 +336,8 @@ export function SubmitForm() {
           </p>
           {pool && Number.isFinite(deadlineTs) && (
             <p className="mt-3 text-xs leading-relaxed text-paper-2">
-              Settles on the {windowMins}-minute average of {pool.name} on CoinGecko ending {fullTime(deadlineTs)}. Backers and faders have{" "}
-              {CHALLENGE.find(([m]) => m === challengeMins)?.[1]} to take a side once it is listed.
+              Resolves on the {windowMins}-minute average of {pool.name} on CoinGecko ending {fullTime(deadlineTs)}. The pre-market runs for{" "}
+              {CHALLENGE.find(([m]) => m === challengeMins)?.[1]} once it is listed, then it trades live.
             </p>
           )}
           <button
@@ -367,7 +367,7 @@ export function SubmitForm() {
                 <li key={s.id} className="py-3 text-sm">
                   <div className="flex items-center justify-between gap-3">
                     <span>
-                      @{s.handle}: {s.asset} {s.side === "yes" ? "above" : "not above"} ${s.above}
+                      @{s.handle}: {s.asset} {s.side === "yes" ? "above" : "at or below"} ${s.above}
                     </span>
                     <StatusChip s={s} />
                   </div>

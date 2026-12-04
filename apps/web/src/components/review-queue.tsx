@@ -148,7 +148,7 @@ function Card({ s, onAct }: { s: Submission; onAct: (id: string, a: "approve" | 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-lg font-medium">
-            {s.asset} {s.side === "yes" ? "above" : "not above"} ${s.above} at {fullTime(s.deadlineTs)}
+            {s.asset} {s.side === "yes" ? "above" : "at or below"} ${s.above} at {fullTime(s.deadlineTs)}
           </p>
           <p className="mt-1 text-sm text-paper-2">
             @{s.handle} says {s.side === "yes" ? "yes" : "no"} · {s.poolName} · liquidity {usdNum(s.liquidityUsd)}
@@ -198,7 +198,7 @@ function Card({ s, onAct }: { s: Submission; onAct: (id: string, a: "approve" | 
             <li>The post really calls {s.asset} {s.side === "yes" ? "above" : "below"} ${s.above} by about this time.</li>
             <li>The quote is the creator&apos;s words, not a paraphrase that changes the call.</li>
             <li>
-              The challenge would close around {fullTime(commitEnd)} if approved now, well before the deadline.
+              The pre-market would end around {fullTime(commitEnd)} if approved now, well before the deadline.
             </li>
           </ul>
         </div>

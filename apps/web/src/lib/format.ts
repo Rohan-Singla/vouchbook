@@ -86,5 +86,8 @@ export const clockTime = (ts: number) => parts(ts, { hour: "numeric", minute: "2
 export const dayLabel = (ts: number) => parts(ts, { month: "short", day: "numeric" });
 export const zoneLabel = () => zoneName();
 
+/** A share price from a probability: 0.29 -> "29¢". */
+export const cents = (p: number) => `${Math.round(p * 100)}¢`;
+
 /** Signed mUSDC amount: "+12.40" / "-3.00". */
 export const signed = (n: number) => `${n >= 0 ? "+" : "-"}${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

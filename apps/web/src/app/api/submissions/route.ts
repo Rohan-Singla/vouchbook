@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
   if (!/^[A-Z0-9]{1,16}$/.test(asset)) return bad("pick a token");
   if (!safeSegment(b.pool ?? "")) return bad("pick a pool");
   const side = b.side === "no" ? "no" : b.side === "yes" ? "yes" : null;
-  if (!side) return bad("say whether the creator expects above or below");
+  if (!side) return bad("say whether the creator predicts above or below");
 
   let threshold;
   try {
@@ -73,13 +73,13 @@ export async function POST(req: NextRequest) {
   const challengeSecs = Math.round(Number(b.challengeMins) * 60);
   const windowSecs = Math.round(Number(b.windowMins ?? 5) * 60);
   const deadlineTs = Number(b.deadlineTs);
-  if (!(challengeSecs >= 600 && challengeSecs <= 7 * 86400)) return bad("the challenge must last between 10 minutes and 7 days");
-  if (![60, 300, 600, 900].includes(windowSecs)) return bad("the settlement window must be 1, 5, 10 or 15 minutes");
+  if (!(challengeSecs >= 600 && challengeSecs <= 7 * 86400)) return bad("the pre-market must last between 10 minutes and 7 days");
+  if (![60, 300, 600, 900].includes(windowSecs)) return bad("the resolution average must be 1, 5, 10 or 15 minutes");
   if (!Number.isInteger(deadlineTs) || deadlineTs % 60 !== 0) return bad("the deadline must be on a whole minute");
   if (deadlineTs > now + 90 * 86400) return bad("the deadline must be within 90 days");
   // Review takes time, so leave a day of slack on top of the on-chain launch rule.
   const live = deadlineTs - windowSecs - (now + challengeSecs);
-  if (live < MIN_LIVE_SECS_AT_LAUNCH + 3600) return bad("leave at least an hour of live trading between the challenge and the deadline, plus time for review");
+  if (live < MIN_LIVE_SECS_AT_LAUNCH + 3600) return bad("leave at least an hour of live trading between the pre-market and the deadline, plus time for review");
 
   let pool: { name: string; liquidity: number; base: string };
   try {
@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
     return bad("could not read that pool from CoinGecko");
   }
   if (pool.base !== asset) return bad(`${pool.name} prices ${pool.base || "another token"}, not ${asset}; pick a pool where ${asset} is the base`);
-  if (pool.liquidity < MIN_LIQUIDITY) return bad(`${pool.name} has $${Math.round(pool.liquidity).toLocaleString()} of liquidity; the minimum is $50,000 so one trade cannot move the settlement`);
+  if (pool.liquidity < MIN_LIQUIDITY) return bad(`${pool.name} has $${Math.round(pool.liquidity).toLocaleString()} of liquidity; the minimum is $50,000 so one trade cannot move the resolution price`);
 
   let submitter: string | null = null;
   if (b.submitter) {

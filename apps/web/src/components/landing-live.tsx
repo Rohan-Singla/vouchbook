@@ -12,8 +12,8 @@ export function LandingStats() {
   const stats: [string, string][] = [
     ["Markets", takes ? String(takes.length) : "…"],
     ["Open now", takes ? String(takes.filter((t) => OPEN.includes(t.phase)).length) : "…"],
-    ["Staked", takes ? `${Math.round(takes.reduce((s, t) => s + t.backTotal + t.fadeTotal, 0)).toLocaleString("en-US")} mUSDC` : "…"],
-    ["Creators right", takes ? (settled.length ? `${called} of ${settled.length}` : "none settled") : "…"],
+    ["Volume", takes ? `${Math.round(takes.reduce((s, t) => s + t.backTotal + t.fadeTotal, 0)).toLocaleString("en-US")} mUSDC` : "…"],
+    ["Creators right", takes ? (settled.length ? `${called} of ${settled.length}` : "none resolved yet") : "…"],
   ];
   return (
     <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule md:grid-cols-4">

@@ -6,9 +6,9 @@ import { MarketCard } from "./market-card";
 
 const FILTERS: { key: string; label: string; phases: Take["phase"][] | null }[] = [
   { key: "all", label: "All", phases: null },
-  { key: "open", label: "Open to challenge", phases: ["challenge", "launching"] },
+  { key: "open", label: "Pre-market", phases: ["challenge", "launching"] },
   { key: "live", label: "Live", phases: ["live", "observing", "resolving"] },
-  { key: "settled", label: "Settled", phases: ["resolved", "refunded", "void", "cancelled"] },
+  { key: "settled", label: "Resolved", phases: ["resolved", "refunded", "void", "cancelled"] },
 ];
 
 // Open and live markets first, soonest clock first; settled last, newest first.

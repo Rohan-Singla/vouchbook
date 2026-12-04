@@ -3,70 +3,107 @@
 **Creators make price calls on X. Here they have to stand behind them.**
 
 Vouchbook turns a creator's call ("SOL closes above $70 on Friday", "WIF reclaims 14 cents
-before the hour is out") into a market with a deadline and a named price source. The creator backs
-their own take with a stake. Followers back it or fade it. When the challenge closes, the pot
-becomes a live pm-AMM market anyone can trade until the deadline. A CoinGecko price settles it, and
-the take keeps a permanent receipt: who called it, who took each side, and what happened.
+before the hour is out") into a Yes/No prediction market with a deadline and a named price source.
+The creator puts money on their own call. Followers **back** them (agree) or **fade** them
+(disagree). After a short pre-market, the pool becomes a live pm-AMM market anyone can trade until
+the deadline. CoinGecko price data resolves it, and the market keeps a permanent receipt: who
+called it, who took each side, and what happened.
 
 Built on **Solana devnet** for the Solana Perps and Prediction Markets hackathon (main track and the
 pm-AMM bounty) and the CoinGecko Long Tail hackathon. Everything uses play money.
+
+## Words we use
+
+| Term | Meaning |
+|---|---|
+| **Back** / **Fade** | Buy the creator's side / buy the other side |
+| **Yes** / **No** | The two outcomes. "Will SOL be above $66 on Dec 5, 7:04 AM?" resolves Yes only if the price is strictly above the line |
+| **Price line** | The level in the question ($66) |
+| **Pre-market** | The first phase. Early orders on both sides set the opening odds. If one side gets no orders, everyone is refunded |
+| **Live** | The pm-AMM market is open; buy or sell Yes and No shares at the current price |
+| **Resolving** | Trading has stopped and the resolution price is being measured |
+| **Resolved** | The outcome is recorded on-chain; winners claim |
+| **Chance** | The current probability that the creator is right. A share costs that many cents (29% = 29¢) and pays 1 mUSDC if it wins |
+| **Volume** | mUSDC put into the market's pre-market |
+| **mUSDC** | pm-AMM's devnet test dollar. It has no value |
 
 ## Try it
 
 Open the app, and a devnet wallet is created in your browser and funded automatically (1,000 mUSDC
 from the pm-AMM faucet, plus a little SOL for fees from our sponsor). There is nothing to install.
 Or connect Phantom, Solflare or Backpack (set to devnet) from the wallet menu and use "Get test
-funds". mUSDC is pm-AMM's devnet test dollar and has no value.
+funds".
 
-1. Pick a market on `/markets`. **Open for challenge** takes accept stakes; **Live** takes trade.
-2. Choose **Back @creator** or **Fade**, enter an amount, and confirm. No wallet popups.
-3. Watch the odds move. After the deadline the take settles on its own.
-4. If your side won, claim from the take page. The page turns into a receipt you can share on X.
+1. Click **Start trading**, or pick a market on `/markets`. **Pre-market** markets take early
+   orders; **Live** markets trade.
+2. Choose **Back** or **Fade**, enter an amount, and confirm.
+3. Watch the odds move. After the deadline the market resolves on its own.
+4. If your side won, claim from the market page. The page turns into a receipt you can share on X.
 
-`/create` lets anyone propose a market from an X post: the post is read through X's public embed
-data, the token is picked with CoinGecko's on-chain search (only coins CoinGecko lists, pools with at
-least $50k of liquidity), and the terms are checked. A reviewer approves or rejects it at `/review`,
-and the keeper opens approved ones on-chain, so the curator key never leaves the keeper.
-Creating a market needs an X login (through Privy) on `/create`; when the logged-in account is the post's author,
-the submission is marked as theirs for the reviewer and the market shows "confirmed by the creator".
-`/creator/<handle>` shows a creator's record (hit rate, the odds the market gave them, what backing
-them returned) and their reach on X (followers, posts and recent engagement from X's public embed data, which
-is unofficial and best effort). `/portfolio` shows your positions, cost, value and P&L, read from your wallet's mUSDC transactions
-on-chain, so it is the same in any browser. `/leaderboard` ranks creators by calls they got right
-and traders by realised P&L on finished markets. `/creator/<handle>` lists every market we have
-listed for that creator, settled or not.
+### Create a market
 
-## How a take works
+`/create` turns an X post into a market. You connect your X account first (through Privy), so the
+reviewer knows who asked for it. Then:
+
+1. Paste the post link. The post and its author are read through X's public embed data.
+2. Pick the token with CoinGecko's on-chain search. Only coins CoinGecko lists can be used (this
+   keeps out copycat tokens with the same ticker), and pools under $50k of liquidity are refused.
+3. Set the price line, whether the creator predicts above or below, the deadline, how long the
+   pre-market lasts and how long the resolution average is.
+4. A reviewer approves or rejects it at `/review`, and the keeper opens approved markets on-chain
+   within a minute, so the curator key never leaves the keeper.
+
+If the connected X account wrote the post, the request is marked as the creator's own, and the
+market shows **confirmed by the creator**. Anyone else's request is a community submission, which
+the creator can confirm later by connecting X and submitting the same post.
+
+### Other pages
+
+- `/creator/<handle>`: the creator's record on Vouchbook (hit rate, the odds the market gave them,
+  what backing them returned), their reach on X (followers, posts, recent likes, from X's public
+  embed data, which is unofficial and best effort), and every market listed for them.
+- `/portfolio`: your positions, cost, value and P&L, read from your wallet's mUSDC transactions
+  on-chain, so it is the same in any browser.
+- `/leaderboard`: creators by calls they got right, traders by realised P&L on resolved markets.
+- Market cards and market pages show who made the call (avatar, followers, hit rate). Times are
+  shown in your own timezone with AM/PM. Light and dark themes.
+
+## How a market works
 
 ```
-challenge ──────────> live market ──────────> settlement window ──> deadline ──> settled
-creator backs,        pot becomes pm-AMM      trading closed;        CoinGecko   winners
-followers back/fade   liquidity; anyone       mean of 1-minute       price       claim
-(stakes set odds)     trades until window     closes is the price    recorded
+pre-market ─────────> live ─────────────────> resolving ─────────────> resolved
+early orders on       pool seeds a pm-AMM     trading stopped; the     outcome recorded,
+both sides set        market; anyone buys     mean of 1-minute         winners claim
+the opening odds      or sells Yes/No shares  closes is the price
 ```
 
-1. **Terms first.** Before anyone stakes, the take's terms (asset, CoinGecko pool, threshold,
-   deadline, settlement rule), the source post and the creator's exact words are written to our
+1. **Terms first.** Before anyone trades, the market's terms (token, CoinGecko pool, price line,
+   deadline, resolution rule), the source post and the creator's exact words are written to our
    `take_registry` program, together with a sha256 of the canonical terms. Editing or deleting the
-   post changes nothing. The take page recomputes the hash in your browser and shows whether it
+   post changes nothing. The market page recomputes the hash in your browser and shows whether it
    matches.
-2. **Challenge.** A pm-AMM **bet vault** collects stakes on both sides. Stakes set the opening
-   odds. If nobody takes the other side, every stake is refunded.
-3. **Live market.** When the challenge closes, the keeper launches the vault. Half the pot becomes
-   AMM liquidity (capped so a winning challenger can never get back less than their stake), and
-   anyone can buy the creator's side or the other side.
-4. **Settlement.** Trading closes when the settlement window opens, so nobody can trade while
-   already knowing part of the settlement price. After the deadline the resolver reads the pool's
-   1-minute candles from the CoinGecko API, records the price, the evidence URL and a hash of the
-   raw response on-chain, and the registry program works out YES or NO from the recorded price.
-5. **Receipt.** The take page becomes a receipt: settlement price, a CALLED IT or MISSED stamp,
-   evidence link, and a share card that unfurls on X.
+2. **Pre-market.** A pm-AMM **bet vault** collects early orders on both sides, and they set the
+   opening odds. These are positions recorded on-chain, not tokens; they are claimed after the
+   market resolves. If one side has no orders, everyone is refunded.
+3. **Live.** When the pre-market ends, the keeper launches the vault. Up to half the pool becomes
+   AMM liquidity, capped at the favourite side's share so a winning pre-market order never gets back
+   less than it put in; the rest is held back. Anyone can then buy or sell **Yes and No shares**,
+   which are SPL tokens in your wallet (pm-AMM gives them Metaplex names). Each trade pays a 2% fee,
+   split by pm-AMM between its protocol and the market authority, which for a bet vault is the
+   vault itself.
+4. **Resolving.** Trading stops when the resolution window opens, so nobody can trade while
+   already knowing part of the price. After the deadline the resolver reads the pool's 1-minute
+   candles from the CoinGecko API, records the price, the evidence URL and a hash of the raw
+   response on-chain, and the registry program works out Yes or No from the recorded price.
+5. **Resolved.** Pre-market winners split the vault's payout pool in proportion to what they put
+   in; each winning share pays 1 mUSDC. The market page becomes a receipt: resolution price, a
+   CALLED IT or MISSED stamp, evidence link, and a share card that unfurls on X.
 
 ## What is on-chain
 
 | Piece | Program | Ours? |
 |---|---|---|
-| Stakes, odds, live AMM, payouts, refunds, void | pm-AMM `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` (bet vaults) | no, integrated |
+| Pre-market orders, odds, live AMM, payouts, refunds, void | pm-AMM `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` (bet vaults) | no, integrated |
 | Terms, source post, creator quote, resolution evidence | `take_registry` `6DEH1jQgr5ZN2Wm11E4r99JFEVQsVQPkst5mmHSTbsgb` | yes (Anchor 1.2, sBPF v3) |
 
 `take_registry` instructions:
@@ -79,23 +116,24 @@ followers back/fade   liquidity; anyone       mean of 1-minute       price      
 | `record_resolution` | resolver | stores the observed price and evidence; the program derives the outcome |
 | `close_without_outcome` | curator | marks a take refunded, void or cancelled, each only in its valid window |
 
-Prices are stored as `mantissa × 10^expo`, so a BONK threshold of $0.000002 compares exactly.
+Prices are stored as `mantissa × 10^expo`, so a BONK price line of $0.000002 compares exactly.
 
 ## Why CoinGecko
 
 Creators on X mostly call long-tail tokens, not just SOL and BTC. CoinGecko's on-chain DEX data
-covers any token with a pool, so a take can be "$TOKEN above X" for tokens that no oracle lists.
+covers any token with a pool, so a market can be "$TOKEN above X" for tokens that no oracle lists.
 We use it in four places:
 
-- **Settlement:** `/onchain/networks/{network}/pools/{pool}/ohlcv/minute`. The rule is the mean of
+- **Resolution:** `/onchain/networks/{network}/pools/{pool}/ohlcv/minute`. The rule is the mean of
   the 5 one-minute closes ending at the deadline, so a single trade at the deadline cannot flip the
   outcome. A minute with no trades carries the previous close.
-- **Listing guard:** a take is refused if its pool has under $50k of liquidity.
-- **Price charts:** the take page charts the pool price (2H, 12H, 3D, 30D, with a hover readout) against the threshold, and every feed row shows the current price, 24h change and a sparkline. Pool name, DEX, liquidity and volume come from the same API.
+- **Listing guard:** token search keeps only coins CoinGecko lists (`coingecko_coin_id`), and a
+  market is refused if its pool has under $50k of liquidity.
+- **Price charts:** the market page charts the pool price (2H, 12H, 3D, 30D, with a hover readout) against the price line, and every market card shows the current price, 24h change and a sparkline. Pool name, DEX, liquidity and volume come from the same API.
 - **Evidence:** the public GeckoTerminal URL for the exact candles used, plus a hash of the raw
   response, recorded on-chain.
 
-We do not settle on the aggregated `/coins/{id}/market_chart/range` endpoint: 1-minute data there
+We do not resolve on the aggregated `/coins/{id}/market_chart/range` endpoint: 1-minute data there
 is Enterprise-only and CoinGecko documents that values may be revised for up to 2 days. The API key
 stays server-side (keeper and Next.js route handlers) and never reaches the browser.
 
@@ -104,7 +142,7 @@ stays server-side (keeper and Next.js route handlers) and never reaches the brow
 The resolver is a disclosed signing key run by the keeper. It cannot record a price and an outcome
 that disagree, because the program computes the outcome, and it publishes the evidence URL and
 hash. It is still trusted to report the price honestly. If it never resolves, the bet vault's void
-path refunds every stake after a grace period. Outside traders holding only one side get nothing
+path refunds every pre-market order pro-rata after a grace period. Outside traders holding only one side get nothing
 from a void; the UI says so.
 
 ## Repo
@@ -113,7 +151,7 @@ from a void; the UI says so.
 programs/take_registry/   Anchor program (Rust)
 services/keeper/          keeper loop, take:new CLI, CoinGecko price adapter (TypeScript)
 packages/shared/          program IDs, exact price encoding, canonical terms hash, IDL
-apps/web/                 Next.js 16 app (TypeScript): feed, take page, slip, receipts, share images
+apps/web/                 Next.js 16 app (TypeScript): markets, market page, trade panel, create and review, portfolio, leaderboard, share images
 spikes/bet-vault/         the first end-to-end devnet run of a bet vault (exploration code)
 ARCHITECTURE.md           design, and the decisions behind it
 brand.md                  design brief: palette, type, do and don't
@@ -136,6 +174,7 @@ pnpm install
 | `COINGECKO_API_KEY` | recommended | Analyst key. Without it the public GeckoTerminal host is used, with lower rate limits. |
 | `RPC_URL` | optional | devnet RPC; defaults to `https://api.devnet.solana.com` |
 | `CURATOR_KEY` / `RESOLVER_KEY` | optional | keypair names under `keys/`; both default to `curator` |
+| `VOUCHBOOK_URL` / `REVIEW_TOKEN` | for `/create` | where the web app runs, and the review token; the keeper opens approved markets from its queue |
 
 `apps/web/.env.local`
 
@@ -144,6 +183,9 @@ pnpm install
 | `COINGECKO_API_KEY` | recommended | used only by `/api/candles` and `/api/pool`, server-side |
 | `NEXT_PUBLIC_RPC_URL` | optional | devnet RPC for the browser; a free tier without `getProgramAccounts` works |
 | `SPONSOR_SECRET` | yes, for new visitors | JSON byte array of a devnet keypair that tops up burner wallets with fee SOL |
+| `REVIEW_TOKEN` | for `/create` | long random token for `/review` and the keeper (same value as the keeper's) |
+| `NEXT_PUBLIC_PRIVY_APP_ID` / `PRIVY_APP_SECRET` | for X login | Privy app with Twitter login and identity tokens on; without them `/create` runs with no login |
+| `SUBMISSIONS_FILE` | optional | where the review queue is stored (default `apps/web/data/submissions.json`; use a persistent disk in deployment) |
 
 Keypairs live in `keys/` (gitignored): `curator.json` must hold devnet SOL, since it creates bet
 vaults (~0.05 SOL each) and registers takes.
@@ -154,19 +196,19 @@ vaults (~0.05 SOL each) and registers takes.
 pnpm --filter @backtake/keeper start
 ```
 
-Every 15 seconds it walks every open take:
+Every 15 seconds it opens approved markets from the review queue and walks every open market:
 
 | State | Action |
 |---|---|
-| challenge closed, both sides staked | `launchBetVault` (must happen while more than 5 minutes of trading remain) |
-| challenge closed, cannot launch | mark the take refunded; challengers reclaim their stakes |
+| pre-market ended, both sides have orders | `launchBetVault` (must happen while more than 5 minutes of trading remain) |
+| pre-market ended, cannot launch | mark the market refunded; everyone reclaims their orders |
 | deadline + 90 s passed | read CoinGecko, `resolveBetVault`, `record_resolution`, `settleBetVault` |
-| no usable price for 6 hours | mark the take void; the bet vault refunds everyone after its grace period |
+| no usable price for 6 hours | mark the market voided; the bet vault refunds everyone after its grace period |
 
 Every step is re-derived from chain state, so a crash or restart mid-step is safe. Logs go to
 `services/keeper/keeper.log`.
 
-### Open a take
+### Open a market from the command line
 
 ```bash
 pnpm --filter @backtake/keeper take:new \
@@ -176,8 +218,9 @@ pnpm --filter @backtake/keeper take:new \
   --deadline 2026-12-06T00:00Z --challenge-mins 60
 ```
 
-Options: `--deadline +30m` for relative deadlines, `--side no` when the creator's call is "below",
-`--creator-wallet <pubkey>` to let the creator confirm the take, `--window-secs`, `--min-total`,
+`--challenge-mins` is the pre-market length and `--above` the price line. Options: `--deadline +30m`
+for relative deadlines, `--side no` when the creator's call is "below",
+`--creator-wallet <pubkey>` to let the creator confirm the market, `--window-secs`, `--min-total`,
 `--min-liquidity`. The CLI checks the pool's liquidity and refuses a timeline that leaves less than
 six minutes of live trading.
 
@@ -205,20 +248,22 @@ pnpm idl:sync          # copy the IDL and types into packages/shared
 
 ## Verified on devnet
 
-- A full take with no manual steps: challenge, launch 5 seconds after the challenge closed, live
-  trading, CoinGecko resolution (SOL 5-minute mean $66.48 against a $67 threshold, so NO), evidence
-  recorded, settlement.
+- A full market with no manual steps: pre-market, launch 5 seconds after it ended, live trading,
+  CoinGecko resolution (SOL 5-minute mean $66.48 against a $67 price line, so No), evidence
+  recorded, payouts.
 - Backing, fading and live trading clicked through the UI from fresh browser wallets, with no
   console errors.
 - The refund path for a bet vault that cannot launch.
-- Long-tail takes on WIF and on BONK at $0.000002.
+- Long-tail markets on WIF and on BONK at $0.000002.
+- The create-market flow end to end: submit, review, keeper opens it on-chain.
 - No horizontal overflow at a 390 px phone viewport.
 
 ## Known limits
 
-- The keeper is not deployed yet; takes only progress while it runs.
-- No Phantom or wallet-adapter support yet, so `confirm_take` has no UI.
-- Takes are opened from the CLI by a curator. There is no X scraping or self-serve listing.
+- The keeper and web app are not deployed yet; markets only progress while the keeper runs.
+- "Confirmed by the creator" comes from the X login, not yet from the on-chain `confirm_take`.
+- Creators do not earn a fee yet: pm-AMM's creator share of the trading fee goes to the bet vault.
+- X data comes from undocumented public embed endpoints and can stop working without notice.
 - The only contract is "strictly above at the deadline". "Touches at any point" is a different
   contract and is not supported.
 

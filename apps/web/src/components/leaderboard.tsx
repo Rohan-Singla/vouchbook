@@ -45,7 +45,7 @@ export function Leaderboard() {
 
       {tab === "creators" ? (
         <Table
-          head={["#", "Creator", "Called", "Hit rate", "Markets", "Staked on them"]}
+          head={["#", "Creator", "Called", "Hit rate", "Markets", "Volume on them"]}
           rows={
             creators?.map((c, i) => [
               <span key="i" className="text-paper-3">{i + 1}</span>,
@@ -63,7 +63,7 @@ export function Leaderboard() {
         />
       ) : (
         <Table
-          head={["#", "Trader", "P&L", "Markets", "Won", "Staked"]}
+          head={["#", "Trader", "P&L", "Markets", "Won", "Volume"]}
           rows={
             error && !traders
               ? []
@@ -79,7 +79,7 @@ export function Leaderboard() {
                   r.staked.toFixed(2),
                 ]) ?? null)
           }
-          note={error ? `Could not read market history: ${error}` : "Realised P&L in mUSDC on finished markets, from each market's on-chain transactions. Open markets are not counted until they settle."}
+          note={error ? `Could not read market history: ${error}` : "Realised P&L in mUSDC on finished markets, from each market's on-chain transactions. Open markets are not counted until they resolve."}
         />
       )}
     </div>

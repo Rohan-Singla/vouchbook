@@ -20,7 +20,7 @@ export const instant = false;
 
 export const metadata: Metadata = {
   title: "Vouchbook",
-  description: "Creators' price calls on X, turned into prediction markets. Back the creator or fade them. Settled by CoinGecko data on Solana.",
+  description: "Creators' price calls on X, turned into prediction markets. Back the creator or fade them. Resolved by CoinGecko data on Solana.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -61,7 +61,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           </header>
           <main className="mx-auto max-w-6xl overflow-x-clip px-5">{children}</main>
           <footer className="mx-auto mt-24 flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-rule px-5 py-6 label">
-            <span>Vouchbook · settlement on pm-AMM bet vaults · Solana devnet · play money</span>
+            <span>Vouchbook · markets on pm-AMM · Solana devnet · play money</span>
             <span>Data by CoinGecko API</span>
           </footer>
         </WalletProvider>

@@ -4,14 +4,14 @@ import { countdown } from "@/lib/format";
 import { useNow } from "@/lib/use-takes";
 
 const LABEL: Record<Take["phase"], string> = {
-  challenge: "Challenge open",
-  launching: "Opening market",
+  challenge: "Pre-market",
+  launching: "Opening",
   live: "Live",
-  observing: "Price window",
+  observing: "Resolving",
   resolving: "Resolving",
-  resolved: "Settled",
+  resolved: "Resolved",
   refunded: "Refunded",
-  void: "Void",
+  void: "Voided",
   cancelled: "Cancelled",
 };
 
@@ -19,17 +19,17 @@ const LABEL: Record<Take["phase"], string> = {
 export function nextClock(t: Take): { ts: number; what: string } | null {
   switch (t.phase) {
     case "challenge":
-      return { ts: t.commitEndTs, what: "challenge closes" };
+      return { ts: t.commitEndTs, what: "pre-market ends" };
     case "live":
-      return { ts: t.tradingEndTs, what: "trading closes" };
+      return { ts: t.tradingEndTs, what: "trading ends" };
     case "observing":
-      return { ts: t.deadlineTs, what: "deadline" };
+      return { ts: t.deadlineTs, what: "resolves" };
     default:
       return null;
   }
 }
 
-/** Colour per phase: gold for the challenge, green while trading, sky for the price window. */
+/** Colour per phase: gold for the pre-market, green while trading, sky while resolving. */
 export const PHASE_TONE: Record<Take["phase"], string> = {
   challenge: "text-gold",
   launching: "text-gold",

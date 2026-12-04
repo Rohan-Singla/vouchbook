@@ -12,7 +12,7 @@ export function OddsBar({ back, size = "md" }: { back: number | null; size?: "sm
       </div>
       {size === "md" && (
         <div className="num mt-1.5 flex justify-between text-xs">
-          <span className="text-back">{back === null ? "no stakes yet" : `${pct(b)} back`}</span>
+          <span className="text-back">{back === null ? "no orders yet" : `${pct(b)} back`}</span>
           <span className="text-fade">{back === null ? "" : `${pct(1 - b)} fade`}</span>
         </div>
       )}

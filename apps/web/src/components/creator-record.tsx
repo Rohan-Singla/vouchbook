@@ -98,7 +98,7 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
           <Tile
             k="Backing them returned"
             v={s && s.settledWithStakes ? signed(s.backersNet) : "n/a"}
-            hint="mUSDC to everyone who backed them, settled calls"
+            hint="mUSDC to everyone who backed them, resolved calls"
             tone={s && s.settledWithStakes ? (s.backersNet >= 0 ? "up" : "down") : undefined}
           />
         </dl>
@@ -135,9 +135,9 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
               <tr className="label text-left">
                 <th className="py-2 font-normal">Token</th>
                 <th className="py-2 text-right font-normal">Calls</th>
-                <th className="py-2 text-right font-normal">Settled</th>
+                <th className="py-2 text-right font-normal">Resolved</th>
                 <th className="py-2 text-right font-normal">Called it</th>
-                <th className="py-2 text-right font-normal">Staked</th>
+                <th className="py-2 text-right font-normal">Volume</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-rule">

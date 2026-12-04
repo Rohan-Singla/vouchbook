@@ -72,8 +72,8 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
   return (
     <div className="slip p-5">
       <div className="flex items-baseline justify-between">
-        <span className="label">Slip</span>
-        <span className="num text-xs text-paper-3">pot {musdc(take.backTotal + take.fadeTotal)}</span>
+        <span className="label">Trade</span>
+        <span className="num text-xs text-paper-3">vol {musdc(take.backTotal + take.fadeTotal)}</span>
       </div>
       <div className="mt-4">
         <OddsBar back={odds} />
@@ -95,8 +95,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
             ))}
           </div>
           <p className="mt-2 text-xs text-paper-3">
-            {action === "back" ? "You agree" : "You disagree"}: {take.asset} {side === "yes" ? "ends above" : "does not end above"}{" "}
-            {usd(take.threshold)}.
+            {action === "back" ? "You agree" : "You disagree"}: {take.asset} ends {side === "yes" ? "above" : "at or below"} {usd(take.threshold)}.
           </p>
 
           <label className="mt-5 block">
@@ -121,7 +120,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
 
           <dl className="num mt-5 space-y-1.5 text-xs">
             {take.phase === "challenge" && challengeWin !== null && (
-              <Row k="If you're right" v={`up to ${musdc(challengeWin)}`} hint="Your share of the pot, before outside trading on the live market." />
+              <Row k="If you're right" v={`up to ${musdc(challengeWin)}`} hint="Your share of the pre-market pool, before trading on the live market." />
             )}
             {take.phase === "live" && quote && (
               <>
@@ -136,7 +135,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
             disabled={!ready || !valid || busy || (take.phase === "live" && !quote)}
             onClick={() =>
               take.phase === "challenge"
-                ? run(`Staked ${amt} on ${action}`, () => client!.send.betCommit(take.betVault, side, amt))
+                ? run(`Placed ${amt} on ${action}`, () => client!.send.betCommit(take.betVault, side, amt))
                 : run(`Bought ${action}`, () => client!.send.swap(take.vault.market, quote!.dir, quote!.raw, minOutput(quote!.q)))
             }
             className={`mt-5 w-full rounded-[2px] py-3 text-sm font-semibold transition-opacity duration-150 disabled:opacity-40 ${
@@ -147,7 +146,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
           </button>
           {take.phase === "challenge" && (
             <p className="mt-3 text-xs leading-relaxed text-paper-3">
-              If nobody takes the other side by the time the challenge closes, every stake is refunded.
+              Pre-market orders set the opening odds. If one side has no orders when the pre-market ends, everyone is refunded.
             </p>
           )}
         </>
@@ -155,9 +154,9 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
 
       {(take.phase === "launching" || take.phase === "observing" || take.phase === "resolving") && (
         <p className="mt-6 text-sm text-paper-2">
-          {take.phase === "launching" && "Challenge closed. Opening the live market."}
-          {take.phase === "observing" && "Trading is closed while the settlement window runs."}
-          {take.phase === "resolving" && "Deadline passed. Waiting for the final candle, then the resolver settles."}
+          {take.phase === "launching" && "Pre-market ended. Opening the live market."}
+          {take.phase === "observing" && "Trading is closed while the resolution price is measured."}
+          {take.phase === "resolving" && "Deadline passed. Waiting for the final price, then the market resolves."}
         </p>
       )}
 
@@ -183,8 +182,8 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
         <div className="mt-6 border-t border-rule pt-4">
           <span className="label">Your position</span>
           <dl className="num mt-2 space-y-1.5 text-xs">
-            {pos.backStake > 0 && <Row k="Backed (challenge)" v={musdc(pos.backStake)} tone="back" />}
-            {pos.fadeStake > 0 && <Row k="Faded (challenge)" v={musdc(pos.fadeStake)} tone="fade" />}
+            {pos.backStake > 0 && <Row k="Backed (pre-market)" v={musdc(pos.backStake)} tone="back" />}
+            {pos.fadeStake > 0 && <Row k="Faded (pre-market)" v={musdc(pos.fadeStake)} tone="fade" />}
             {pos.backShares > 0 && <Row k="Back shares" v={pos.backShares.toFixed(2)} tone="back" />}
             {pos.fadeShares > 0 && <Row k="Fade shares" v={pos.fadeShares.toFixed(2)} tone="fade" />}
           </dl>
@@ -234,10 +233,10 @@ function Claims({
       {pos?.hasBetPosition && wonStake > 0 && take.vault.settled && (
         <button
           disabled={busy || !client}
-          onClick={() => onClaim("Claimed your share of the pot", () => client!.send.claimBet(take.betVault))}
+          onClick={() => onClaim("Claimed your winnings", () => client!.send.claimBet(take.betVault))}
           className="w-full rounded-[2px] bg-paper py-3 text-sm font-semibold text-ink disabled:opacity-40"
         >
-          Claim your share of the pot
+          Claim your winnings
         </button>
       )}
       {wonShares > 0 && take.market?.resolved && (
@@ -271,13 +270,13 @@ function VoidRefund({
   return (
     <div className="mt-6 space-y-3">
       <p className="text-sm text-paper-2">
-        No usable price at the deadline. The challenge pot is returned pro-rata to stakes, so you may get back a little less than
+        No usable price at the deadline. Pre-market orders are refunded pro-rata, so you may get back a little less than
         you put in if the market moved. Live-market shares are not refunded.
       </p>
       <button
         disabled={busy || !open || !client}
         onClick={() =>
-          onClaim("Stake refunded", async () => {
+          onClaim("Refunded", async () => {
             // Anyone may void once the grace period is over; the keeper usually has already, so
             // read the vault fresh rather than trusting the last poll.
             if (!(await client!.fetchBetVault(take.betVault))?.voided) await client!.send.voidBetVault(take.betVault);
@@ -286,7 +285,7 @@ function VoidRefund({
         }
         className="w-full rounded-[2px] border border-paper-3 py-3 text-sm font-semibold disabled:opacity-40"
       >
-        {open ? `Reclaim your share of ${musdc(stake)} staked` : `Refunds open ${fullTime(opensAt)}`}
+        {open ? `Reclaim your share of the ${musdc(stake)} you put in` : `Refunds open ${fullTime(opensAt)}`}
       </button>
     </div>
   );

@@ -75,7 +75,7 @@ export function Portfolio() {
         <Tile k="Cash" v={wallet.balances ? musdc(wallet.balances.usdc) : "…"} />
         <Tile k="Open positions" v={rows ? musdc(value) : "…"} hint={open.some((r) => r.estimate) ? "marked at current odds" : undefined} />
         <Tile k="Total P&L" v={rows ? `${signed(pnl)}` : "…"} tone={rows ? (pnl >= 0 ? "up" : "down") : undefined} hint="mUSDC, open positions marked to market" />
-        <Tile k="Settled P&L" v={rows ? signed(realized) : "…"} tone={rows ? (realized >= 0 ? "up" : "down") : undefined} hint={decided.length ? `${wins} of ${decided.length} settled markets won` : "no settled markets yet"} />
+        <Tile k="Realised P&L" v={rows ? signed(realized) : "…"} tone={rows ? (realized >= 0 ? "up" : "down") : undefined} hint={decided.length ? `${wins} of ${decided.length} resolved markets won` : "no resolved markets yet"} />
       </div>
 
       {rows && <PnlChart rows={rows} total={pnl} />}
@@ -154,7 +154,7 @@ export function Portfolio() {
       )}
       <p className="mt-6 max-w-2xl text-xs leading-relaxed text-paper-3">
         Cost and returns are read from this wallet&apos;s mUSDC transactions on devnet. Open positions are marked at the current odds,
-        so their value moves with the market until settlement. Amounts in mUSDC, a test dollar with no value.
+        so their value moves with the market until it resolves. Amounts in mUSDC, a test dollar with no value.
       </p>
       {wallet.kind === "burner" && <BurnerKey />}
     </div>

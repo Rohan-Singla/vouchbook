@@ -51,11 +51,11 @@ export function TakeView({ params, searchParams }: { params: Promise<{ id: strin
 
       <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule sm:grid-cols-4">
         <Stat
-          k="Creator right"
+          k="Chance creator is right"
           tone={take.resolution ? (take.resolution.outcome === take.creatorSide ? "text-back" : "text-fade") : odds === null ? "text-paper" : odds >= 0.5 ? "text-back" : "text-fade"}
-          v={take.resolution ? (take.resolution.outcome === take.creatorSide ? "Called it" : "Missed") : odds === null ? "no stakes" : pct(odds)} />
-        <Stat k="Pot" v={musdc(take.backTotal + take.fadeTotal)} />
-        <Stat k="Challengers" v={String(take.vault.commitCount)} />
+          v={take.resolution ? (take.resolution.outcome === take.creatorSide ? "Called it" : "Missed") : odds === null ? "no trades yet" : pct(odds)} />
+        <Stat k="Volume" v={musdc(take.backTotal + take.fadeTotal)} />
+        <Stat k="Pre-market traders" v={String(take.vault.commitCount)} />
         <Stat k={clock ? clock.what : "status"} tone={PHASE_TONE[take.phase]} v={clock ? <Countdown ts={clock.ts} /> : <PhaseLine take={take} />} />
       </dl>
 
@@ -122,10 +122,10 @@ function Countdown({ ts }: { ts: number }) {
 /** The four clocks of a take, with the current stage highlighted. */
 function Timeline({ take }: { take: Take }) {
   const steps = [
-    { label: "Challenge", sub: "back or fade, stakes set the odds", until: take.commitEndTs },
-    { label: "Live market", sub: "anyone can trade", until: take.tradingEndTs },
-    { label: "Settlement window", sub: `${Math.round(take.windowSecs / 60)}-minute average`, until: take.deadlineTs },
-    { label: "Settled", sub: "winners claim", until: Infinity },
+    { label: "Pre-market", sub: "back or fade; early orders set the opening odds", until: take.commitEndTs },
+    { label: "Live", sub: "buy or sell Yes and No shares", until: take.tradingEndTs },
+    { label: "Resolving", sub: `${Math.round(take.windowSecs / 60)}-minute average price`, until: take.deadlineTs },
+    { label: "Resolved", sub: "winners claim", until: Infinity },
   ];
   const STAGE: Record<Take["phase"], number> = {
     challenge: 0,
@@ -163,23 +163,23 @@ function Rules({ take }: { take: Take }) {
   const yes = take.creatorSide === "yes";
   return (
     <section>
-      <h2 className="label border-b border-rule pb-3">How this settles</h2>
+      <h2 className="label border-b border-rule pb-3">Rules</h2>
       <ul className="mt-4 space-y-3 text-[15px] leading-relaxed text-paper-2">
         <li>
-          <span className="text-paper">YES</span> if the average {take.asset} price over the {mins} minutes before{" "}
+          Resolves <span className="text-paper">Yes</span> if the average {take.asset} price over the {mins} minutes before{" "}
           {shortTime(take.deadlineTs)} is strictly above <span className="num text-paper">{usd(take.threshold)}</span>. Otherwise{" "}
-          <span className="text-paper">NO</span>.
+          <span className="text-paper">No</span>. Exactly at the line counts as No.
         </li>
         <li>
           The price comes from CoinGecko&apos;s 1-minute candles for the {pool?.name ?? take.asset} pool
           {pool?.dex ? ` on ${pool.dex}` : ""}. A minute with no trades keeps the previous close.
         </li>
         <li>
-          <span className="text-back">Back</span> means you agree with @{take.handle} ({yes ? "YES" : "NO"}).{" "}
-          <span className="text-fade">Fade</span> means you don&apos;t ({yes ? "NO" : "YES"}).
+          <span className="text-back">Back</span> means you agree with @{take.handle} ({yes ? "Yes" : "No"}).{" "}
+          <span className="text-fade">Fade</span> means you don&apos;t ({yes ? "No" : "Yes"}).
         </li>
-        <li>If nobody takes the other side before the challenge closes, every stake is refunded.</li>
-        <li>If no usable price exists at the deadline, the market is void and challenge stakes are returned pro-rata.</li>
+        <li>If one side has no orders when the pre-market ends, every pre-market order is refunded.</li>
+        <li>If no usable price exists at the deadline, the market is voided and pre-market orders are refunded pro-rata.</li>
       </ul>
     </section>
   );
@@ -208,7 +208,7 @@ function ContractTable({ take }: { take: Take }) {
   const mins = Math.round(take.windowSecs / 60);
 
   const rows: [string, React.ReactNode][] = [
-    ["Creator's side", take.creatorSide === "yes" ? `YES: ends above ${usd(take.threshold)}` : `NO: does not end above ${usd(take.threshold)}`],
+    ["Creator's side", take.creatorSide === "yes" ? `Yes: above ${usd(take.threshold)}` : `No: at or below ${usd(take.threshold)}`],
     ["Settles on", `Mean of the ${mins} one-minute closes ending at the deadline`],
     [
       "Price source",
@@ -221,10 +221,10 @@ function ContractTable({ take }: { take: Take }) {
       </span>,
     ],
     ["Pool liquidity", pool?.liquidityUsd ? `${usdNum(pool.liquidityUsd)} · 24h volume ${usdNum(pool.volume24hUsd ?? NaN)}` : "n/a"],
-    ["Challenge closes", `${fullTime(take.commitEndTs)} · ${utc(take.commitEndTs)}`],
-    ["Trading closes", `${fullTime(take.tradingEndTs)} · ${utc(take.tradingEndTs)} (when the settlement window opens)`],
+    ["Pre-market ends", `${fullTime(take.commitEndTs)} · ${utc(take.commitEndTs)}`],
+    ["Trading closes", `${fullTime(take.tradingEndTs)} · ${utc(take.tradingEndTs)} (when the resolution window opens)`],
     ["Deadline", `${fullTime(take.deadlineTs)} · ${utc(take.deadlineTs)}`],
-    ["No usable price", "Not resolved. After the grace period every challenge stake is refunded. Shares bought on the live market are not."],
+    ["No usable price", "Voided. After the grace period every pre-market order is refunded pro-rata. Shares bought on the live market are not."],
     [
       "Resolver",
       <span key="r">

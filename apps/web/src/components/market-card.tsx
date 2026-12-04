@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { backOdds, questionOf, type Take } from "@/lib/takes";
-import { musdc, pct, shortTime, usd } from "@/lib/format";
+import { cents, musdc, pct, shortTime, usd } from "@/lib/format";
 import { AssetBadge } from "./asset-badge";
 import { PhaseLine } from "./phase";
 import { PriceSpark } from "./sparkline";
@@ -18,7 +18,7 @@ export function MarketCard({ take, takes }: { take: Take; takes?: Take[] }) {
       <Link href={`/take/${take.id}`} className="absolute inset-0 z-0 rounded-[8px]" aria-label={questionOf(take, usd, shortTime)} />
       <div className="flex items-center justify-between gap-3">
         <CreatorLine take={take} takes={takes} />
-        <span className={`label shrink-0 ${take.creatorSide === "yes" ? "text-back" : "text-fade"}`}>says {take.creatorSide}</span>
+        <span className={`label shrink-0 ${take.creatorSide === "yes" ? "text-back" : "text-fade"}`}>says {take.creatorSide === "yes" ? "Yes" : "No"}</span>
       </div>
       <div className="flex items-start gap-3">
         <AssetBadge take={take} size={40} />
@@ -29,7 +29,7 @@ export function MarketCard({ take, takes }: { take: Take; takes?: Take[] }) {
           {creatorRight === null ? (
             <>
               <p className={`num text-xl leading-none ${odds === null ? "text-paper" : odds >= 0.5 ? "text-back" : "text-fade"}`}>{odds === null ? "50%" : pct(odds)}</p>
-              <p className="label mt-1">creator right</p>
+              <p className="label mt-1">chance</p>
             </>
           ) : (
             <p className={`num rounded-[3px] border px-1.5 py-0.5 text-[11px] uppercase tracking-wider ${creatorRight ? "border-back/50 text-back" : "border-fade/50 text-fade"}`}>
@@ -53,10 +53,10 @@ export function MarketCard({ take, takes }: { take: Take; takes?: Take[] }) {
       {creatorRight === null && (take.phase === "challenge" || take.phase === "live") && (
         <div className="relative z-10 grid grid-cols-2 gap-2">
           <Link href={`/take/${take.id}?side=back`} className="rounded-[4px] bg-back/15 py-2 text-center text-sm font-semibold text-back transition-colors hover:bg-back hover:text-on-accent">
-            Back {odds === null ? "" : pct(odds)}
+            Back {odds === null ? "" : cents(odds)}
           </Link>
           <Link href={`/take/${take.id}?side=fade`} className="rounded-[4px] bg-fade/15 py-2 text-center text-sm font-semibold text-fade transition-colors hover:bg-fade hover:text-on-accent">
-            Fade {odds === null ? "" : pct(1 - odds)}
+            Fade {odds === null ? "" : cents(1 - odds)}
           </Link>
         </div>
       )}

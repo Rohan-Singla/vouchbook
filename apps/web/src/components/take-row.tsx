@@ -16,8 +16,8 @@ export function Attribution({ take }: { take: Take }) {
         @{take.handle}
       </Link>
       <span>·</span>
-      <span title={take.confirmed ? "The creator's wallet signed this take." : "Quoted from a public post. The creator has not endorsed this market."}>
-        {take.confirmed ? "creator confirmed" : "quoted"}
+      <span title={take.confirmed ? "The creator's wallet signed this market." : "Listed from a public post. The creator has not signed it on-chain."}>
+        {take.confirmed ? "creator signed" : "from a public post"}
       </span>
       <span>·</span>
       <span>{ago(take.createdAt, now)}</span>
@@ -57,12 +57,12 @@ export function TakeRow({ take }: { take: Take }) {
           <OddsBar back={odds} />
         ) : (
           <p className={`num text-sm ${creatorRight ? "text-back" : "text-fade"}`}>
-            {creatorRight ? "Called it." : "Missed."} Settled at {usd(take.resolution!.observed)}
+            {creatorRight ? "Called it." : "Missed."} Resolved at {usd(take.resolution!.observed)}
           </p>
         )}
         <div className="num flex justify-between text-xs text-paper-3">
-          <span>pot {musdc(take.backTotal + take.fadeTotal)}</span>
-          <span>{take.vault.commitCount} {take.vault.commitCount === 1 ? "challenger" : "challengers"}</span>
+          <span>vol {musdc(take.backTotal + take.fadeTotal)}</span>
+          <span>{take.vault.commitCount} {take.vault.commitCount === 1 ? "pre-market trader" : "pre-market traders"}</span>
         </div>
         <PhaseLine take={take} />
       </div>

@@ -13,7 +13,7 @@ export function Receipt({ take }: { take: Take }) {
   const [copied, setCopied] = useState(false);
 
   const url = typeof window !== "undefined" ? `${window.location.origin}/take/${take.id}` : "";
-  const text = `@${take.handle} called ${take.asset} above ${threshold}. It settled at ${observed}: ${
+  const text = `@${take.handle} called ${take.asset} above ${threshold}. It resolved at ${observed}: ${
     right ? "called it" : "missed"
   }. Receipt:`;
 
@@ -26,11 +26,11 @@ export function Receipt({ take }: { take: Take }) {
       <div className="grid gap-6 px-5 py-6 sm:grid-cols-[1fr_auto]">
         <div>
           <p className="text-sm text-paper-2">
-            @{take.handle} said {take.asset} would {take.creatorSide === "yes" ? "end above" : "not end above"}{" "}
+            @{take.handle} said {take.asset} would {take.creatorSide === "yes" ? "end above" : "end at or below"}{" "}
             <span className="num text-paper">{threshold}</span> at {fullTime(take.deadlineTs)}.
           </p>
           <p className="num mt-4 text-4xl">{observed}</p>
-          <p className="label mt-1">settlement price · {Math.round(take.windowSecs / 60)}-minute mean</p>
+          <p className="label mt-1">resolution price · {Math.round(take.windowSecs / 60)}-minute mean</p>
         </div>
         <div
           className={`w-fit self-start border-2 px-3 py-1.5 font-mono text-sm font-medium uppercase tracking-[0.12em] ${
