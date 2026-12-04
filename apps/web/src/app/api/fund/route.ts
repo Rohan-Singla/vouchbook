@@ -37,14 +37,15 @@ export async function POST(req: NextRequest) {
   }
 
   // Confirm over the public websocket: Alchemy's free-tier websocket never delivers confirmations.
+  // Claim the limits before any await, so parallel requests cannot all pass the checks above.
+  lastByWallet.set(wallet.toBase58(), now);
+  hitsByIp.set(ip, [...hits, now]);
+
   const conn = new Connection(process.env.NEXT_PUBLIC_RPC_URL ?? DEFAULT_RPC, {
     commitment: "confirmed",
     wsEndpoint: process.env.NEXT_PUBLIC_WS_URL ?? "wss://api.devnet.solana.com",
   });
   if ((await conn.getBalance(wallet)) >= ONLY_BELOW) return NextResponse.json({ ok: true, sol: 0 });
-
-  lastByWallet.set(wallet.toBase58(), now);
-  hitsByIp.set(ip, [...hits, now]);
   try {
     const sig = await sendAndConfirmTransaction(
       conn,

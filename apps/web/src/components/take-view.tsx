@@ -114,14 +114,24 @@ function Countdown({ ts }: { ts: number }) {
 
 /** The four clocks of a take, with the current stage highlighted. */
 function Timeline({ take }: { take: Take }) {
-  const now = useNow();
   const steps = [
     { label: "Challenge", sub: "back or fade, stakes set the odds", until: take.commitEndTs },
     { label: "Live market", sub: "anyone can trade", until: take.tradingEndTs },
     { label: "Settlement window", sub: `${Math.round(take.windowSecs / 60)}-minute average`, until: take.deadlineTs },
     { label: "Settled", sub: "winners claim", until: Infinity },
   ];
-  const current = take.resolution || ["refunded", "void", "cancelled"].includes(take.phase) ? 3 : steps.findIndex((s) => now < s.until);
+  const STAGE: Record<Take["phase"], number> = {
+    challenge: 0,
+    launching: 1,
+    live: 1,
+    observing: 2,
+    resolving: 2,
+    resolved: 3,
+    refunded: 3,
+    void: 3,
+    cancelled: 3,
+  };
+  const current = STAGE[take.phase];
   return (
     <section>
       <h2 className="label border-b border-rule pb-3">Timeline</h2>

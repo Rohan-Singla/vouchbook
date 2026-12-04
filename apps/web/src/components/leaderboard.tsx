@@ -14,7 +14,7 @@ export function Leaderboard() {
   const [traders, setTraders] = useState<TraderRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const settledKey = takes?.filter((t) => t.vault.settled || t.phase === "refunded").map((t) => t.id).join(",");
+  const settledKey = takes?.filter((t) => t.vault.settled || t.vault.voided || t.phase === "refunded").map((t) => t.id).join(",");
   useEffect(() => {
     if (!takes || tab !== "traders") return;
     let live = true;

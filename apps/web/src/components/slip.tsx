@@ -169,7 +169,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
         <VoidRefund take={take} busy={busy} onClaim={run} stake={pos.backStake + pos.fadeStake} />
       )}
 
-      {take.phase === "refunded" && pos?.hasBetPosition && (
+      {(take.phase === "refunded" || take.phase === "cancelled") && pos?.hasBetPosition && (
         <button
           disabled={!ready || busy}
           onClick={() => run("Refunded", () => client!.send.refundBet(take.betVault))}
@@ -233,7 +233,7 @@ function Claims({
       </p>
       {pos?.hasBetPosition && wonStake > 0 && take.vault.settled && (
         <button
-          disabled={busy}
+          disabled={busy || !client}
           onClick={() => onClaim("Claimed your share of the pot", () => client!.send.claimBet(take.betVault))}
           className="w-full rounded-[2px] bg-paper py-3 text-sm font-semibold text-ink disabled:opacity-40"
         >
@@ -242,7 +242,7 @@ function Claims({
       )}
       {wonShares > 0 && take.market?.resolved && (
         <button
-          disabled={busy}
+          disabled={busy || !client}
           onClick={() => onClaim("Claimed market winnings", () => client!.send.claimWinnings(take.vault.market))}
           className="w-full rounded-[2px] border border-paper-3 py-3 text-sm font-semibold disabled:opacity-40"
         >
@@ -275,7 +275,7 @@ function VoidRefund({
         you put in if the market moved. Live-market shares are not refunded.
       </p>
       <button
-        disabled={busy || !open}
+        disabled={busy || !open || !client}
         onClick={() =>
           onClaim("Stake refunded", async () => {
             // Anyone may void once the grace period is over; the keeper usually has already, so

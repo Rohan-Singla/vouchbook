@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnchorProvider } from "@anchor-lang/core";
 import { ConnectionProvider, WalletProvider as AdapterProvider, useWallet as useAdapter } from "@solana/wallet-adapter-react";
 import type { Transaction, VersionedTransaction } from "@solana/web3.js";
@@ -58,8 +58,15 @@ function Inner({ children }: { children: ReactNode }) {
   }, [browserKey?.toBase58(), connection]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [browserBalances, setBrowserBalances] = useState<Balances | null>(null);
+  // The key the latest read is for: a read for an account the user has since switched away from
+  // must not land on top of the new account's balances.
+  const currentKey = useRef<string | null>(null);
+  currentKey.current = browserKey?.toBase58() ?? null;
   const refreshBrowser = useCallback(async () => {
-    if (browserKey) setBrowserBalances(await getBalances(connection, browserKey).catch(() => null));
+    if (!browserKey) return;
+    const key = browserKey.toBase58();
+    const b = await getBalances(connection, browserKey).catch(() => null);
+    if (currentKey.current === key) setBrowserBalances(b);
   }, [browserKey?.toBase58(), connection]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setBrowserBalances(null);

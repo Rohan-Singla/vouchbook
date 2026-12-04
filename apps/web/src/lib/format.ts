@@ -5,7 +5,9 @@ export function usd(p: Price): string {
   const exact = formatPrice(p);
   const n = Number(exact);
   if (n >= 1) return `$${exact.includes(".") ? String(Number(n.toFixed(4))) : exact}`;
-  return `$${n.toPrecision(4).replace(/0+$/, "").replace(/\.$/, "")}`;
+  // 4 significant digits in plain decimals: toPrecision switches to exponent notation below 1e-6.
+  const decimals = Math.min(20, Math.max(0, 3 - Math.floor(Math.log10(n))));
+  return `$${n.toFixed(decimals).replace(/0+$/, "").replace(/\.$/, "")}`;
 }
 
 /** Two prices shown side by side: exact when the rounded forms would look equal. */

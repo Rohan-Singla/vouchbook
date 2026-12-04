@@ -2,6 +2,10 @@
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import type { ParsedTransactionWithMeta, PublicKey } from "@solana/web3.js";
 import { betPayout } from "@pm-amm/sdk";
+
+/** betPayout works in raw 6-decimal units (it floors its inputs); these are mUSDC. */
+export const payout = (pool: number, stake: number, basis: number) =>
+  betPayout(Math.round(pool * 1e6), Math.round(stake * 1e6), Math.round(basis * 1e6)) / 1e6;
 import { USDC_MINT } from "@backtake/shared";
 import { connection } from "./chain";
 import type { Position } from "./position";
@@ -75,7 +79,7 @@ export function markValue(take: Take, pos: Position): { value: number; estimate:
     const backWon = take.resolution.outcome === take.creatorSide;
     const stake = backWon ? pos.backStake : pos.fadeStake;
     const winners = backWon ? backTotal : fadeTotal;
-    const stakeValue = take.vault.settled ? betPayout(take.vault.payoutPool.toNumber() / 1e6, stake, winners) : share(stake, winners);
+    const stakeValue = take.vault.settled ? payout(take.vault.payoutPool.toNumber() / 1e6, stake, winners) : share(stake, winners);
     return { value: stakeValue + (backWon ? pos.backShares : pos.fadeShares), estimate: !take.vault.settled };
   }
   const value =

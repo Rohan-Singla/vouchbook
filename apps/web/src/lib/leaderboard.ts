@@ -1,7 +1,7 @@
 "use client";
-import { betPayout } from "@pm-amm/sdk";
 import { USDC_MINT } from "@backtake/shared";
 import { connection } from "./chain";
+import { payout } from "./portfolio";
 import { fetchChallengers } from "./position";
 import type { Take } from "./takes";
 
@@ -76,18 +76,37 @@ export async function traderBoard(takes: Take[]): Promise<TraderRow[]> {
         }
       }
     }
-    // Winnings not claimed yet still count: the position is open and pays out on claim.
+    // Money still to collect counts: claim_bet and claim_winnings close positions, so anything
+    // still open is a payout or refund that has not been claimed yet.
+    const add = (o: string, amount: number) => {
+      const n = net.get(o) ?? { in: 0, out: 0 };
+      n.out += amount;
+      net.set(o, n);
+    };
     const backWon = t.resolution ? t.resolution.outcome === t.creatorSide : null;
-    if (backWon !== null) {
+    const challengers = await fetchChallengers(t);
+    if (backWon === null) {
+      // Refunded or void: stakes come back (void pro-rata; refund 1:1, the same here up to dust).
+      for (const c of challengers) add(c.owner.toBase58(), c.back + c.fade);
+    } else {
       const pool = t.vault.payoutPool.toNumber() / 1e6;
       const winners = backWon ? t.backTotal : t.fadeTotal;
-      for (const c of await fetchChallengers(t)) {
+      for (const c of challengers) {
         const stake = backWon ? c.back : c.fade;
-        if (stake <= 0) continue;
-        const o = c.owner.toBase58();
-        const n = net.get(o) ?? { in: 0, out: 0 };
-        n.out += betPayout(pool, stake, winners);
-        net.set(o, n);
+        if (stake > 0) add(c.owner.toBase58(), payout(pool, stake, winners));
+      }
+      // Unclaimed winning shares from the live market pay 1 mUSDC each. Only wallets that traded
+      // this market count, so the AMM's own reserve account is never mistaken for a trader.
+      if (t.market) {
+        const winMint = t.resolution!.outcome === "yes" ? t.market.yesMint : t.market.noMint;
+        const largest = await conn.getTokenLargestAccounts(winMint);
+        const infos = await conn.getMultipleParsedAccounts(largest.value.map((a) => a.address));
+        infos.value.forEach((info) => {
+          const parsed = info?.data && "parsed" in info.data ? info.data.parsed : null;
+          const owner: string | undefined = parsed?.info?.owner;
+          const amount = Number(parsed?.info?.tokenAmount?.uiAmount ?? 0);
+          if (owner && amount > 0 && net.has(owner)) add(owner, amount);
+        });
       }
     }
     for (const [o, n] of net) {
