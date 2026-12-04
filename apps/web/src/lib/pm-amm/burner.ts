@@ -128,20 +128,28 @@ export async function ensureFunded(connection: Connection, owner: PublicKey) {
   const fund = await fundBurner(connection, owner);
   // Back the Take: the pm-AMM faucet often skips SOL ("solSkipped":"reserve"), so top up fee SOL
   // from our own sponsor route.
-  if ((await getBalances(connection, owner)).sol < LOW.sol) await sponsorSol(owner);
+  const sponsorError = (await getBalances(connection, owner)).sol < LOW.sol ? await sponsorSol(owner) : null;
   const after = await getBalances(connection, owner);
-  return { balances: after, fund: after.sol >= LOW.sol && after.usdc > 0 ? null : fund };
+  if (after.sol < LOW.sol) {
+    // A wallet without fee SOL cannot sign anything, whatever the faucet said about mUSDC.
+    return { balances: after, fund: { funded: false, reason: `no SOL for fees: ${sponsorError ?? "sponsor top-up did not arrive"}` } as FundResult };
+  }
+  return { balances: after, fund: after.usdc > 0 ? null : fund };
 }
 
-async function sponsorSol(owner: PublicKey): Promise<void> {
+/** Asks our /api/fund route for fee SOL. Returns the reason on failure, null on success. */
+async function sponsorSol(owner: PublicKey): Promise<string | null> {
   try {
-    await fetch("/api/fund", {
+    const res = await fetch("/api/fund", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ wallet: owner.toBase58() }),
     });
-  } catch {
-    // The UI shows the wallet error if it still has no SOL.
+    if (res.ok) return null;
+    const body = await res.json().catch(() => ({}));
+    return body.error ?? `sponsor ${res.status}`;
+  } catch (e) {
+    return `sponsor unreachable (${e instanceof Error ? e.message : String(e)})`;
   }
 }
 

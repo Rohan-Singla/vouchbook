@@ -66,10 +66,18 @@ export async function fetchPosition(take: Take, owner: PublicKey): Promise<Posit
 export function usePosition(take: Take | undefined, owner: PublicKey | null) {
   const [pos, setPos] = useState<Position | null>(null);
   const refresh = useCallback(async () => {
-    if (take && owner) setPos(await fetchPosition(take, owner));
+    if (!take || !owner) return;
+    try {
+      setPos(await fetchPosition(take, owner));
+    } catch {
+      // Keep the last good read; the poll below retries.
+    }
   }, [take?.id, take?.market?.yesMint.toBase58(), owner?.toBase58()]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Polled, so one failed read (a public RPC 429) does not hide the claim buttons until a reload.
   useEffect(() => {
     refresh();
+    const t = setInterval(refresh, 15_000);
+    return () => clearInterval(t);
   }, [refresh]);
   return { pos, refresh };
 }

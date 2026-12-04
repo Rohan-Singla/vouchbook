@@ -16,6 +16,7 @@ import {
   type Balances,
   createBurnerClient,
   ensureFunded,
+  LOW,
   exportBurner,
   getBalances,
   importBurner,
@@ -53,7 +54,7 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
     ensureFunded(connection, keypair.publicKey).then(({ balances, fund }) => {
       if (cancelled) return;
       setBalances(balances);
-      const empty = balances.sol === 0 || balances.usdc === 0;
+      const empty = balances.sol < LOW.sol || balances.usdc === 0;
       if (fund && !fund.funded && empty) {
         setError(fund.reason);
         setStatus("error");

@@ -94,17 +94,27 @@ if (!pool.baseSymbol || norm(pool.baseSymbol) !== norm(a.asset!)) {
 console.log(`pool ${pool.name}: liquidity $${Math.round(pool.liquidityUsd).toLocaleString()}, price $${pool.priceUsd}`);
 
 const threshold = parsePrice(a.above!);
+// The resolver records the observed mean to 10 significant digits, so a threshold with more digits
+// than that would be decided by rounding rather than by the price.
+if (threshold.mantissa.toString().length > 8) throw new Error(`--above ${a.above} has more than 8 significant digits`);
 const deadlineLabel = new Date(deadlineTs * 1000).toISOString().slice(5, 16).replace("T", " ");
 const vaultName = `@${handle} ${a.asset}>${a.above} ${deadlineLabel}`.slice(0, 64);
 
 // 1. Bet vault. The chain stamps commit_end_ts / market_end_ts from its own clock, so read them
 // back and build the terms from what was actually created. Market end may drift a few seconds
 // earlier than the target, never later than tradingEndTarget by more than clock skew.
+// The pool lookup above can take seconds, so size the live phase from a fresh clock reading, with
+// a 30s margin for the transaction landing and chain clock skew.
+const nowAtCreate = Math.floor(Date.now() / 1000);
+const marketDurationSecs = tradingEndTarget - (nowAtCreate + challengeSecs) - 30;
+if (marketDurationSecs < MIN_LIVE_SECS_AT_LAUNCH + 30) {
+  throw new Error(`live trading would last ${marketDurationSecs}s after the pool lookup; move the deadline or shorten the challenge`);
+}
 const amm = pmAmm(curator);
 const { betVaultPda } = await amm.send.createBetVault({
   name: vaultName,
   commitDurationSecs: challengeSecs,
-  marketDurationSecs: liveSecs - 5,
+  marketDurationSecs,
   minTotal,
   lpBps: 5000,
   // The keeper resolves with RESOLVER_KEY, so the vault must name that key, not the curator.

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { fetchTake } from "@/lib/takes";
-import { usd, utc } from "@/lib/format";
+import { usd, usdPair, utc } from "@/lib/format";
 
 export const alt = "A take on Back the Take";
 export const size = { width: 1200, height: 630 };
@@ -43,7 +43,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
                 {take.asset} above {usd(take.threshold)} · {utc(take.deadlineTs)}
               </span>
             )}
-            {take && <span>{right === null ? `pot ${pot.toFixed(0)} mUSDC · back or fade` : `settled at ${usd(take.resolution!.observed)}`}</span>}
+            {take && <span>{right === null ? `pot ${pot.toFixed(0)} mUSDC · back or fade` : `settled at ${usdPair(take.threshold, take.resolution!.observed)[1]}`}</span>}
           </div>
           {right !== null && (
             <div style={{ display: "flex", border: `4px solid ${right ? BACK : FADE}`, color: right ? BACK : FADE, padding: "10px 22px", fontSize: 34, letterSpacing: 4, transform: "rotate(-3deg)" }}>

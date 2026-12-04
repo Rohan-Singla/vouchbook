@@ -15,7 +15,7 @@ import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { BN } from "@anchor-lang/core";
 import type { PublicKey } from "@solana/web3.js";
-import { mapAnchorError, type BetVaultAccount, type MarketAccount } from "@pm-amm/sdk";
+import { betOddsBps, mapAnchorError, type BetVaultAccount, type MarketAccount } from "@pm-amm/sdk";
 import { formatPrice, priceFromNumber, MIN_LIVE_SECS_AT_LAUNCH } from "@backtake/shared";
 import { curator, pmAmm, registry, resolver } from "./env";
 import { observe, publicEvidenceUrl } from "./price-source";
@@ -27,6 +27,7 @@ const FINALITY_SECS = 90;
 /** Give up on a price after this long and void the take. */
 const MAX_WAIT_SECS = 6 * 3600;
 const EVIDENCE_DIR = resolve(import.meta.dirname, "../evidence");
+const lastObserve = new Map<number, number>();
 
 const curatorRegistry = registry(curator);
 const resolverRegistry = registry(resolver);
@@ -69,7 +70,7 @@ async function tick() {
     if (!vault || finished(status, vault)) continue;
     const market = vault.launched ? (marketBy.get(vault.market.toBase58()) ?? null) : null;
     try {
-      if (status === "open") await stepOpen(id, take, vault, now);
+      if (status === "open") await stepOpen(id, take, vault, market, now);
       else if (status === "resolved") await stepResolved(id, take, vault, market);
       else if (status === "void") await stepVoid(id, take.betVault, vault, market, now);
     } catch (e) {
@@ -78,7 +79,7 @@ async function tick() {
   }
 }
 
-async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, now: number) {
+async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, market: MarketAccount | null, now: number) {
   const commitEnd = take.commitEndTs.toNumber();
   const deadline = take.deadlineTs.toNumber();
 
@@ -87,7 +88,10 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, n
     const yes = vault.yesTotal.toNumber();
     const no = vault.noTotal.toNumber();
     const stillInTime = vault.marketEndTs.toNumber() > now + MIN_LIVE_SECS_AT_LAUNCH + 5;
-    const launchable = yes > 0 && no > 0 && yes + no >= vault.minTotal.toNumber() && stillInTime;
+    // pm-AMM refuses a launch outside [1%, 99%] YES (BetVaultInvalidOdds), so refund such a pot now
+    // instead of retrying until the live window runs out.
+    const odds = yes > 0 && no > 0 ? betOddsBps(yes, no) : 0;
+    const launchable = odds >= 100 && odds <= 9900 && yes + no >= vault.minTotal.toNumber() && stillInTime;
     if (launchable) {
       try {
         const { marketPda } = await amm.send.launchBetVault(take.betVault);
@@ -108,7 +112,21 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, n
 
   if (now < deadline + FINALITY_SECS) return;
 
-  const obs = await observe(take.network, take.pool, deadline, take.observationWindowSecs);
+  // The vault is only ever resolved from a recorded outcome, so a resolved market on an open take
+  // means something resolved it out of band. Recording a fresh price could contradict the payout.
+  if (market?.resolved) {
+    log(id, `market already resolved ${market.winningSide === 1 ? "YES" : "NO"} but the registry is open; not recording, needs a look`);
+    return;
+  }
+
+  // Back off to one price read a minute once a take has waited 10 minutes, so a thin pool waiting
+  // for a trade does not eat the rate limit other takes need.
+  if (now > deadline + 600 && now - (lastObserve.get(id) ?? 0) < 60) return;
+  lastObserve.set(id, now);
+  // A network or parse error counts as "no price yet", so it still reaches the void path below.
+  const obs = await observe(take.network, take.pool, deadline, take.observationWindowSecs).catch(
+    (e: unknown): { ok: false; reason: string } => ({ ok: false, reason: errMsg(e) }),
+  );
   if (!obs.ok) {
     if (now > deadline + MAX_WAIT_SECS) {
       await curatorRegistry.methods

@@ -1,17 +1,19 @@
 "use client";
 import { useState } from "react";
 import { bytesToHex } from "@noble/hashes/utils";
-import { musdc, usd, utc } from "@/lib/format";
+import { musdc, usdPair, utc } from "@/lib/format";
 import type { Take } from "@/lib/takes";
 
 /** The permanent record of a settled take: what was called, what happened, and the evidence. */
 export function Receipt({ take }: { take: Take }) {
   const r = take.resolution!;
   const right = r.outcome === take.creatorSide;
+  // A near-tie must not read as "settled at $67.5 against $67.5".
+  const [threshold, observed] = usdPair(take.threshold, r.observed);
   const [copied, setCopied] = useState(false);
 
   const url = typeof window !== "undefined" ? `${window.location.origin}/take/${take.id}` : "";
-  const text = `@${take.handle} called ${take.asset} above ${usd(take.threshold)}. It settled at ${usd(r.observed)}: ${
+  const text = `@${take.handle} called ${take.asset} above ${threshold}. It settled at ${observed}: ${
     right ? "called it" : "missed"
   }. Receipt:`;
 
@@ -25,9 +27,9 @@ export function Receipt({ take }: { take: Take }) {
         <div>
           <p className="text-sm text-paper-2">
             @{take.handle} said {take.asset} would {take.creatorSide === "yes" ? "end above" : "not end above"}{" "}
-            <span className="num text-paper">{usd(take.threshold)}</span> at {utc(take.deadlineTs)}.
+            <span className="num text-paper">{threshold}</span> at {utc(take.deadlineTs)}.
           </p>
-          <p className="num mt-4 text-4xl">{usd(r.observed)}</p>
+          <p className="num mt-4 text-4xl">{observed}</p>
           <p className="label mt-1">settlement price · {Math.round(take.windowSecs / 60)}-minute mean</p>
         </div>
         <div

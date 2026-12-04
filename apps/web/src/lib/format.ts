@@ -5,7 +5,12 @@ export function usd(p: Price): string {
   const exact = formatPrice(p);
   const n = Number(exact);
   if (n >= 1) return `$${exact.includes(".") ? String(Number(n.toFixed(4))) : exact}`;
-  return `$${n.toPrecision(4).replace(/0+$/, "")}`;
+  return `$${n.toPrecision(4).replace(/0+$/, "").replace(/\.$/, "")}`;
+}
+
+/** Two prices shown side by side: exact when the rounded forms would look equal. */
+export function usdPair(a: Price, b: Price): [string, string] {
+  return usd(a) === usd(b) ? [`$${formatPrice(a)}`, `$${formatPrice(b)}`] : [usd(a), usd(b)];
 }
 
 export function usdNum(n: number): string {

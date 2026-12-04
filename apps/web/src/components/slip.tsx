@@ -240,7 +240,7 @@ function Claims({
           Claim your share of the pot
         </button>
       )}
-      {wonShares > 0 && (
+      {wonShares > 0 && take.market?.resolved && (
         <button
           disabled={busy}
           onClick={() => onClaim("Claimed market winnings", () => client!.send.claimWinnings(take.vault.market))}
@@ -270,19 +270,23 @@ function VoidRefund({
   const open = Math.floor(Date.now() / 1000) >= opensAt;
   return (
     <div className="mt-6 space-y-3">
-      <p className="text-sm text-paper-2">No usable price at the deadline. Every challenge stake is refunded; live-market shares are not.</p>
+      <p className="text-sm text-paper-2">
+        No usable price at the deadline. The challenge pot is returned pro-rata to stakes, so you may get back a little less than
+        you put in if the market moved. Live-market shares are not refunded.
+      </p>
       <button
         disabled={busy || !open}
         onClick={() =>
           onClaim("Stake refunded", async () => {
-            // Anyone may void once the grace period is over; the keeper usually has already.
-            if (!take.vault.voided) await client!.send.voidBetVault(take.betVault);
+            // Anyone may void once the grace period is over; the keeper usually has already, so
+            // read the vault fresh rather than trusting the last poll.
+            if (!(await client!.fetchBetVault(take.betVault))?.voided) await client!.send.voidBetVault(take.betVault);
             return client!.send.claimBet(take.betVault);
           })
         }
         className="w-full rounded-[2px] border border-paper-3 py-3 text-sm font-semibold disabled:opacity-40"
       >
-        {open ? `Reclaim ${musdc(stake)}` : `Refunds open ${utc(opensAt)}`}
+        {open ? `Reclaim your share of ${musdc(stake)} staked` : `Refunds open ${utc(opensAt)}`}
       </button>
     </div>
   );

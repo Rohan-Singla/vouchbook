@@ -36,7 +36,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "this wallet was topped up recently" }, { status: 429 });
   }
 
-  const conn = new Connection(process.env.NEXT_PUBLIC_RPC_URL ?? DEFAULT_RPC, "confirmed");
+  // Confirm over the public websocket: Alchemy's free-tier websocket never delivers confirmations.
+  const conn = new Connection(process.env.NEXT_PUBLIC_RPC_URL ?? DEFAULT_RPC, {
+    commitment: "confirmed",
+    wsEndpoint: process.env.NEXT_PUBLIC_WS_URL ?? "wss://api.devnet.solana.com",
+  });
   if ((await conn.getBalance(wallet)) >= ONLY_BELOW) return NextResponse.json({ ok: true, sol: 0 });
 
   lastByWallet.set(wallet.toBase58(), now);
@@ -49,6 +53,8 @@ export async function POST(req: NextRequest) {
     );
     return NextResponse.json({ ok: true, sol: TOP_UP / LAMPORTS_PER_SOL, signature: sig });
   } catch (e) {
+    // A confirmation timeout does not mean the transfer failed. Keep the per-wallet limit if it landed.
+    if ((await conn.getBalance(wallet).catch(() => 0)) >= ONLY_BELOW) return NextResponse.json({ ok: true, sol: TOP_UP / LAMPORTS_PER_SOL });
     lastByWallet.delete(wallet.toBase58());
     return NextResponse.json({ error: `top-up failed: ${(e as Error).message.split("\n")[0]}` }, { status: 502 });
   }
