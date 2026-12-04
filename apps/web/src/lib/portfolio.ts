@@ -12,6 +12,8 @@ export interface Flow {
   spent: number;
   received: number;
   txs: number;
+  /** Block time of the latest transaction, unix seconds. */
+  lastTs: number;
 }
 
 /**
@@ -45,7 +47,8 @@ export async function fetchFlows(takes: Take[], owner: PublicKey): Promise<Map<n
     const amount = (list: typeof tx.meta.preTokenBalances) =>
       Number(list?.find((b) => b.owner === me && b.mint === mint)?.uiTokenAmount.uiAmount ?? 0);
     const delta = amount(tx.meta.postTokenBalances) - amount(tx.meta.preTokenBalances);
-    const f = flows.get(id) ?? { spent: 0, received: 0, txs: 0 };
+    const f = flows.get(id) ?? { spent: 0, received: 0, txs: 0, lastTs: 0 };
+    f.lastTs = Math.max(f.lastTs, tx.blockTime ?? 0);
     if (delta < 0) f.spent += -delta;
     else f.received += delta;
     f.txs += 1;

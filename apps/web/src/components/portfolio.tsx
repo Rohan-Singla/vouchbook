@@ -9,8 +9,9 @@ import { questionOf, type Take } from "@/lib/takes";
 import { musdc, shortUtc, signed, usd } from "@/lib/format";
 import { AssetBadge } from "./asset-badge";
 import { PhaseLine } from "./phase";
+import { PnlChart } from "./pnl-chart";
 
-interface Row {
+export interface Row {
   take: Take;
   pos: Position;
   flow: Flow;
@@ -42,7 +43,7 @@ export function Portfolio() {
         setRows(
           takes.flatMap((take) => {
             const pos = byId.get(take.id)!;
-            const flow = flows.get(take.id) ?? { spent: 0, received: 0, txs: 0 };
+            const flow = flows.get(take.id) ?? { spent: 0, received: 0, txs: 0, lastTs: 0 };
             const held = pos.backStake + pos.fadeStake + pos.backShares + pos.fadeShares > 0;
             if (!held && flow.txs === 0) return [];
             const { value, estimate } = held ? markValue(take, pos) : { value: 0, estimate: false };
@@ -73,6 +74,8 @@ export function Portfolio() {
         <Tile k="Total P&L" v={rows ? `${signed(pnl)}` : "…"} tone={rows ? (pnl >= 0 ? "up" : "down") : undefined} hint="mUSDC, open positions marked to market" />
         <Tile k="Settled P&L" v={rows ? signed(realized) : "…"} tone={rows ? (realized >= 0 ? "up" : "down") : undefined} hint={decided.length ? `${wins} of ${decided.length} settled markets won` : "no settled markets yet"} />
       </div>
+
+      {rows && <PnlChart rows={rows} total={pnl} />}
 
       <div className="mt-10 flex gap-2">
         {(["open", "closed"] as const).map((t) => (
