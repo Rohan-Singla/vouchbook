@@ -1,0 +1,145 @@
+import type { BN } from "@anchor-lang/core";
+import type { PublicKey } from "@solana/web3.js";
+import type { BetVaultAccount, MarketAccount } from "@pm-amm/sdk";
+import type { Price } from "@backtake/shared";
+import { ammReader, registryReader } from "./chain";
+import { marketState, type MarketState } from "./pm-amm/pm-amm-helpers";
+
+export type Phase =
+  | "challenge" // backing / fading open
+  | "launching" // challenge closed, keeper about to open the market
+  | "live" // AMM trading
+  | "observing" // trading closed, price window running
+  | "resolving" // deadline passed, waiting on the resolver
+  | "resolved"
+  | "refunded"
+  | "void"
+  | "cancelled";
+
+export interface Take {
+  id: number;
+  pda: PublicKey;
+  handle: string;
+  /** The creator's words, as posted. Empty on takes registered before the field existed. */
+  quote: string;
+  postUrl: string;
+  confirmed: boolean;
+  creatorWallet: PublicKey | null;
+  creatorSide: "yes" | "no";
+  asset: string;
+  network: string;
+  pool: string;
+  threshold: Price;
+  windowSecs: number;
+  commitEndTs: number;
+  tradingEndTs: number;
+  deadlineTs: number;
+  createdAt: number;
+  betVault: PublicKey;
+  termsHash: Uint8Array;
+  resolution: {
+    observed: Price;
+    outcome: "yes" | "no";
+    evidenceUri: string;
+    evidenceHash: Uint8Array;
+    resolvedAt: number;
+  } | null;
+  vault: BetVaultAccount;
+  market: MarketAccount | null;
+  marketState: MarketState | null;
+  /** Stakes in mUSDC. */
+  backTotal: number;
+  fadeTotal: number;
+  phase: Phase;
+}
+
+const variant = (e: object) => Object.keys(e)[0];
+const num = (b: BN) => b.toNumber();
+const price = (p: { mantissa: BN; expo: number }): Price => ({ mantissa: BigInt(p.mantissa.toString()), expo: p.expo });
+
+function phaseOf(status: string, v: BetVaultAccount, commitEnd: number, tradingEnd: number, deadline: number, now: number): Phase {
+  if (status !== "open") return status as Phase;
+  if (!v.launched) return now < commitEnd ? "challenge" : "launching";
+  if (now < tradingEnd) return "live";
+  if (now < deadline) return "observing";
+  return "resolving";
+}
+
+/** All takes with their vault and market, in 3 RPC calls. */
+export async function fetchTakes(): Promise<Take[]> {
+  const reg = registryReader();
+  const amm = ammReader();
+  const raw = await reg.account.take.all();
+  if (raw.length === 0) return [];
+
+  const vaults = (await amm.program.account.betVault.fetchMultiple(raw.map((r) => r.account.betVault))) as (BetVaultAccount | null)[];
+  const marketKeys = vaults.map((v) => (v?.launched ? v.market : null));
+  const launched = marketKeys.filter((k): k is PublicKey => k !== null);
+  const markets = launched.length ? ((await amm.program.account.market.fetchMultiple(launched)) as (MarketAccount | null)[]) : [];
+  const marketBy = new Map(launched.map((k, i) => [k.toBase58(), markets[i]]));
+
+  const now = Math.floor(Date.now() / 1000);
+  const takes: Take[] = [];
+  raw.forEach(({ publicKey, account: t }, i) => {
+    const vault = vaults[i];
+    if (!vault) return;
+    const market = vault.launched ? (marketBy.get(vault.market.toBase58()) ?? null) : null;
+    const creatorSide = variant(t.creatorSide) as "yes" | "no";
+    const yes = num(vault.yesTotal) / 1e6;
+    const no = num(vault.noTotal) / 1e6;
+    const tradingEnd = num(vault.marketEndTs);
+    takes.push({
+      id: num(t.id),
+      pda: publicKey,
+      handle: t.creatorHandle,
+      quote: (t as { quote?: string }).quote ?? "",
+      postUrl: t.postUrl,
+      confirmed: variant(t.mode) === "confirmed",
+      creatorWallet: t.creatorWallet,
+      creatorSide,
+      asset: t.assetSymbol,
+      network: t.network,
+      pool: t.pool,
+      threshold: price(t.threshold),
+      windowSecs: t.observationWindowSecs,
+      commitEndTs: num(t.commitEndTs),
+      tradingEndTs: tradingEnd,
+      deadlineTs: num(t.deadlineTs),
+      createdAt: num(t.createdAt),
+      betVault: t.betVault,
+      termsHash: Uint8Array.from(t.termsHash),
+      resolution: t.resolution
+        ? {
+            observed: price(t.resolution.observed),
+            outcome: variant(t.resolution.outcome) as "yes" | "no",
+            evidenceUri: t.resolution.evidenceUri,
+            evidenceHash: Uint8Array.from(t.resolution.evidenceHash),
+            resolvedAt: num(t.resolution.resolvedAt),
+          }
+        : null,
+      vault,
+      market,
+      marketState: market ? marketState(market, now) : null,
+      // "Back" is always the creator's side, whichever of YES/NO that is.
+      backTotal: creatorSide === "yes" ? yes : no,
+      fadeTotal: creatorSide === "yes" ? no : yes,
+      phase: phaseOf(variant(t.status), vault, num(t.commitEndTs), tradingEnd, num(t.deadlineTs), now),
+    });
+  });
+  return takes.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** pm-AMM side for an action on a take. Back = the creator's side. */
+export const sideFor = (take: Take, action: "back" | "fade"): "yes" | "no" =>
+  action === "back" ? take.creatorSide : take.creatorSide === "yes" ? "no" : "yes";
+
+/** Probability the creator is right, from stakes before launch and the AMM after. */
+export function backOdds(take: Take): number | null {
+  const yesP = take.marketState
+    ? take.marketState.price
+    : take.backTotal + take.fadeTotal > 0
+      ? (take.creatorSide === "yes" ? take.backTotal : take.fadeTotal) / (take.backTotal + take.fadeTotal)
+      : null;
+  if (yesP === null) return null;
+  return take.creatorSide === "yes" ? yesP : 1 - yesP;
+}

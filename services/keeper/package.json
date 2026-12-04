@@ -5,6 +5,8 @@
   "scripts": {
     "start": "tsx --env-file=.env src/keeper.ts",
     "init-config": "tsx --env-file=.env src/init-config.ts",
+    "take:new": "tsx --env-file=.env src/take-new.ts",
+    "dev:commit": "tsx --env-file=.env src/dev-commit.ts",
     "typecheck": "tsc -p ."
   },
   "dependencies": {

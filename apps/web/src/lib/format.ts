@@ -1,0 +1,39 @@
+import { formatPrice, type Price } from "@backtake/shared";
+
+export const usd = (p: Price) => `$${formatPrice(p)}`;
+
+export function usdNum(n: number): string {
+  if (!Number.isFinite(n)) return "–";
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
+  if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
+  if (n >= 1) return `$${n.toFixed(2)}`;
+  return `$${n.toPrecision(4)}`;
+}
+
+export const musdc = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: 2 })} mUSDC`;
+export const pct = (p: number) => `${Math.round(p * 100)}%`;
+export const shortAddr = (s: string) => `${s.slice(0, 4)}…${s.slice(-4)}`;
+
+/** 1h 04m / 4m 12s / 38s */
+export function countdown(secs: number): string {
+  if (secs <= 0) return "0s";
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
+  if (m > 0) return `${m}m ${String(s).padStart(2, "0")}s`;
+  return `${s}s`;
+}
+
+export function utc(ts: number): string {
+  const d = new Date(ts * 1000);
+  return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)} UTC`;
+}
+
+export function ago(ts: number, now: number): string {
+  const s = now - ts;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}

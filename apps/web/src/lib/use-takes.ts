@@ -1,0 +1,38 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import { fetchTakes, type Take } from "./takes";
+
+const POLL_MS = 15_000;
+
+/** All takes, refreshed every 15s while the tab is visible (public devnet RPC rate-limits hard). */
+export function useTakes() {
+  const [takes, setTakes] = useState<Take[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      setTakes(await fetchTakes());
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    const t = setInterval(() => document.visibilityState === "visible" && refresh(), POLL_MS);
+    return () => clearInterval(t);
+  }, [refresh]);
+
+  return { takes, error, refresh };
+}
+
+/** Re-render every second for countdowns. */
+export function useNow(): number {
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}

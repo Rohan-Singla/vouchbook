@@ -9,3 +9,8 @@ keys/
 test-ledger/
 .DS_Store
 *.log
+services/keeper/evidence/
+keeper.log
+.next/
+next-env.d.ts
+*.tsbuildinfo

@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+/* Tokens from brand.md. Dark only. */
+@theme {
+  --color-ink: #0e0d0b;
+  --color-ink-2: #171512;
+  --color-ink-3: #1f1c18;
+  --color-rule: #2a2621;
+  --color-paper: #ede6da;
+  --color-paper-2: #a39a8c;
+  --color-paper-3: #6e665b;
+  --color-back: #c6f24e;
+  --color-fade: #ff6b4a;
+
+  --font-serif: var(--font-instrument-serif), Georgia, serif;
+  --font-sans: var(--font-inter-tight), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  --text-label: 11px;
+  --ease-out-quick: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-back);
+  color: var(--color-ink);
+}
+
+@utility label {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-paper-3);
+}
+
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The slip: the one surface with a perforated top edge. */
+@utility slip {
+  position: relative;
+  background: var(--color-ink-2);
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  &::before {
+    content: "";
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    top: -1px;
+    height: 1px;
+    background: repeating-linear-gradient(90deg, var(--color-ink) 0 6px, transparent 6px 12px);
+  }
+}

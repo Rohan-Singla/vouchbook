@@ -1,0 +1,69 @@
+"use client";
+import Link from "next/link";
+import type { Take } from "@/lib/takes";
+import { backOdds } from "@/lib/takes";
+import { ago, musdc, usd, utc } from "@/lib/format";
+import { useNow } from "@/lib/use-takes";
+import { OddsBar } from "./odds-bar";
+import { PhaseLine } from "./phase";
+
+export function Attribution({ take }: { take: Take }) {
+  const now = useNow();
+  return (
+    <div className="label flex flex-wrap items-center gap-x-2 gap-y-1">
+      <a href={take.postUrl} target="_blank" rel="noreferrer" className="relative z-10 text-paper-2 normal-case tracking-normal hover:text-paper">
+        @{take.handle}
+      </a>
+      <span>·</span>
+      <span title={take.confirmed ? "The creator's wallet signed this take." : "Quoted from a public post. The creator has not endorsed this market."}>
+        {take.confirmed ? "creator confirmed" : "quoted"}
+      </span>
+      <span>·</span>
+      <span>{ago(take.createdAt, now)}</span>
+    </div>
+  );
+}
+
+export function Contract({ take }: { take: Take }) {
+  return (
+    <p className="num text-sm text-paper-2">
+      {take.asset} <span className="text-paper-3">strictly above</span> <span className="text-paper">{usd(take.threshold)}</span>{" "}
+      <span className="text-paper-3">at</span> {utc(take.deadlineTs)}
+    </p>
+  );
+}
+
+export function TakeRow({ take }: { take: Take }) {
+  const odds = backOdds(take);
+  const outcome = take.resolution?.outcome;
+  const creatorRight = outcome ? outcome === take.creatorSide : null;
+  return (
+    <article className="group relative grid gap-6 border-b border-rule py-7 md:grid-cols-12">
+      {/* Stretched link: the whole row opens the take, while the @handle link stays clickable above it. */}
+      <Link href={`/take/${take.id}`} className="absolute inset-0" aria-label={`Open take by @${take.handle}`} />
+      <div className="md:col-span-8">
+        <Attribution take={take} />
+        <blockquote className="mt-3 font-serif text-[28px] italic leading-[1.15] text-paper group-hover:text-white md:text-[32px]">
+          “{take.quote || `${take.asset} above ${usd(take.threshold)}.`}”
+        </blockquote>
+        <div className="mt-3">
+          <Contract take={take} />
+        </div>
+      </div>
+      <div className="flex flex-col justify-end gap-3 md:col-span-4">
+        {creatorRight === null ? (
+          <OddsBar back={odds} />
+        ) : (
+          <p className={`num text-sm ${creatorRight ? "text-back" : "text-fade"}`}>
+            {creatorRight ? "Called it." : "Missed."} Settled at {usd(take.resolution!.observed)}
+          </p>
+        )}
+        <div className="num flex justify-between text-xs text-paper-3">
+          <span>pot {musdc(take.backTotal + take.fadeTotal)}</span>
+          <span>{take.vault.commitCount} challengers</span>
+        </div>
+        <PhaseLine take={take} />
+      </div>
+    </article>
+  );
+}
