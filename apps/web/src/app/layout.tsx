@@ -41,6 +41,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 </Suspense>
               </div>
               <div className="flex items-center gap-2">
+                <Link
+                  href="/markets"
+                  className="hidden rounded-[4px] bg-back px-3.5 py-1.5 text-sm font-semibold text-on-accent transition-colors hover:bg-back/85 sm:block"
+                >
+                  Start trading
+                </Link>
                 <ThemeToggle />
                 <WalletChip />
               </div>

@@ -17,6 +17,9 @@
   --color-down: #f0525a;
   /* Text on a back or fade fill. */
   --color-on-accent: #0e0d0b;
+  /* Phase colours: gold while a challenge is open, sky while the price window runs. */
+  --color-gold: #f5b642;
+  --color-sky: #7cb4ff;
 
   --font-serif: var(--font-instrument-serif), Georgia, serif;
   --font-sans: var(--font-inter-tight), system-ui, sans-serif;
@@ -46,10 +49,17 @@ html {
   --color-up: #15803d;
   --color-down: #dc2626;
   --color-on-accent: #ffffff;
+  --color-gold: #b45309;
+  --color-sky: #1d4ed8;
 }
 
 body {
-  background: var(--color-ink);
+  /* A faint wash of the accents across the top of every page. */
+  background:
+    radial-gradient(1100px 480px at 10% -120px, color-mix(in oklab, var(--color-back) 11%, transparent), transparent 70%),
+    radial-gradient(900px 460px at 95% -140px, color-mix(in oklab, var(--color-sky) 10%, transparent), transparent 70%),
+    var(--color-ink);
+  background-repeat: no-repeat;
   color: var(--color-paper);
   font-family: var(--font-sans);
   font-feature-settings: "ss01", "cv11";
@@ -89,6 +99,15 @@ body {
     height: 1px;
     background: repeating-linear-gradient(90deg, var(--color-ink) 0 6px, transparent 6px 12px);
   }
+}
+
+@keyframes pulse-dot {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 45%, transparent); }
+  50% { box-shadow: 0 0 0 4px transparent; }
+}
+@utility pulse-dot {
+  animation: pulse-dot 1.8s ease-out infinite;
+  @media (prefers-reduced-motion: reduce) { animation: none; }
 }
 
 /* A plain raised surface: market cards, stat tiles, panels. */

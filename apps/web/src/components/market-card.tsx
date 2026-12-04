@@ -14,7 +14,7 @@ export function MarketCard({ take, takes }: { take: Take; takes?: Take[] }) {
   const creatorRight = outcome ? outcome === take.creatorSide : null;
 
   return (
-    <article className="card group relative flex flex-col gap-4 p-4 transition-colors duration-150 hover:border-paper-3/60">
+    <article className="card group relative flex flex-col gap-4 p-4 transition-[border-color,transform] duration-150 hover:-translate-y-0.5 hover:border-back/50">
       <Link href={`/take/${take.id}`} className="absolute inset-0 z-0 rounded-[8px]" aria-label={questionOf(take, usd, shortTime)} />
       <div className="flex items-center justify-between gap-3">
         <CreatorLine take={take} takes={takes} />
@@ -28,7 +28,7 @@ export function MarketCard({ take, takes }: { take: Take; takes?: Take[] }) {
         <div className="text-right">
           {creatorRight === null ? (
             <>
-              <p className="num text-xl leading-none text-paper">{odds === null ? "50%" : pct(odds)}</p>
+              <p className={`num text-xl leading-none ${odds === null ? "text-paper" : odds >= 0.5 ? "text-back" : "text-fade"}`}>{odds === null ? "50%" : pct(odds)}</p>
               <p className="label mt-1">creator right</p>
             </>
           ) : (
@@ -39,16 +39,23 @@ export function MarketCard({ take, takes }: { take: Take; takes?: Take[] }) {
         </div>
       </div>
 
+      {creatorRight === null && odds !== null && (take.phase === "challenge" || take.phase === "live") && (
+        <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+          <span className="bg-back" style={{ width: `${odds * 100}%` }} />
+          <span className="flex-1 bg-fade" />
+        </div>
+      )}
+
       {take.quote && <p className="line-clamp-2 font-serif text-[17px] italic leading-snug text-paper-2">“{take.quote}”</p>}
 
       <PriceSpark take={take} />
 
       {creatorRight === null && (take.phase === "challenge" || take.phase === "live") && (
         <div className="relative z-10 grid grid-cols-2 gap-2">
-          <Link href={`/take/${take.id}?side=back`} className="rounded-[4px] bg-back/10 py-2 text-center text-sm font-medium text-back hover:bg-back/20">
+          <Link href={`/take/${take.id}?side=back`} className="rounded-[4px] bg-back/15 py-2 text-center text-sm font-semibold text-back transition-colors hover:bg-back hover:text-on-accent">
             Back {odds === null ? "" : pct(odds)}
           </Link>
-          <Link href={`/take/${take.id}?side=fade`} className="rounded-[4px] bg-fade/10 py-2 text-center text-sm font-medium text-fade hover:bg-fade/20">
+          <Link href={`/take/${take.id}?side=fade`} className="rounded-[4px] bg-fade/15 py-2 text-center text-sm font-semibold text-fade transition-colors hover:bg-fade hover:text-on-accent">
             Fade {odds === null ? "" : pct(1 - odds)}
           </Link>
         </div>

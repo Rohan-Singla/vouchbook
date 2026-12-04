@@ -10,7 +10,7 @@ import { usePool } from "@/lib/pool";
 import { backOdds, questionOf, type Take } from "@/lib/takes";
 import { useNow, useTakes } from "@/lib/use-takes";
 import { AssetBadge } from "./asset-badge";
-import { nextClock, PhaseLine } from "./phase";
+import { nextClock, PHASE_TONE, PhaseLine } from "./phase";
 import { PriceChart } from "./price-chart";
 import { Receipt } from "./receipt";
 import { CreatorPanel } from "./creator-chip";
@@ -50,10 +50,13 @@ export function TakeView({ params, searchParams }: { params: Promise<{ id: strin
       </header>
 
       <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule sm:grid-cols-4">
-        <Stat k="Creator right" v={take.resolution ? (take.resolution.outcome === take.creatorSide ? "Called it" : "Missed") : odds === null ? "no stakes" : pct(odds)} />
+        <Stat
+          k="Creator right"
+          tone={take.resolution ? (take.resolution.outcome === take.creatorSide ? "text-back" : "text-fade") : odds === null ? "text-paper" : odds >= 0.5 ? "text-back" : "text-fade"}
+          v={take.resolution ? (take.resolution.outcome === take.creatorSide ? "Called it" : "Missed") : odds === null ? "no stakes" : pct(odds)} />
         <Stat k="Pot" v={musdc(take.backTotal + take.fadeTotal)} />
         <Stat k="Challengers" v={String(take.vault.commitCount)} />
-        <Stat k={clock ? clock.what : "status"} v={clock ? <Countdown ts={clock.ts} /> : <PhaseLine take={take} />} />
+        <Stat k={clock ? clock.what : "status"} tone={PHASE_TONE[take.phase]} v={clock ? <Countdown ts={clock.ts} /> : <PhaseLine take={take} />} />
       </dl>
 
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
@@ -102,11 +105,11 @@ export function TakeView({ params, searchParams }: { params: Promise<{ id: strin
   );
 }
 
-function Stat({ k, v }: { k: string; v: React.ReactNode }) {
+function Stat({ k, v, tone = "text-paper" }: { k: string; v: React.ReactNode; tone?: string }) {
   return (
     <div className="bg-ink-2 px-4 py-3">
       <dt className="label">{k}</dt>
-      <dd className="num mt-1 text-[15px] text-paper">{v}</dd>
+      <dd className={`num mt-1 text-[15px] ${tone}`}>{v}</dd>
     </div>
   );
 }

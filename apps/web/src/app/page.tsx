@@ -12,6 +12,14 @@ const STEPS = [
   ["CoinGecko settles it", "After the deadline, the average of CoinGecko's 1-minute candles decides YES or NO. The price and the evidence are recorded on-chain, and winners claim."],
 ];
 
+// The steps walk through the phase colours: listing, challenge, live market, settlement.
+const STEP_TONE = [
+  ["border-t-paper-3", "text-paper-2"],
+  ["border-t-gold", "text-gold"],
+  ["border-t-back", "text-back"],
+  ["border-t-sky", "text-sky"],
+];
+
 const FAIR = [
   ["Terms can't move", "Threshold, deadline, pool and settlement rule are hashed and stored on Solana before anyone stakes. The page re-checks the hash in your browser."],
   ["One trade can't flip it", "Settlement is the mean of several 1-minute closes, not a single print, and trading stops before the window opens."],
@@ -27,7 +35,7 @@ export default function Landing() {
           <h1 className="mt-5 text-[44px] font-semibold leading-[1.02] tracking-tight md:text-[64px]">
             Creators call prices.
             <br />
-            <span className="font-serif font-normal italic text-paper-2">Now they stand behind them.</span>
+            <span className="font-serif font-normal italic text-back">Now they stand behind them.</span>
           </h1>
           <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-paper-2">
             Vouchbook turns a call on X into a market with a deadline. The creator stakes on their own take, you back them or fade
@@ -54,8 +62,8 @@ export default function Landing() {
         <h2 className="text-2xl font-semibold tracking-tight">How it works</h2>
         <ol className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(([t, d], i) => (
-            <li key={t} className="card p-5">
-              <span className="num text-xs text-back">0{i + 1}</span>
+            <li key={t} className={`card border-t-2 p-5 ${STEP_TONE[i][0]}`}>
+              <span className={`num text-xs ${STEP_TONE[i][1]}`}>0{i + 1}</span>
               <h3 className="mt-3 text-[15px] font-medium">{t}</h3>
               <p className="mt-2 text-sm leading-relaxed text-paper-2">{d}</p>
             </li>

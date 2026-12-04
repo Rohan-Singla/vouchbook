@@ -68,20 +68,20 @@ function zoneName(): string {
 }
 
 const parts = (ts: number, opts: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", { hourCycle: "h23", ...opts }).format(new Date(ts * 1000));
+  new Intl.DateTimeFormat("en-US", { hourCycle: "h12", ...opts }).format(new Date(ts * 1000));
 
-/** "Dec 4, 20:15 IST" in the viewer's timezone. */
+/** "Dec 4, 8:15 PM IST" in the viewer's timezone. */
 export function shortTime(ts: number): string {
-  return `${parts(ts, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} ${zoneName()}`;
+  return `${parts(ts, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${zoneName()}`;
 }
 
-/** "Dec 4, 2026, 20:15 IST" in the viewer's timezone. */
+/** "Dec 4, 2026, 8:15 PM IST" in the viewer's timezone. */
 export function fullTime(ts: number): string {
-  return `${parts(ts, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} ${zoneName()}`;
+  return `${parts(ts, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ${zoneName()}`;
 }
 
-/** "20:15" in the viewer's timezone, for chart axes. */
-export const clockTime = (ts: number) => parts(ts, { hour: "2-digit", minute: "2-digit" });
+/** "8:15 PM" in the viewer's timezone, for chart axes. */
+export const clockTime = (ts: number) => parts(ts, { hour: "numeric", minute: "2-digit" });
 /** "Dec 4" in the viewer's timezone. */
 export const dayLabel = (ts: number) => parts(ts, { month: "short", day: "numeric" });
 export const zoneLabel = () => zoneName();

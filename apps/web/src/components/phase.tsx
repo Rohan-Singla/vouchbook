@@ -29,14 +29,28 @@ export function nextClock(t: Take): { ts: number; what: string } | null {
   }
 }
 
+/** Colour per phase: gold for the challenge, green while trading, sky for the price window. */
+export const PHASE_TONE: Record<Take["phase"], string> = {
+  challenge: "text-gold",
+  launching: "text-gold",
+  live: "text-back",
+  observing: "text-sky",
+  resolving: "text-sky",
+  resolved: "text-paper-3",
+  refunded: "text-paper-3",
+  void: "text-paper-3",
+  cancelled: "text-paper-3",
+};
+
 export function PhaseLine({ take, compact = false }: { take: Take; compact?: boolean }) {
   const now = useNow();
   const clock = nextClock(take);
-  const live = take.phase === "challenge" || take.phase === "live";
+  const active = !!clock || take.phase === "launching" || take.phase === "resolving";
+  const tone = PHASE_TONE[take.phase];
   return (
     <div className="label flex items-center gap-2">
-      {live && <span className="inline-block size-1.5 rounded-full bg-back" />}
-      <span className={live ? "text-paper-2" : undefined}>{LABEL[take.phase]}</span>
+      {active && <span className={`pulse-dot inline-block size-1.5 rounded-full bg-current ${tone}`} />}
+      <span className={active ? tone : undefined}>{LABEL[take.phase]}</span>
       {clock && (
         <span className="num whitespace-nowrap">
           · {compact ? "" : `${clock.what} in `}
