@@ -6,6 +6,7 @@ const LINKS = [
   ["/markets", "Markets"],
   ["/portfolio", "Portfolio"],
   ["/leaderboard", "Leaderboard"],
+  ["/submit", "Submit"],
 ] as const;
 
 export function NavLinks({ mobile = false }: { mobile?: boolean }) {

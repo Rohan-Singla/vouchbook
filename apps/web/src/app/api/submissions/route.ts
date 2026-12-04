@@ -81,8 +81,10 @@ export async function POST(req: NextRequest) {
   try {
     const p = (await cg(`/networks/solana/pools/${b.pool}?include=base_token`)) as {
       data?: { attributes?: Record<string, unknown> };
-      included?: { type?: string; attributes?: { symbol?: string } }[];
+      included?: { type?: string; attributes?: { symbol?: string; coingecko_coin_id?: string | null } }[];
     };
+    const base = p.included?.find((x) => x.type === "token")?.attributes;
+    if (!base?.coingecko_coin_id) return bad("that pool's token is not a coin CoinGecko lists; pick the real token's pool");
     pool = {
       name: String(p.data?.attributes?.name ?? b.pool),
       liquidity: Number(p.data?.attributes?.reserve_in_usd ?? 0),
@@ -104,7 +106,7 @@ export async function POST(req: NextRequest) {
   }
 
   const quote = (b.quote ?? post.text).trim().slice(0, 280);
-  while (Buffer.byteLength(quote) > 280) return bad("the quote is too long; keep it under 280 bytes");
+  if (Buffer.byteLength(quote) > 280) return bad("the quote is too long; keep it under 280 bytes");
 
   try {
     const row = await addSubmission({

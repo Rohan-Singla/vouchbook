@@ -23,7 +23,13 @@ funds". mUSDC is pm-AMM's devnet test dollar and has no value.
 3. Watch the odds move. After the deadline the take settles on its own.
 4. If your side won, claim from the take page. The page turns into a receipt you can share on X.
 
-`/portfolio` shows your positions, cost, value and P&L, read from your wallet's mUSDC transactions
+`/submit` lets anyone propose a market from an X post: the post is read through X's public embed
+data, the token is picked with CoinGecko's on-chain search (only coins CoinGecko lists, pools with at
+least $50k of liquidity), and the terms are checked. A reviewer approves or rejects it at `/review`,
+and the keeper opens approved ones on-chain, so the curator key never leaves the keeper.
+`/creator/<handle>` shows a creator's record (hit rate, the odds the market gave them, what backing
+them returned) and the reach of their listed posts (likes and replies; follower counts need a paid
+X API plan). `/portfolio` shows your positions, cost, value and P&L, read from your wallet's mUSDC transactions
 on-chain, so it is the same in any browser. `/leaderboard` ranks creators by calls they got right
 and traders by realised P&L on finished markets. `/creator/<handle>` lists every market we have
 listed for that creator, settled or not.

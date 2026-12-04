@@ -10,6 +10,9 @@ export interface PoolHit {
   liquidityUsd: number;
   volume24hUsd: number;
   imageUrl: string | null;
+  /** CoinGecko coin id of the base token; null for tokens CoinGecko has not listed (often copycats). */
+  coinId: string | null;
+  mint: string;
 }
 
 /**
@@ -22,7 +25,7 @@ export async function GET(req: NextRequest) {
   try {
     const body = (await cg(`/search/pools?query=${encodeURIComponent(q)}&network=solana&include=base_token,dex`)) as {
       data?: { attributes?: Record<string, unknown>; relationships?: Record<string, { data?: { id?: string } }> }[];
-      included?: { id?: string; type?: string; attributes?: { symbol?: string; image_url?: string; name?: string } }[];
+      included?: { id?: string; type?: string; attributes?: { symbol?: string; image_url?: string; name?: string; coingecko_coin_id?: string | null; address?: string } }[];
     };
     const tokens = new Map((body.included ?? []).filter((x) => x.type === "token").map((x) => [x.id, x.attributes ?? {}]));
     const hits: PoolHit[] = (body.data ?? []).flatMap((p) => {
@@ -40,10 +43,13 @@ export async function GET(req: NextRequest) {
           liquidityUsd: Number(a.reserve_in_usd),
           volume24hUsd: Number((a.volume_usd as Record<string, string> | undefined)?.h24),
           imageUrl: img,
+          coinId: base.coingecko_coin_id ?? null,
+          mint: base.address ?? "",
         },
       ];
     });
-    hits.sort((x, y) => y.liquidityUsd - x.liquidityUsd);
+    // Listed coins first, then deepest: an unlisted token with the same ticker is usually a copycat.
+    hits.sort((x, y) => Number(!!y.coinId) - Number(!!x.coinId) || y.liquidityUsd - x.liquidityUsd);
     return NextResponse.json({ pools: hits.slice(0, 12) }, { headers: { "cache-control": "public, max-age=120" } });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 502 });

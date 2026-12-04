@@ -19,6 +19,7 @@ import { betOddsBps, mapAnchorError, type BetVaultAccount, type MarketAccount } 
 import { formatPrice, priceFromNumber, MIN_LIVE_SECS_AT_LAUNCH } from "@backtake/shared";
 import { curator, pmAmm, registry, resolver } from "./env";
 import { observe, publicEvidenceUrl } from "./price-source";
+import { openTake } from "./open-take";
 import { allTakes, configPda, priceFromChain, priceToChain, takePda, variant } from "./registry";
 
 const TICK_MS = Number(process.env.TICK_MS ?? 15_000);
@@ -183,12 +184,71 @@ async function stepVoid(id: number, betVault: PublicKey, vault: BetVaultAccount,
   log(id, "bet vault voided, every challenger can reclaim their stake");
 }
 
-out(`keeper up: curator ${curator.publicKey}, resolver ${resolver.publicKey}, tick ${TICK_MS}ms`);
+// Approved submissions from the web app's review queue. The curator key stays here: the web app
+// only records the reviewer's decision, and this process opens the market.
+const QUEUE_URL = process.env.VOUCHBOOK_URL;
+const REVIEW_TOKEN = process.env.REVIEW_TOKEN;
+
+interface QueuedSubmission {
+  id: string;
+  handle: string;
+  post: string;
+  quote: string;
+  asset: string;
+  network: string;
+  pool: string;
+  above: string;
+  side: "yes" | "no";
+  deadlineTs: number;
+  challengeSecs: number;
+  windowSecs: number;
+}
+
+async function openApproved() {
+  if (!QUEUE_URL || !REVIEW_TOKEN) return;
+  const headers = { authorization: `Bearer ${REVIEW_TOKEN}`, "content-type": "application/json" };
+  const res = await fetch(`${QUEUE_URL}/api/review/queue`, { headers });
+  if (!res.ok) throw new Error(`review queue HTTP ${res.status}`);
+  const { submissions } = (await res.json()) as { submissions: QueuedSubmission[] };
+  for (const s of submissions) {
+    let result: { takeId: number } | { error: string };
+    try {
+      const t = await openTake({
+        handle: s.handle,
+        post: s.post,
+        quote: s.quote,
+        asset: s.asset,
+        network: s.network,
+        pool: s.pool,
+        above: s.above,
+        deadlineTs: s.deadlineTs,
+        challengeSecs: s.challengeSecs,
+        windowSecs: s.windowSecs,
+        side: s.side,
+        minTotal: 2,
+        minLiquidity: 50_000,
+      });
+      out(`submission ${s.id} listed as take #${t.id}: ${t.question}`);
+      result = { takeId: t.id };
+    } catch (e) {
+      out(`submission ${s.id} failed to open: ${errMsg(e)}`);
+      result = { error: errMsg(e) };
+    }
+    await fetch(`${QUEUE_URL}/api/review/result`, { method: "POST", headers, body: JSON.stringify({ id: s.id, ...result }) });
+  }
+}
+
+out(`keeper up: curator ${curator.publicKey}, resolver ${resolver.publicKey}, tick ${TICK_MS}ms, review queue ${QUEUE_URL ? "on" : "off"}`);
 for (;;) {
   try {
     await tick();
   } catch (e) {
     out(`tick failed: ${errMsg(e)}`);
+  }
+  try {
+    await openApproved();
+  } catch (e) {
+    out(`review queue failed: ${errMsg(e)}`);
   }
   await new Promise((r) => setTimeout(r, TICK_MS));
 }

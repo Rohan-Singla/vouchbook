@@ -1,30 +1,213 @@
 "use client";
-import { use } from "react";
+import { use, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { payout } from "@/lib/portfolio";
+import type { Take } from "@/lib/takes";
 import { useTakes } from "@/lib/use-takes";
-import { TakeRow } from "./take-row";
+import { signed } from "@/lib/format";
+import { MarketCard } from "./market-card";
 
-/** Every take we listed for this creator, settled or not. No ranking: a complete record. */
+interface Post {
+  id: string;
+  likes: number;
+  replies: number;
+  createdAt: string;
+  author: { handle: string; name: string; avatar: string | null; verified: boolean };
+}
+
+const statusId = (url: string) => url.match(/\/status\/(\d+)/)?.[1] ?? null;
+
+/**
+ * A creator's page: their record on Vouchbook (from chain) and the reach of the posts we listed
+ * (from X's public embed data: likes and replies, no follower counts without a paid X API).
+ */
 export function CreatorRecord({ params }: { params: Promise<{ handle: string }> }) {
   const handle = decodeURIComponent(use(params).handle).replace(/^@/, "");
   const { takes } = useTakes();
-  const mine = takes?.filter((t) => t.handle.toLowerCase() === handle.toLowerCase()) ?? null;
-  const settled = mine?.filter((t) => t.resolution) ?? [];
-  const right = settled.filter((t) => t.resolution!.outcome === t.creatorSide).length;
+  const mine = useMemo(() => takes?.filter((t) => t.handle.toLowerCase() === handle.toLowerCase()) ?? null, [takes, handle]);
+
+  const [posts, setPosts] = useState<Post[] | null>(null);
+  const ids = mine?.map((t) => statusId(t.postUrl)).filter((x): x is string => !!x).join(",");
+  useEffect(() => {
+    if (ids === undefined) return;
+    let live = true;
+    Promise.all(
+      [...new Set(ids.split(",").filter(Boolean))].map((id) =>
+        fetch(`/api/xpost?id=${id}`)
+          .then((r) => (r.ok ? (r.json() as Promise<Post>) : null))
+          .catch(() => null),
+      ),
+    ).then((all) => live && setPosts(all.filter((p): p is Post => p !== null)));
+    return () => {
+      live = false;
+    };
+  }, [ids]);
+
+  const s = useMemo(() => (mine ? stats(mine) : null), [mine]);
+  const profile = posts?.find((p) => p.author.handle.toLowerCase() === handle.toLowerCase())?.author ?? null;
+  const reach = posts && posts.length
+    ? {
+        likes: posts.reduce((n, p) => n + p.likes, 0) / posts.length,
+        replies: posts.reduce((n, p) => n + p.replies, 0) / posts.length,
+        top: Math.max(...posts.map((p) => p.likes)),
+      }
+    : null;
 
   return (
-    <div className="py-12">
-      <p className="label">Creator</p>
-      <h1 className="mt-2 font-serif text-6xl italic">@{handle}</h1>
-      {mine && (
-        <p className="num mt-4 text-sm text-paper-2">
-          {mine.length} takes listed · {settled.length} settled ·{" "}
-          <span className="text-back">{right} called</span> · <span className="text-fade">{settled.length - right} missed</span>
+    <div className="py-10">
+      <header className="flex items-center gap-4">
+        {profile?.avatar ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={profile.avatar} alt="" width={64} height={64} className="size-16 rounded-full border border-rule" />
+        ) : (
+          <span className="grid size-16 place-items-center rounded-full border border-rule bg-ink-2 font-serif text-2xl italic">
+            {handle.slice(0, 1).toUpperCase()}
+          </span>
+        )}
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">
+            {profile?.name ?? `@${handle}`}{" "}
+            {profile?.verified && <span className="text-xl text-back" title="Verified on X">✓</span>}
+          </h1>
+          <p className="mt-1 text-sm text-paper-2">
+            <a href={`https://x.com/${handle}`} target="_blank" rel="noreferrer" className="hover:text-paper">
+              @{handle} on X ↗
+            </a>
+          </p>
+        </div>
+      </header>
+
+      <section className="mt-8">
+        <h2 className="label">Track record on Vouchbook</h2>
+        <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule md:grid-cols-4">
+          <Tile k="Calls listed" v={s ? String(s.listed) : "…"} hint={s ? `${s.open} open now` : undefined} />
+          <Tile
+            k="Hit rate"
+            v={s ? (s.settled ? `${Math.round((s.called / s.settled) * 100)}%` : "n/a") : "…"}
+            hint={s ? `${s.called} called it, ${s.settled - s.called} missed` : undefined}
+          />
+          <Tile
+            k="Market confidence"
+            v={s?.avgConfidence !== null && s ? `${Math.round(s.avgConfidence! * 100)}%` : "n/a"}
+            hint="average odds the market gave them at launch"
+          />
+          <Tile
+            k="Backing them returned"
+            v={s && s.settledWithStakes ? signed(s.backersNet) : "n/a"}
+            hint="mUSDC to everyone who backed them, settled calls"
+            tone={s && s.settledWithStakes ? (s.backersNet >= 0 ? "up" : "down") : undefined}
+          />
+        </dl>
+      </section>
+
+      <section className="mt-8">
+        <h2 className="label">Reach on X</h2>
+        <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule md:grid-cols-4">
+          <Tile k="Posts read" v={posts ? String(posts.length) : "…"} hint={mine && posts ? `of ${mine.length} listed` : undefined} />
+          <Tile k="Avg likes" v={reach ? Math.round(reach.likes).toLocaleString() : posts ? "n/a" : "…"} />
+          <Tile k="Avg replies" v={reach ? Math.round(reach.replies).toLocaleString() : posts ? "n/a" : "…"} />
+          <Tile k="Most-liked call" v={reach ? reach.top.toLocaleString() : posts ? "n/a" : "…"} hint="likes" />
+        </dl>
+        <p className="mt-2 text-xs text-paper-3">
+          From the public data X shows on embedded posts. Follower counts need a paid X API plan, so they are not shown.
         </p>
+      </section>
+
+      {s && s.byAsset.length > 0 && (
+        <section className="mt-8">
+          <h2 className="label border-b border-rule pb-3">By token</h2>
+          <table className="num mt-2 w-full text-sm">
+            <thead>
+              <tr className="label text-left">
+                <th className="py-2 font-normal">Token</th>
+                <th className="py-2 text-right font-normal">Calls</th>
+                <th className="py-2 text-right font-normal">Settled</th>
+                <th className="py-2 text-right font-normal">Called it</th>
+                <th className="py-2 text-right font-normal">Staked</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-rule">
+              {s.byAsset.map((r) => (
+                <tr key={r.asset}>
+                  <td className="py-2.5">{r.asset}</td>
+                  <td className="py-2.5 text-right">{r.calls}</td>
+                  <td className="py-2.5 text-right">{r.settled}</td>
+                  <td className="py-2.5 text-right">{r.settled ? `${r.called} (${Math.round((r.called / r.settled) * 100)}%)` : "n/a"}</td>
+                  <td className="py-2.5 text-right">{Math.round(r.staked).toLocaleString()} mUSDC</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       )}
-      <p className="mt-2 max-w-xl text-xs leading-relaxed text-paper-3">
-        Only the calls listed here. This is not a measure of the creator&apos;s overall forecasting record.
+
+      <p className="mt-6 max-w-2xl text-xs leading-relaxed text-paper-3">
+        Only the calls listed on Vouchbook. This is not a measure of the creator&apos;s overall forecasting record.
       </p>
-      <div className="mt-8 border-t border-rule">{mine?.map((t) => <TakeRow key={t.id} take={t} />)}</div>
+
+      <section className="mt-10">
+        <h2 className="label border-b border-rule pb-3">Markets</h2>
+        {mine && mine.length === 0 ? (
+          <p className="mt-4 text-sm text-paper-2">
+            No markets for @{handle} yet. <Link href="/submit" className="underline underline-offset-2">Submit one</Link>.
+          </p>
+        ) : (
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {mine?.map((t) => <MarketCard key={t.id} take={t} />)}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function stats(takes: Take[]) {
+  const settled = takes.filter((t) => t.resolution);
+  const called = settled.filter((t) => t.resolution!.outcome === t.creatorSide).length;
+  // The launch price is the stake-implied YES odds; turn it into "creator right".
+  const launched = takes.filter((t) => t.vault.launched);
+  const avgConfidence = launched.length
+    ? launched.reduce((n, t) => {
+        const yes = t.vault.priceBps / 10_000;
+        return n + (t.creatorSide === "yes" ? yes : 1 - yes);
+      }, 0) / launched.length
+    : null;
+  // What backing the creator returned: settled stakes paid out under the vault's rule.
+  const withStakes = settled.filter((t) => t.vault.settled && t.backTotal > 0);
+  const backersNet = withStakes.reduce((n, t) => {
+    const right = t.resolution!.outcome === t.creatorSide;
+    return n + (right ? payout(t.vault.payoutPool.toNumber() / 1e6, t.backTotal, t.backTotal) : 0) - t.backTotal;
+  }, 0);
+
+  const by = new Map<string, { asset: string; calls: number; settled: number; called: number; staked: number }>();
+  for (const t of takes) {
+    const r = by.get(t.asset) ?? { asset: t.asset, calls: 0, settled: 0, called: 0, staked: 0 };
+    r.calls += 1;
+    r.staked += t.backTotal + t.fadeTotal;
+    if (t.resolution) {
+      r.settled += 1;
+      if (t.resolution.outcome === t.creatorSide) r.called += 1;
+    }
+    by.set(t.asset, r);
+  }
+  return {
+    listed: takes.length,
+    open: takes.filter((t) => ["challenge", "launching", "live", "observing", "resolving"].includes(t.phase)).length,
+    settled: settled.length,
+    called,
+    avgConfidence,
+    settledWithStakes: withStakes.length,
+    backersNet,
+    byAsset: [...by.values()].sort((a, b) => b.calls - a.calls),
+  };
+}
+
+function Tile({ k, v, hint, tone }: { k: string; v: string; hint?: string; tone?: "up" | "down" }) {
+  return (
+    <div className="bg-ink-2 px-4 py-4">
+      <dt className="label">{k}</dt>
+      <dd className={`num mt-2 text-xl ${tone === "up" ? "text-up" : tone === "down" ? "text-down" : "text-paper"}`}>{v}</dd>
+      {hint && <p className="mt-1 text-[11px] leading-snug text-paper-3">{hint}</p>}
     </div>
   );
 }
