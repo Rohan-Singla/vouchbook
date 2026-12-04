@@ -1,6 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import { fetchTakes, type Take } from "./takes";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { atTime, fetchTakes, type Take } from "./takes";
 
 const POLL_MS = 15_000;
 
@@ -24,7 +24,11 @@ export function useTakes() {
     return () => clearInterval(t);
   }, [refresh]);
 
-  return { takes, error, refresh };
+  // Phases move on the clock (challenge closes, trading closes) between chain refreshes.
+  const now = useNow();
+  const timed = useMemo(() => takes?.map((t) => atTime(t, now)) ?? null, [takes, now]);
+
+  return { takes: timed, error, refresh };
 }
 
 /** Re-render every second for countdowns. */

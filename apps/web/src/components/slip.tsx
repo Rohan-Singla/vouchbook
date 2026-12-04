@@ -1,0 +1,254 @@
+"use client";
+import { useMemo, useState } from "react";
+import { mapAnchorError, type SwapDirection } from "@pm-amm/sdk";
+import { explorer } from "@/lib/chain";
+import { musdc, pct, usd } from "@/lib/format";
+import { usePosition } from "@/lib/position";
+import { minOutput, quoteSwap } from "@/lib/pm-amm/pm-amm-helpers";
+import { backOdds, sideFor, type Take } from "@/lib/takes";
+import { useWallet } from "@/lib/wallet";
+import { OddsBar } from "./odds-bar";
+
+type Action = "back" | "fade";
+const CHIPS = [5, 10, 25, 50];
+
+export function Slip({ take, onDone }: { take: Take; onDone: () => void }) {
+  const wallet = useWallet();
+  const { pos, refresh: refreshPos } = usePosition(take, wallet.publicKey);
+  const [action, setAction] = useState<Action>("back");
+  const [amount, setAmount] = useState("10");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; msg: string; sig?: string } | null>(null);
+
+  const amt = Number(amount);
+  const valid = Number.isFinite(amt) && amt >= 1 && (wallet.balances?.usdc ?? 0) >= amt;
+  const side = sideFor(take, action);
+  const odds = backOdds(take);
+
+  const run = async (label: string, fn: () => Promise<string>) => {
+    setBusy(true);
+    setResult(null);
+    try {
+      const sig = await fn();
+      setResult({ ok: true, msg: label, sig });
+      await Promise.all([wallet.refresh(), refreshPos()]);
+      onDone();
+    } catch (e) {
+      const m = mapAnchorError(e);
+      setResult({ ok: false, msg: m ? `${m.name}${m.msg ? `: ${m.msg}` : ""}` : String((e as Error).message ?? e).split("\n")[0] });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Live market quote for buying the chosen side.
+  const quote = useMemo(() => {
+    if (take.phase !== "live" || !take.market || !valid) return null;
+    const dir: SwapDirection = side === "yes" ? "usdcToYes" : "usdcToNo";
+    const raw = Math.floor(amt * 1e6);
+    try {
+      return { dir, raw, q: quoteSwap(take.market, dir, raw) };
+    } catch {
+      return null;
+    }
+  }, [take.phase, take.market, valid, side, amt]);
+
+  // Challenge-phase estimate: your share of the pot if your side wins and nobody trades the AMM.
+  const challengeWin = useMemo(() => {
+    if (!valid) return null;
+    const mine = action === "back" ? take.backTotal : take.fadeTotal;
+    const pot = take.backTotal + take.fadeTotal + amt;
+    return (amt / (mine + amt)) * pot;
+  }, [valid, action, take.backTotal, take.fadeTotal, amt]);
+
+  const client = wallet.client;
+  const ready = wallet.status === "ready" && client;
+
+  return (
+    <div className="slip p-5">
+      <div className="flex items-baseline justify-between">
+        <span className="label">Slip</span>
+        <span className="num text-xs text-paper-3">pot {musdc(take.backTotal + take.fadeTotal)}</span>
+      </div>
+      <div className="mt-4">
+        <OddsBar back={odds} />
+      </div>
+
+      {(take.phase === "challenge" || take.phase === "live") && (
+        <>
+          <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-[2px] border border-rule bg-rule">
+            {(["back", "fade"] as const).map((a) => (
+              <button
+                key={a}
+                onClick={() => setAction(a)}
+                className={`py-2.5 text-sm font-medium transition-colors duration-150 ${
+                  action === a ? (a === "back" ? "bg-back text-ink" : "bg-fade text-ink") : "bg-ink-2 text-paper-2 hover:text-paper"
+                }`}
+              >
+                {a === "back" ? `Back @${take.handle}` : "Fade"}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-paper-3">
+            {action === "back" ? "You agree" : "You disagree"}: {take.asset} {side === "yes" ? "ends above" : "does not end above"}{" "}
+            {usd(take.threshold)}.
+          </p>
+
+          <label className="mt-5 block">
+            <span className="label">Amount</span>
+            <div className="mt-2 flex items-center rounded-[2px] border border-rule bg-ink focus-within:border-paper-3">
+              <input
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
+                className="num w-full bg-transparent px-3 py-2.5 text-lg outline-none"
+              />
+              <span className="num pr-3 text-xs text-paper-3">mUSDC</span>
+            </div>
+          </label>
+          <div className="mt-2 flex gap-2">
+            {CHIPS.map((c) => (
+              <button key={c} onClick={() => setAmount(String(c))} className="num rounded-[2px] border border-rule px-2 py-1 text-xs text-paper-2 hover:border-paper-3">
+                {c}
+              </button>
+            ))}
+          </div>
+
+          <dl className="num mt-5 space-y-1.5 text-xs">
+            {take.phase === "challenge" && challengeWin !== null && (
+              <Row k="If you're right" v={`up to ${musdc(challengeWin)}`} hint="Your share of the pot, before outside trading on the live market." />
+            )}
+            {take.phase === "live" && quote && (
+              <>
+                <Row k="You get" v={`${(quote.q.out / 1e6).toFixed(2)} shares`} />
+                <Row k="Pays if right" v={musdc(quote.q.out / 1e6)} />
+                <Row k="Fee (2%)" v={musdc(quote.q.fee / 1e6)} />
+              </>
+            )}
+          </dl>
+
+          <button
+            disabled={!ready || !valid || busy || (take.phase === "live" && !quote)}
+            onClick={() =>
+              take.phase === "challenge"
+                ? run(`Staked ${amt} on ${action}`, () => client!.send.betCommit(take.betVault, side, amt))
+                : run(`Bought ${action}`, () => client!.send.swap(take.vault.market, quote!.dir, quote!.raw, minOutput(quote!.q)))
+            }
+            className={`mt-5 w-full rounded-[2px] py-3 text-sm font-semibold transition-opacity duration-150 disabled:opacity-40 ${
+              action === "back" ? "bg-back text-ink" : "bg-fade text-ink"
+            }`}
+          >
+            {busy ? "Signing…" : !valid ? (amt > (wallet.balances?.usdc ?? 0) ? "Not enough mUSDC" : "Enter at least 1") : action === "back" ? `Back with ${amt}` : `Fade with ${amt}`}
+          </button>
+          {take.phase === "challenge" && (
+            <p className="mt-3 text-xs leading-relaxed text-paper-3">
+              If nobody takes the other side by the time the challenge closes, every stake is refunded.
+            </p>
+          )}
+        </>
+      )}
+
+      {(take.phase === "launching" || take.phase === "observing" || take.phase === "resolving") && (
+        <p className="mt-6 text-sm text-paper-2">
+          {take.phase === "launching" && "Challenge closed. Opening the live market."}
+          {take.phase === "observing" && "Trading is closed while the settlement window runs."}
+          {take.phase === "resolving" && "Deadline passed. Waiting for the final candle, then the resolver settles."}
+        </p>
+      )}
+
+      {take.phase === "resolved" && (
+        <Claims take={take} pos={pos} busy={busy} onClaim={run} />
+      )}
+
+      {take.phase === "refunded" && pos?.hasBetPosition && (
+        <button
+          disabled={!ready || busy}
+          onClick={() => run("Refunded", () => client!.send.refundBet(take.betVault))}
+          className="mt-6 w-full rounded-[2px] border border-paper-3 py-3 text-sm font-semibold disabled:opacity-40"
+        >
+          Reclaim {musdc(pos.backStake + pos.fadeStake)}
+        </button>
+      )}
+
+      {pos && (pos.backStake + pos.fadeStake + pos.backShares + pos.fadeShares > 0) && (
+        <div className="mt-6 border-t border-rule pt-4">
+          <span className="label">Your position</span>
+          <dl className="num mt-2 space-y-1.5 text-xs">
+            {pos.backStake > 0 && <Row k="Backed (challenge)" v={musdc(pos.backStake)} tone="back" />}
+            {pos.fadeStake > 0 && <Row k="Faded (challenge)" v={musdc(pos.fadeStake)} tone="fade" />}
+            {pos.backShares > 0 && <Row k="Back shares" v={pos.backShares.toFixed(2)} tone="back" />}
+            {pos.fadeShares > 0 && <Row k="Fade shares" v={pos.fadeShares.toFixed(2)} tone="fade" />}
+          </dl>
+        </div>
+      )}
+
+      {result && (
+        <p className={`num mt-4 text-xs ${result.ok ? "text-paper-2" : "text-fade"}`}>
+          {result.msg}
+          {result.sig && (
+            <>
+              {" · "}
+              <a href={explorer("tx", result.sig)} target="_blank" rel="noreferrer" className="underline decoration-paper-3 underline-offset-2">
+                view tx
+              </a>
+            </>
+          )}
+        </p>
+      )}
+      {odds !== null && take.phase === "live" && (
+        <p className="mt-4 text-xs text-paper-3">Market says {pct(odds)} the creator is right.</p>
+      )}
+    </div>
+  );
+}
+
+function Claims({
+  take,
+  pos,
+  busy,
+  onClaim,
+}: {
+  take: Take;
+  pos: ReturnType<typeof usePosition>["pos"];
+  busy: boolean;
+  onClaim: (label: string, fn: () => Promise<string>) => void;
+}) {
+  const { client } = useWallet();
+  const creatorRight = take.resolution?.outcome === take.creatorSide;
+  const wonStake = pos ? (creatorRight ? pos.backStake : pos.fadeStake) : 0;
+  const wonShares = pos ? (creatorRight ? pos.backShares : pos.fadeShares) : 0;
+  return (
+    <div className="mt-6 space-y-3">
+      <p className={`font-serif text-3xl italic ${creatorRight ? "text-back" : "text-fade"}`}>
+        {creatorRight ? "Backers win." : "Faders win."}
+      </p>
+      {pos?.hasBetPosition && wonStake > 0 && take.vault.settled && (
+        <button
+          disabled={busy}
+          onClick={() => onClaim("Claimed your share of the pot", () => client!.send.claimBet(take.betVault))}
+          className="w-full rounded-[2px] bg-paper py-3 text-sm font-semibold text-ink disabled:opacity-40"
+        >
+          Claim your share of the pot
+        </button>
+      )}
+      {wonShares > 0 && (
+        <button
+          disabled={busy}
+          onClick={() => onClaim("Claimed market winnings", () => client!.send.claimWinnings(take.vault.market))}
+          className="w-full rounded-[2px] border border-paper-3 py-3 text-sm font-semibold disabled:opacity-40"
+        >
+          Claim {musdc(wonShares)} from the market
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Row({ k, v, hint, tone }: { k: string; v: string; hint?: string; tone?: "back" | "fade" }) {
+  return (
+    <div className="flex justify-between gap-4" title={hint}>
+      <dt className="text-paper-3">{k}</dt>
+      <dd className={tone === "back" ? "text-back" : tone === "fade" ? "text-fade" : "text-paper"}>{v}</dd>
+    </div>
+  );
+}

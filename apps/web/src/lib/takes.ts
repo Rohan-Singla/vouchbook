@@ -50,6 +50,8 @@ export interface Take {
   /** Stakes in mUSDC. */
   backTotal: number;
   fadeTotal: number;
+  /** Registry status; `phase` is derived from it plus the clock. */
+  status: string;
   phase: Phase;
 }
 
@@ -57,7 +59,7 @@ const variant = (e: object) => Object.keys(e)[0];
 const num = (b: BN) => b.toNumber();
 const price = (p: { mantissa: BN; expo: number }): Price => ({ mantissa: BigInt(p.mantissa.toString()), expo: p.expo });
 
-function phaseOf(status: string, v: BetVaultAccount, commitEnd: number, tradingEnd: number, deadline: number, now: number): Phase {
+export function phaseOf(status: string, v: BetVaultAccount, commitEnd: number, tradingEnd: number, deadline: number, now: number): Phase {
   if (status !== "open") return status as Phase;
   if (!v.launched) return now < commitEnd ? "challenge" : "launching";
   if (now < tradingEnd) return "live";
@@ -123,6 +125,7 @@ export async function fetchTakes(): Promise<Take[]> {
       // "Back" is always the creator's side, whichever of YES/NO that is.
       backTotal: creatorSide === "yes" ? yes : no,
       fadeTotal: creatorSide === "yes" ? no : yes,
+      status: variant(t.status),
       phase: phaseOf(variant(t.status), vault, num(t.commitEndTs), tradingEnd, num(t.deadlineTs), now),
     });
   });
@@ -143,3 +146,9 @@ export function backOdds(take: Take): number | null {
   if (yesP === null) return null;
   return take.creatorSide === "yes" ? yesP : 1 - yesP;
 }
+
+/** Re-derive the phase for the current second, between chain refreshes. */
+export const atTime = (t: Take, now: number): Take => {
+  const phase = phaseOf(t.status, t.vault, t.commitEndTs, t.tradingEndTs, t.deadlineTs, now);
+  return phase === t.phase ? t : { ...t, phase };
+};

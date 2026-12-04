@@ -126,7 +126,23 @@ export async function ensureFunded(connection: Connection, owner: PublicKey) {
   const before = await getBalances(connection, owner);
   if (before.sol >= LOW.sol && before.usdc >= LOW.usdc) return { balances: before, fund: null };
   const fund = await fundBurner(connection, owner);
-  return { balances: fund.funded ? await getBalances(connection, owner) : before, fund };
+  // Back the Take: the pm-AMM faucet often skips SOL ("solSkipped":"reserve"), so top up fee SOL
+  // from our own sponsor route.
+  if ((await getBalances(connection, owner)).sol < LOW.sol) await sponsorSol(owner);
+  const after = await getBalances(connection, owner);
+  return { balances: after, fund: after.sol >= LOW.sol && after.usdc > 0 ? null : fund };
+}
+
+async function sponsorSol(owner: PublicKey): Promise<void> {
+  try {
+    await fetch("/api/fund", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ wallet: owner.toBase58() }),
+    });
+  } catch {
+    // The UI shows the wallet error if it still has no SOL.
+  }
 }
 
 // ---- signing client -------------------------------------------------------
