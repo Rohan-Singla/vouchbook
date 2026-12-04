@@ -17,7 +17,7 @@ const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"], variab
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "Vouch",
+  title: "Vouchbook",
   description: "Creators' price calls on X, turned into prediction markets. Back the creator or fade them. Settled by CoinGecko data on Solana.",
 };
 
@@ -29,7 +29,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <header className="sticky top-0 z-20 border-b border-rule bg-ink/85 backdrop-blur">
             <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-5">
               <div className="flex items-center gap-8">
-                <Link href="/" aria-label="Vouch home">
+                <Link href="/" aria-label="Vouchbook home">
                   <Logo />
                 </Link>
                 <Suspense>
@@ -46,7 +46,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           </header>
           <main className="mx-auto max-w-6xl overflow-x-clip px-5">{children}</main>
           <footer className="mx-auto mt-24 flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-rule px-5 py-6 label">
-            <span>Vouch · settlement on pm-AMM bet vaults · Solana devnet · play money</span>
+            <span>Vouchbook · settlement on pm-AMM bet vaults · Solana devnet · play money</span>
             <span>Data by CoinGecko API</span>
           </footer>
         </WalletProvider>

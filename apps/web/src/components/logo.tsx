@@ -1,4 +1,4 @@
-/** Vouch mark: a check stroke whose short arm is the "back" accent. */
+/** Vouchbook mark: a check stroke whose short arm is the "back" accent. */
 export function LogoMark({ size = 22, className = "" }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className={className}>
@@ -13,7 +13,7 @@ export function Logo() {
   return (
     <span className="flex items-center gap-2">
       <LogoMark />
-      <span className="text-[17px] font-semibold tracking-tight">Vouch</span>
+      <span className="text-[17px] font-semibold tracking-tight">Vouchbook</span>
     </span>
   );
 }

@@ -68,8 +68,10 @@ export function usePosition(take: Take | undefined, owner: PublicKey | null) {
   // Only the latest wallet's read may land: switching or disconnecting must not show a previous
   // wallet's stake (and its claim button).
   const current = useRef<string | null>(null);
-  current.current = take && owner ? `${take.id}:${owner.toBase58()}` : null;
-  useEffect(() => setPos(null), [take?.id, owner?.toBase58()]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    current.current = take && owner ? `${take.id}:${owner.toBase58()}` : null;
+    setPos(null);
+  }, [take?.id, owner?.toBase58()]); // eslint-disable-line react-hooks/exhaustive-deps
   const refresh = useCallback(async () => {
     if (!take || !owner) return;
     const key = `${take.id}:${owner.toBase58()}`;

@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { mapAnchorError, type SwapDirection } from "@pm-amm/sdk";
 import { explorer } from "@/lib/chain";
-import { musdc, pct, usd, utc } from "@/lib/format";
+import { fullTime, musdc, pct, usd } from "@/lib/format";
 import { usePosition } from "@/lib/position";
 import { minOutput, quoteSwap } from "@/lib/pm-amm/pm-amm-helpers";
 import { backOdds, sideFor, type Take } from "@/lib/takes";
@@ -286,7 +286,7 @@ function VoidRefund({
         }
         className="w-full rounded-[2px] border border-paper-3 py-3 text-sm font-semibold disabled:opacity-40"
       >
-        {open ? `Reclaim your share of ${musdc(stake)} staked` : `Refunds open ${utc(opensAt)}`}
+        {open ? `Reclaim your share of ${musdc(stake)} staked` : `Refunds open ${fullTime(opensAt)}`}
       </button>
     </div>
   );

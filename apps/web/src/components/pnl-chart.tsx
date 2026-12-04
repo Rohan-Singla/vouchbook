@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { shortUtc, signed } from "@/lib/format";
+import { shortTime, signed } from "@/lib/format";
 import type { Row } from "./portfolio";
 
 const H = 200;
@@ -24,9 +24,10 @@ export function PnlChart({ rows, total }: { rows: Row[]; total: number }) {
   const pts = useMemo(() => {
     const closed = rows
       .filter((r) => !r.open)
-      // A market refunded before its deadline closed then, not at the deadline: never plot the future.
+      // A market refunded early closed at its last transaction, not its deadline; with no transaction
+      // in the history window, the deadline is the fallback. Never plot the future.
       .map((r) => ({
-        ts: Math.min(Date.now() / 1000, Math.max(r.take.resolution?.resolvedAt ?? 0, r.flow.lastTs, r.take.resolution ? r.take.deadlineTs : 0)),
+        ts: Math.min(Date.now() / 1000, Math.max(r.take.resolution?.resolvedAt ?? 0, r.flow.lastTs, r.flow.lastTs ? 0 : r.take.deadlineTs)),
         pnl: r.pnl,
         label: `${r.take.asset} #${r.take.id}`,
       }))
@@ -77,7 +78,7 @@ export function PnlChart({ rows, total }: { rows: Row[]; total: number }) {
         <div>
           <p className="label">Profit and loss</p>
           <p className={`num mt-2 text-2xl ${shown.v >= 0 ? "text-up" : "text-down"}`}>{signed(shown.v)} <span className="text-sm text-paper-3">mUSDC</span></p>
-          <p className="num mt-1 text-xs text-paper-3">{hover !== null ? `${shown.label} · ${shortUtc(Math.round(shown.ts))}` : "all time"}</p>
+          <p className="num mt-1 text-xs text-paper-3">{hover !== null ? `${shown.label} · ${shortTime(Math.round(shown.ts))}` : "all time"}</p>
         </div>
       </div>
       <div ref={boxRef} className="mt-4">
@@ -110,7 +111,7 @@ export function PnlChart({ rows, total }: { rows: Row[]; total: number }) {
               <circle cx={g.x(shown.ts)} cy={g.y(shown.v)} r={4.5} className={`${shown.v >= 0 ? "fill-up" : "fill-down"} stroke-ink`} strokeWidth={2} />
             </>
           )}
-          <text x={PAD.l} y={H - 6} className="fill-paper-3 font-mono text-[10px]">{shortUtc(Math.round(g.t0))}</text>
+          <text x={PAD.l} y={H - 6} className="fill-paper-3 font-mono text-[10px]">{shortTime(Math.round(g.t0))}</text>
           <text x={W - PAD.r} y={H - 6} textAnchor="end" className="fill-paper-3 font-mono text-[10px]">now</text>
         </svg>
       </div>

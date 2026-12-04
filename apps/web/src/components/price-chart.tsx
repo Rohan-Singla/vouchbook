@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatPrice } from "@backtake/shared";
+import { clockTime, dayLabel, zoneLabel } from "@/lib/format";
 import { change, changeText, priceText, RANGES, useCloses, type Range } from "@/lib/candles";
 import type { Take } from "@/lib/takes";
 
@@ -9,10 +10,9 @@ const PAD = { l: 4, r: 72, t: 14, b: 24 };
 
 /** Time label sized to the range: clock time for intraday, date and hour beyond that. */
 function tickLabel(ts: number, range: Range) {
-  const d = new Date(ts * 1000);
-  const hm = d.toISOString().slice(11, 16);
+  const hm = clockTime(ts);
   if (range.timeframe === "minute") return hm;
-  const md = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const md = dayLabel(ts);
   return range.timeframe === "day" || range.label === "30D" ? md : `${md} ${hm}`;
 }
 
@@ -96,7 +96,7 @@ export function PriceChart({ take }: { take: Take }) {
           <p className="num mt-2 text-xs text-paper-3">
             {shown && closes ? (
               hover !== null ? (
-                `${tickLabel(shown[0], range)} UTC`
+                `${tickLabel(shown[0], range)} ${zoneLabel()}`
               ) : (
                 <>
                   <span className={up ? "text-up" : "text-down"}>{changeText(change(closes))}</span> over {atDeadline ? "the 2h to the deadline" : range.label}
@@ -212,7 +212,7 @@ export function PriceChart({ take }: { take: Take }) {
               {tickLabel(g.t0, range)}
             </text>
             <text x={W - PAD.r} y={H - 6} textAnchor="end" className="fill-paper-3 font-mono text-[10px]">
-              {tickLabel(g.t1, range)} UTC
+              {tickLabel(g.t1, range)} {zoneLabel()}
             </text>
           </svg>
         )}

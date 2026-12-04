@@ -1,8 +1,8 @@
-# Vouch
+# Vouchbook
 
 **Creators make price calls on X. Here they have to stand behind them.**
 
-Vouch turns a creator's call ("SOL closes above $70 on Friday", "WIF reclaims 14 cents
+Vouchbook turns a creator's call ("SOL closes above $70 on Friday", "WIF reclaims 14 cents
 before the hour is out") into a market with a deadline and a named price source. The creator backs
 their own take with a stake. Followers back it or fade it. When the challenge closes, the pot
 becomes a live pm-AMM market anyone can trade until the deadline. A CoinGecko price settles it, and

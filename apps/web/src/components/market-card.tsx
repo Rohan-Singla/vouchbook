@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { backOdds, questionOf, type Take } from "@/lib/takes";
-import { musdc, pct, shortUtc, usd } from "@/lib/format";
+import { musdc, pct, shortTime, usd } from "@/lib/format";
 import { AssetBadge } from "./asset-badge";
 import { PhaseLine } from "./phase";
 import { PriceSpark } from "./sparkline";
@@ -14,11 +14,11 @@ export function MarketCard({ take }: { take: Take }) {
 
   return (
     <article className="card group relative flex flex-col gap-4 p-4 transition-colors duration-150 hover:border-paper-3/60">
-      <Link href={`/take/${take.id}`} className="absolute inset-0 z-0 rounded-[8px]" aria-label={questionOf(take, usd, shortUtc)} />
+      <Link href={`/take/${take.id}`} className="absolute inset-0 z-0 rounded-[8px]" aria-label={questionOf(take, usd, shortTime)} />
       <div className="flex items-start gap-3">
         <AssetBadge take={take} size={40} />
         <div className="min-w-0 flex-1">
-          <h3 className="text-[15px] font-medium leading-snug text-paper">{questionOf(take, usd, shortUtc)}</h3>
+          <h3 className="text-[15px] font-medium leading-snug text-paper">{questionOf(take, usd, shortTime)}</h3>
           <p className="mt-1 text-xs text-paper-3">
             <Link href={`/creator/${take.handle}`} className="relative z-10 text-paper-2 hover:text-paper">
               @{take.handle}

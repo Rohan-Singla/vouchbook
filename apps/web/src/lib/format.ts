@@ -38,6 +38,7 @@ export function countdown(secs: number): string {
   return `${s}s`;
 }
 
+/** Fixed UTC form: for server-rendered images and next to local times where the exact instant matters. */
 export function utc(ts: number): string {
   const d = new Date(ts * 1000);
   return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)} UTC`;
@@ -51,11 +52,39 @@ export function ago(ts: number, now: number): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-/** "Dec 4, 14:45 UTC" */
-export function shortUtc(ts: number): string {
-  const d = new Date(ts * 1000);
-  return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}, ${d.toISOString().slice(11, 16)} UTC`;
+/**
+ * The viewer's timezone name: "IST", "PST", "CET"... Some locales only offer "GMT+5:30", so try a
+ * few and take the first real abbreviation; the offset form is the fallback, and still exact.
+ */
+let zoneCache: string | null = null;
+function zoneName(): string {
+  if (zoneCache) return zoneCache;
+  const at = new Date();
+  const names = [undefined, "en-IN", "en-GB", "en-US"].map(
+    (loc) => new Intl.DateTimeFormat(loc, { timeZoneName: "short" }).formatToParts(at).find((x) => x.type === "timeZoneName")?.value ?? "",
+  );
+  zoneCache = names.find((n) => n && !/^(GMT|UTC)[+-]/.test(n)) ?? names[0] ?? "local";
+  return zoneCache;
 }
+
+const parts = (ts: number, opts: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-US", { hourCycle: "h23", ...opts }).format(new Date(ts * 1000));
+
+/** "Dec 4, 20:15 IST" in the viewer's timezone. */
+export function shortTime(ts: number): string {
+  return `${parts(ts, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} ${zoneName()}`;
+}
+
+/** "Dec 4, 2026, 20:15 IST" in the viewer's timezone. */
+export function fullTime(ts: number): string {
+  return `${parts(ts, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} ${zoneName()}`;
+}
+
+/** "20:15" in the viewer's timezone, for chart axes. */
+export const clockTime = (ts: number) => parts(ts, { hour: "2-digit", minute: "2-digit" });
+/** "Dec 4" in the viewer's timezone. */
+export const dayLabel = (ts: number) => parts(ts, { month: "short", day: "numeric" });
+export const zoneLabel = () => zoneName();
 
 /** Signed mUSDC amount: "+12.40" / "-3.00". */
 export const signed = (n: number) => `${n >= 0 ? "+" : "-"}${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

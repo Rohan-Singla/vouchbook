@@ -1,6 +1,6 @@
 import { Markets } from "@/components/markets";
 
-export const metadata = { title: "Markets · Vouch" };
+export const metadata = { title: "Markets · Vouchbook" };
 
 export default function MarketsPage() {
   return (

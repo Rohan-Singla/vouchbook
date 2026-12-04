@@ -181,7 +181,7 @@ export const atTime = (t: Take, now: number): Take => {
   return phase === t.phase ? t : { ...t, phase };
 };
 
-/** The market as a question, e.g. "SOL above $67 on Dec 4, 14:45 UTC?" */
+/** The market as a question, e.g. "SOL above $67 on Dec 4, 20:15 IST?" */
 export const questionOf = (t: Take, usd: (p: Price) => string, when: (ts: number) => string) =>
   `${t.asset} above ${usd(t.threshold)} on ${when(t.deadlineTs)}?`;
 

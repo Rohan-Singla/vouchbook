@@ -30,7 +30,7 @@ export default function Landing() {
             <span className="font-serif font-normal italic text-paper-2">Now they stand behind them.</span>
           </h1>
           <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-paper-2">
-            Vouch turns a call on X into a market with a deadline. The creator stakes on their own take, you back them or fade
+            Vouchbook turns a call on X into a market with a deadline. The creator stakes on their own take, you back them or fade
             them, and real price data from CoinGecko settles who was right.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">

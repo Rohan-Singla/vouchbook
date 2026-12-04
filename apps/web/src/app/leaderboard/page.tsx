@@ -1,6 +1,6 @@
 import { Leaderboard } from "@/components/leaderboard";
 
-export const metadata = { title: "Leaderboard · Vouch" };
+export const metadata = { title: "Leaderboard · Vouchbook" };
 
 export default function LeaderboardPage() {
   return (

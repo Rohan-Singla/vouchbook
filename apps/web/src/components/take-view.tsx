@@ -4,7 +4,7 @@ import Link from "next/link";
 import { bytesToHex } from "@noble/hashes/utils";
 import { termsHashHex, type Terms } from "@backtake/shared";
 import { explorer } from "@/lib/chain";
-import { countdown, musdc, pct, shortAddr, shortUtc, usd, usdNum, utc } from "@/lib/format";
+import { countdown, fullTime, musdc, pct, shortAddr, shortTime, usd, usdNum, utc } from "@/lib/format";
 import { fetchChallengers } from "@/lib/position";
 import { usePool } from "@/lib/pool";
 import { backOdds, questionOf, type Take } from "@/lib/takes";
@@ -41,7 +41,7 @@ export function TakeView({ params, searchParams }: { params: Promise<{ id: strin
       <header className="mt-5 flex items-start gap-4">
         <AssetBadge take={take} size={56} />
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold leading-tight tracking-tight md:text-[32px]">{questionOf(take, usd, shortUtc)}</h1>
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight md:text-[32px]">{questionOf(take, usd, shortTime)}</h1>
           <div className="mt-2">
             <Attribution take={take} />
           </div>
@@ -141,7 +141,7 @@ function Timeline({ take }: { take: Take }) {
             <div className={`h-1 rounded-full ${i < current ? "bg-paper-3" : i === current ? "bg-back" : "bg-ink-3"}`} />
             <p className={`mt-3 text-sm ${i === current ? "text-paper" : "text-paper-2"}`}>{s.label}</p>
             <p className="mt-0.5 text-xs text-paper-3">{s.sub}</p>
-            {Number.isFinite(s.until) && <p className="num mt-1 text-xs text-paper-3">ends {shortUtc(s.until)}</p>}
+            {Number.isFinite(s.until) && <p className="num mt-1 text-xs text-paper-3">ends {shortTime(s.until)}</p>}
           </li>
         ))}
       </ol>
@@ -160,7 +160,7 @@ function Rules({ take }: { take: Take }) {
       <ul className="mt-4 space-y-3 text-[15px] leading-relaxed text-paper-2">
         <li>
           <span className="text-paper">YES</span> if the average {take.asset} price over the {mins} minutes before{" "}
-          {shortUtc(take.deadlineTs)} is strictly above <span className="num text-paper">{usd(take.threshold)}</span>. Otherwise{" "}
+          {shortTime(take.deadlineTs)} is strictly above <span className="num text-paper">{usd(take.threshold)}</span>. Otherwise{" "}
           <span className="text-paper">NO</span>.
         </li>
         <li>
@@ -214,14 +214,14 @@ function ContractTable({ take }: { take: Take }) {
       </span>,
     ],
     ["Pool liquidity", pool?.liquidityUsd ? `${usdNum(pool.liquidityUsd)} · 24h volume ${usdNum(pool.volume24hUsd ?? NaN)}` : "n/a"],
-    ["Challenge closes", utc(take.commitEndTs)],
-    ["Trading closes", `${utc(take.tradingEndTs)} (when the settlement window opens)`],
-    ["Deadline", utc(take.deadlineTs)],
+    ["Challenge closes", `${fullTime(take.commitEndTs)} · ${utc(take.commitEndTs)}`],
+    ["Trading closes", `${fullTime(take.tradingEndTs)} · ${utc(take.tradingEndTs)} (when the settlement window opens)`],
+    ["Deadline", `${fullTime(take.deadlineTs)} · ${utc(take.deadlineTs)}`],
     ["No usable price", "Not resolved. After the grace period every challenge stake is refunded. Shares bought on the live market are not."],
     [
       "Resolver",
       <span key="r">
-        Vouch resolver key{" "}
+        Vouchbook resolver key{" "}
         <a href={explorer("address", take.vault.resolver)} target="_blank" rel="noreferrer" className="underline decoration-rule underline-offset-2">
           {shortAddr(take.vault.resolver.toBase58())}
         </a>

@@ -6,7 +6,7 @@ import { useWallet } from "@/lib/wallet";
 import { fetchPositions, type Position } from "@/lib/position";
 import { fetchFlows, markValue, type Flow } from "@/lib/portfolio";
 import { questionOf, type Take } from "@/lib/takes";
-import { musdc, shortUtc, signed, usd } from "@/lib/format";
+import { musdc, shortTime, signed, usd } from "@/lib/format";
 import { AssetBadge } from "./asset-badge";
 import { PhaseLine } from "./phase";
 import { PnlChart } from "./pnl-chart";
@@ -123,7 +123,7 @@ export function Portfolio() {
                     <Link href={`/take/${r.take.id}`} className="flex items-start gap-3 hover:text-white">
                       <AssetBadge take={r.take} size={32} />
                       <span className="min-w-0">
-                        <span className="block leading-snug">{questionOf(r.take, usd, shortUtc)}</span>
+                        <span className="block leading-snug">{questionOf(r.take, usd, shortTime)}</span>
                         <span className="mt-1 block"><PhaseLine take={r.take} /></span>
                       </span>
                     </Link>

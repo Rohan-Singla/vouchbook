@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { bytesToHex } from "@noble/hashes/utils";
-import { musdc, usdPair, utc } from "@/lib/format";
+import { fullTime, musdc, usdPair } from "@/lib/format";
 import type { Take } from "@/lib/takes";
 
 /** The permanent record of a settled take: what was called, what happened, and the evidence. */
@@ -21,13 +21,13 @@ export function Receipt({ take }: { take: Take }) {
     <div className="slip overflow-hidden">
       <div className="flex items-center justify-between border-b border-dashed border-rule px-5 py-3">
         <span className="label">Receipt · take #{take.id}</span>
-        <span className="label">{utc(r.resolvedAt)}</span>
+        <span className="label">{fullTime(r.resolvedAt)}</span>
       </div>
       <div className="grid gap-6 px-5 py-6 sm:grid-cols-[1fr_auto]">
         <div>
           <p className="text-sm text-paper-2">
             @{take.handle} said {take.asset} would {take.creatorSide === "yes" ? "end above" : "not end above"}{" "}
-            <span className="num text-paper">{threshold}</span> at {utc(take.deadlineTs)}.
+            <span className="num text-paper">{threshold}</span> at {fullTime(take.deadlineTs)}.
           </p>
           <p className="num mt-4 text-4xl">{observed}</p>
           <p className="label mt-1">settlement price · {Math.round(take.windowSecs / 60)}-minute mean</p>

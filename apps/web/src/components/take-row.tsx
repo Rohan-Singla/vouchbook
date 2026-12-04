@@ -2,7 +2,7 @@
 import Link from "next/link";
 import type { Take } from "@/lib/takes";
 import { backOdds } from "@/lib/takes";
-import { ago, musdc, usd, utc } from "@/lib/format";
+import { ago, fullTime, musdc, usd } from "@/lib/format";
 import { useNow } from "@/lib/use-takes";
 import { OddsBar } from "./odds-bar";
 import { PhaseLine } from "./phase";
@@ -29,7 +29,7 @@ export function Contract({ take }: { take: Take }) {
   return (
     <p className="num text-sm text-paper-2">
       {take.asset} <span className="text-paper-3">strictly above</span> <span className="text-paper">{usd(take.threshold)}</span>{" "}
-      <span className="text-paper-3">at</span> {utc(take.deadlineTs)}
+      <span className="text-paper-3">at</span> {fullTime(take.deadlineTs)}
     </p>
   );
 }

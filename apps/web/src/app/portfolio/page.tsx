@@ -1,6 +1,6 @@
 import { Portfolio } from "@/components/portfolio";
 
-export const metadata = { title: "Portfolio · Vouch" };
+export const metadata = { title: "Portfolio · Vouchbook" };
 
 export default function PortfolioPage() {
   return (

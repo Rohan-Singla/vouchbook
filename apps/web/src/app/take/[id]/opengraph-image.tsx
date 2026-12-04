@@ -4,7 +4,7 @@ import { ImageResponse } from "next/og";
 import { fetchTake } from "@/lib/takes";
 import { usd, usdPair, utc } from "@/lib/format";
 
-export const alt = "A market on Vouch";
+export const alt = "A market on Vouchbook";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -24,7 +24,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   ]);
   const take = await fetchTake(Number(id)).catch(() => null);
 
-  const quote = take ? take.quote || `${take.asset} above ${usd(take.threshold)}.` : "Vouch";
+  const quote = take ? take.quote || `${take.asset} above ${usd(take.threshold)}.` : "Vouchbook";
   const right = take?.resolution ? take.resolution.outcome === take.creatorSide : null;
   const pot = take ? take.backTotal + take.fadeTotal : 0;
 
@@ -33,7 +33,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: INK, color: PAPER, padding: 72, fontFamily: "Mono" }}>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 22, color: PAPER_3, letterSpacing: 2 }}>
           <span>{take ? `@${take.handle.toUpperCase()}` : ""}</span>
-          <span>VOUCH</span>
+          <span>VOUCHBOOK</span>
         </div>
         <div style={{ display: "flex", fontFamily: "Serif", fontSize: quote.length > 70 ? 64 : 84, lineHeight: 1.05 }}>“{quote}”</div>
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", fontSize: 26 }}>
