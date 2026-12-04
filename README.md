@@ -27,7 +27,7 @@ funds". mUSDC is pm-AMM's devnet test dollar and has no value.
 data, the token is picked with CoinGecko's on-chain search (only coins CoinGecko lists, pools with at
 least $50k of liquidity), and the terms are checked. A reviewer approves or rejects it at `/review`,
 and the keeper opens approved ones on-chain, so the curator key never leaves the keeper.
-A creator can log in with X (through Privy) on `/create`; when the logged-in account is the post's author,
+Creating a market needs an X login (through Privy) on `/create`; when the logged-in account is the post's author,
 the submission is marked as theirs for the reviewer and the market shows "confirmed by the creator".
 `/creator/<handle>` shows a creator's record (hit rate, the odds the market gave them, what backing
 them returned) and their reach on X (followers, posts and recent engagement from X's public embed data, which

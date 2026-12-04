@@ -12,6 +12,9 @@ function privy(): PrivyClient | null {
   return client;
 }
 
+/** True when Privy is configured, so creating a market requires an X login. */
+export const xLoginRequired = () => privy() !== null;
+
 /**
  * The X handle the request is logged in as, through Privy's X login, or null. Reads the identity
  * token (header, else Privy's cookie) and verifies its signature; an invalid or missing token is

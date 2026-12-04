@@ -163,6 +163,7 @@ export function SubmitForm() {
   return (
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
       <div className="space-y-8 lg:col-span-7">
+        <XAccount />
         <Step n={1} title="The post">
           <input
             value={link}
@@ -340,12 +341,13 @@ export function SubmitForm() {
             </p>
           )}
           <button
-            disabled={!ready || busy}
+            disabled={!ready || busy || (x.enabled && !x.handle)}
             onClick={submit}
             className="mt-5 w-full rounded-[4px] bg-back py-3 text-sm font-semibold text-on-accent disabled:opacity-40"
           >
             {busy ? "Checking…" : "Create market"}
           </button>
+          {x.enabled && !x.handle && <p className="mt-3 text-sm text-gold">Connect X above to create a market.</p>}
           {result && <p className={`mt-3 text-sm ${result.ok ? "text-paper-2" : "text-fade"}`}>{result.msg}</p>}
           <p className="mt-4 text-xs leading-relaxed text-paper-3">
             A reviewer checks every market before it goes live: that the post really makes this call, and that the terms are fair to
@@ -435,34 +437,56 @@ function StatusChip({ s }: { s: Submission }) {
   return <span className={`num shrink-0 rounded-[3px] border px-1.5 py-0.5 text-[11px] uppercase tracking-wider ${cls}`}>{label}</span>;
 }
 
-/** Lets the post's author mark the market as theirs by logging in with X. */
-function CreatorCheck({ author }: { author: string }) {
+/** The X account markets are created under: required, and shown with a way to disconnect. */
+function XAccount() {
   const x = useXLogin();
   if (!x.enabled) return null;
-  const mine = x.handle?.toLowerCase() === author.toLowerCase();
-  const button = "shrink-0 rounded-[4px] border border-rule px-3 py-1.5 text-sm text-paper hover:border-paper-3";
-  if (mine) {
-    return (
-      <div className="mt-3 flex items-center justify-between gap-3 rounded-[6px] border border-back/40 bg-back/10 px-4 py-3">
-        <p className="text-sm text-paper">
-          <span className="font-medium text-back">✓ Logged in as @{x.handle}, the author.</span> The market will show as confirmed by the creator.
-        </p>
-        <button onClick={x.logout} className="shrink-0 text-xs text-paper-3 hover:text-paper">Log out</button>
-      </div>
-    );
-  }
   return (
-    <div className="mt-3 flex items-center justify-between gap-3 rounded-[6px] border border-rule bg-ink-2 px-4 py-3">
-      <p className="text-sm text-paper-2">
-        {x.handle
-          ? `Logged in as @${x.handle}, not @${author}. This goes in as a community submission.`
-          : `Are you @${author}? Log in with X to mark this market as confirmed by you.`}
-      </p>
+    <div className="flex items-center justify-between gap-3 rounded-[6px] border border-rule bg-ink-2 px-4 py-3">
       {x.handle ? (
-        <button onClick={x.logout} className={button}>Log out</button>
+        <>
+          <div className="flex min-w-0 items-center gap-2.5">
+            {x.avatar && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={x.avatar} alt="" width={28} height={28} className="size-7 rounded-full" />
+            )}
+            <p className="truncate text-sm text-paper">
+              Creating as <span className="font-medium">@{x.handle}</span>
+            </p>
+          </div>
+          <button onClick={x.logout} className="shrink-0 rounded-[4px] border border-rule px-3 py-1.5 text-sm text-paper-2 hover:border-fade/60 hover:text-fade">
+            Disconnect X
+          </button>
+        </>
       ) : (
-        <button onClick={x.login} disabled={!x.ready} className={button}>Log in with X</button>
+        <>
+          <p className="text-sm text-paper-2">Connect your X account to create a market. Your handle is shown to the reviewer.</p>
+          <button
+            onClick={x.login}
+            disabled={!x.ready}
+            className="shrink-0 rounded-[4px] bg-paper px-3 py-1.5 text-sm font-semibold text-ink hover:bg-paper/85 disabled:opacity-40"
+          >
+            Connect X
+          </button>
+        </>
       )}
     </div>
+  );
+}
+
+/** Whether the connected X account wrote the post: if so, the market is confirmed by the creator. */
+function CreatorCheck({ author }: { author: string }) {
+  const x = useXLogin();
+  if (!x.enabled || !x.handle) return null;
+  const mine = x.handle.toLowerCase() === author.toLowerCase();
+  return mine ? (
+    <p className="mt-3 rounded-[6px] border border-back/40 bg-back/10 px-4 py-3 text-sm text-paper">
+      <span className="font-medium text-back">✓ You wrote this post.</span> The market will show as confirmed by the creator.
+    </p>
+  ) : (
+    <p className="mt-3 rounded-[6px] border border-rule px-4 py-3 text-sm text-paper-2">
+      This is @{author}&apos;s post, not yours, so it goes in as a community submission. @{author} can confirm it later by
+      connecting X and submitting the same post.
+    </p>
   );
 }

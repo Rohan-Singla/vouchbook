@@ -4,7 +4,7 @@ import { MIN_LIVE_SECS_AT_LAUNCH, parsePrice } from "@backtake/shared";
 import { cg, safeSegment } from "@/lib/coingecko";
 import { addSubmission, listSubmissions } from "@/lib/submissions";
 import { fetchPost, postId } from "@/lib/x";
-import { verifiedXHandle } from "@/lib/x-auth";
+import { verifiedXHandle, xLoginRequired } from "@/lib/x-auth";
 
 const MIN_LIQUIDITY = 50_000;
 const hitsByIp = new Map<string, number[]>();
@@ -35,6 +35,9 @@ interface Body {
  */
 export async function POST(req: NextRequest) {
   const now = Math.floor(Date.now() / 1000);
+  // Every market is tied to a real X account, so a reviewer knows who asked for it.
+  const submittedBy = await verifiedXHandle(req);
+  if (xLoginRequired() && !submittedBy) return bad("log in with X to create a market", 401);
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";
   const hits = (hitsByIp.get(ip) ?? []).filter((t) => now - t < 3600);
   if (hits.length >= 10) return bad("too many submissions from this network; try again in an hour", 429);
@@ -110,7 +113,6 @@ export async function POST(req: NextRequest) {
   if (Buffer.byteLength(quote) > 280) return bad("the quote is too long; keep it under 280 bytes");
 
   try {
-    const submittedBy = await verifiedXHandle(req);
     const row = await addSubmission({
       submitter,
       submittedBy,
