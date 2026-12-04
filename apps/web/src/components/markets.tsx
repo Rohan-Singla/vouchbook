@@ -51,7 +51,7 @@ export function Markets({ limit, filterable = true }: { limit?: number; filterab
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {!takes
           ? [0, 1, 2, 3, 4, 5].slice(0, limit ?? 6).map((i) => <div key={i} className="card h-[300px] animate-pulse" aria-busy />)
-          : rows.map((t) => <MarketCard key={t.id} take={t} />)}
+          : rows.map((t) => <MarketCard key={t.id} take={t} takes={takes ?? undefined} />)}
       </div>
       {takes && rows.length === 0 && <p className="py-10 text-sm text-paper-2">Nothing here right now.</p>}
     </div>

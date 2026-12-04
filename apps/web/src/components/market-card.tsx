@@ -5,9 +5,10 @@ import { musdc, pct, shortTime, usd } from "@/lib/format";
 import { AssetBadge } from "./asset-badge";
 import { PhaseLine } from "./phase";
 import { PriceSpark } from "./sparkline";
+import { CreatorLine } from "./creator-chip";
 
 /** A market in the grid: question, creator, the odds the creator is right, price, pot, clock. */
-export function MarketCard({ take }: { take: Take }) {
+export function MarketCard({ take, takes }: { take: Take; takes?: Take[] }) {
   const odds = backOdds(take);
   const outcome = take.resolution?.outcome;
   const creatorRight = outcome ? outcome === take.creatorSide : null;
@@ -15,16 +16,14 @@ export function MarketCard({ take }: { take: Take }) {
   return (
     <article className="card group relative flex flex-col gap-4 p-4 transition-colors duration-150 hover:border-paper-3/60">
       <Link href={`/take/${take.id}`} className="absolute inset-0 z-0 rounded-[8px]" aria-label={questionOf(take, usd, shortTime)} />
+      <div className="flex items-center justify-between gap-3">
+        <CreatorLine take={take} takes={takes} />
+        <span className={`label shrink-0 ${take.creatorSide === "yes" ? "text-back" : "text-fade"}`}>says {take.creatorSide}</span>
+      </div>
       <div className="flex items-start gap-3">
         <AssetBadge take={take} size={40} />
         <div className="min-w-0 flex-1">
           <h3 className="text-[15px] font-medium leading-snug text-paper">{questionOf(take, usd, shortTime)}</h3>
-          <p className="mt-1 text-xs text-paper-3">
-            <Link href={`/creator/${take.handle}`} className="relative z-10 text-paper-2 hover:text-paper">
-              @{take.handle}
-            </Link>{" "}
-            {take.creatorSide === "yes" ? "says yes" : "says no"}
-          </p>
         </div>
         <div className="text-right">
           {creatorRight === null ? (

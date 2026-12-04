@@ -1,0 +1,79 @@
+"use client";
+import Link from "next/link";
+import { compact, joined, record, useProfile } from "@/lib/creator";
+import type { Take } from "@/lib/takes";
+
+function Avatar({ src, handle, size }: { src: string | null | undefined; handle: string; size: number }) {
+  return src ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" width={size} height={size} style={{ width: size, height: size }} className="shrink-0 rounded-full border border-rule" />
+  ) : (
+    <span style={{ width: size, height: size }} className="grid shrink-0 place-items-center rounded-full border border-rule bg-ink-3 text-xs text-paper-2">
+      {handle.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+/** One line on a market card: avatar, name, followers, and their hit rate on Vouchbook. */
+export function CreatorLine({ take, takes }: { take: Take; takes?: Take[] }) {
+  const { profile } = useProfile(take.handle);
+  const r = takes ? record(takes, take.handle) : null;
+  return (
+    <Link href={`/creator/${take.handle}`} className="relative z-10 flex min-w-0 items-center gap-2 text-xs hover:[&_.name]:text-paper">
+      <Avatar src={profile?.avatar} handle={take.handle} size={22} />
+      <span className="name truncate font-medium text-paper-2">{profile?.name ?? `@${take.handle}`}</span>
+      {profile?.verified && <span className="text-back" title="Verified on X">✓</span>}
+      {profile && <span className="num shrink-0 text-paper-3">{compact(profile.followers)} followers</span>}
+      {r && r.settled > 0 && (
+        <span className="num shrink-0 text-paper-3">
+          · {r.called}/{r.settled} called
+        </span>
+      )}
+    </Link>
+  );
+}
+
+/** The creator panel on a take page. */
+export function CreatorPanel({ take, takes }: { take: Take; takes: Take[] }) {
+  const { profile, loaded } = useProfile(take.handle);
+  const r = record(takes, take.handle);
+  const stats: [string, string][] = [
+    ["Followers", profile ? compact(profile.followers) : loaded ? "n/a" : "…"],
+    ["Hit rate", r.settled ? `${Math.round((r.called / r.settled) * 100)}%` : "n/a"],
+    ["Median likes", profile?.recent ? compact(profile.recent.medianLikes) : loaded ? "n/a" : "…"],
+  ];
+  return (
+    <section className="card p-4">
+      <h2 className="label">Who made the call</h2>
+      <Link href={`/creator/${take.handle}`} className="mt-3 flex items-center gap-3 hover:[&_.name]:underline">
+        <Avatar src={profile?.avatar} handle={take.handle} size={44} />
+        <div className="min-w-0">
+          <p className="name truncate font-medium text-paper">
+            {profile?.name ?? `@${take.handle}`} {profile?.verified && <span className="text-back" title="Verified on X">✓</span>}
+          </p>
+          <p className="truncate text-xs text-paper-3">
+            @{profile?.handle ?? take.handle}
+            {profile?.joined && ` · on X since ${joined(profile.joined)}`}
+          </p>
+        </div>
+      </Link>
+      {profile?.bio && <p className="mt-3 line-clamp-3 text-sm leading-snug text-paper-2">{profile.bio}</p>}
+      <dl className="mt-4 grid grid-cols-3 gap-2">
+        {stats.map(([k, v]) => (
+          <div key={k}>
+            <dt className="label">{k}</dt>
+            <dd className="num mt-1 text-[15px] text-paper">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-xs text-paper-3">
+        {r.listed} {r.listed === 1 ? "call" : "calls"} on Vouchbook, {r.settled} settled.{" "}
+        <Link href={`/creator/${take.handle}`} className="text-paper-2 underline underline-offset-2 hover:text-paper">
+          Full record
+        </Link>
+      </p>
+    </section>
+  );
+}
+
+export { Avatar };

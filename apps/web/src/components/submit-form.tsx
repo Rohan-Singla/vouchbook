@@ -144,7 +144,7 @@ export function SubmitForm() {
     const body = await res.json();
     setBusy(false);
     if (res.ok) {
-      setResult({ ok: true, msg: "Submitted. A reviewer checks it before it goes live; you'll see the status below." });
+      setResult({ ok: true, msg: "Sent for review. A reviewer checks it before it goes live; you'll see the status below." });
       setLink("");
       setPool(null);
       setQ("");
@@ -336,7 +336,7 @@ export function SubmitForm() {
             onClick={submit}
             className="mt-5 w-full rounded-[4px] bg-back py-3 text-sm font-semibold text-on-accent disabled:opacity-40"
           >
-            {busy ? "Checking…" : "Submit for review"}
+            {busy ? "Checking…" : "Create market"}
           </button>
           {result && <p className={`mt-3 text-sm ${result.ok ? "text-paper-2" : "text-fade"}`}>{result.msg}</p>}
           <p className="mt-4 text-xs leading-relaxed text-paper-3">

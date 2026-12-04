@@ -8,8 +8,8 @@ export default function MarketsPage() {
     <div className="py-10">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold tracking-tight">Markets</h1>
-        <Link href="/submit" className="rounded-[4px] border border-rule px-4 py-2 text-sm text-paper hover:border-paper-3">
-          Submit a market
+        <Link href="/create" className="rounded-[4px] border border-rule px-4 py-2 text-sm text-paper hover:border-paper-3">
+          Create a market
         </Link>
       </div>
       <p className="mt-2 max-w-2xl text-sm text-paper-2">

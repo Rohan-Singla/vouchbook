@@ -13,6 +13,7 @@ import { AssetBadge } from "./asset-badge";
 import { nextClock, PhaseLine } from "./phase";
 import { PriceChart } from "./price-chart";
 import { Receipt } from "./receipt";
+import { CreatorPanel } from "./creator-chip";
 import { Slip } from "./slip";
 import { Attribution } from "./take-row";
 
@@ -91,6 +92,9 @@ export function TakeView({ params, searchParams }: { params: Promise<{ id: strin
         <aside className="min-w-0 lg:col-span-4">
           <div className="lg:sticky lg:top-6">
             <Slip take={take} onDone={refresh} initialAction={initial} />
+            <div className="mt-4">
+              <CreatorPanel take={take} takes={takes} />
+            </div>
           </div>
         </aside>
       </div>

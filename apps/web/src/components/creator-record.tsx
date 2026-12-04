@@ -5,6 +5,7 @@ import { payout } from "@/lib/portfolio";
 import type { Take } from "@/lib/takes";
 import { useTakes } from "@/lib/use-takes";
 import { signed } from "@/lib/format";
+import { compact, joined, useProfile } from "@/lib/creator";
 import { MarketCard } from "./market-card";
 
 interface Post {
@@ -19,7 +20,7 @@ const statusId = (url: string) => url.match(/\/status\/(\d+)/)?.[1] ?? null;
 
 /**
  * A creator's page: their record on Vouchbook (from chain) and the reach of the posts we listed
- * (from X's public embed data: likes and replies, no follower counts without a paid X API).
+ * (from X's public embed data: followers and recent engagement, unofficial and best effort).
  */
 export function CreatorRecord({ params }: { params: Promise<{ handle: string }> }) {
   const handle = decodeURIComponent(use(params).handle).replace(/^@/, "");
@@ -44,7 +45,8 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
   }, [ids]);
 
   const s = useMemo(() => (mine ? stats(mine) : null), [mine]);
-  const profile = posts?.find((p) => p.author.handle.toLowerCase() === handle.toLowerCase())?.author ?? null;
+  const { profile: x, loaded: xLoaded } = useProfile(handle);
+  const profile = x ?? posts?.find((p) => p.author.handle.toLowerCase() === handle.toLowerCase())?.author ?? null;
   const reach = posts && posts.length
     ? {
         likes: posts.reduce((n, p) => n + p.likes, 0) / posts.length,
@@ -73,7 +75,9 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
             <a href={`https://x.com/${handle}`} target="_blank" rel="noreferrer" className="hover:text-paper">
               @{handle} on X ↗
             </a>
+            {x?.joined && <span className="text-paper-3"> · on X since {joined(x.joined)}</span>}
           </p>
+          {x?.bio && <p className="mt-2 max-w-xl text-sm leading-snug text-paper-2">{x.bio}</p>}
         </div>
       </header>
 
@@ -103,13 +107,23 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
       <section className="mt-8">
         <h2 className="label">Reach on X</h2>
         <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule md:grid-cols-4">
-          <Tile k="Posts read" v={posts ? String(posts.length) : "…"} hint={mine && posts ? `of ${mine.length} listed` : undefined} />
-          <Tile k="Avg likes" v={reach ? Math.round(reach.likes).toLocaleString() : posts ? "n/a" : "…"} />
-          <Tile k="Avg replies" v={reach ? Math.round(reach.replies).toLocaleString() : posts ? "n/a" : "…"} />
-          <Tile k="Most-liked call" v={reach ? reach.top.toLocaleString() : posts ? "n/a" : "…"} hint="likes" />
+          <Tile k="Followers" v={x ? compact(x.followers) : xLoaded ? "n/a" : "…"} hint={x ? `follows ${compact(x.following)}` : undefined} />
+          <Tile k="Posts" v={x ? compact(x.posts) : xLoaded ? "n/a" : "…"} hint="all time" />
+          <Tile
+            k="Median likes"
+            v={x?.recent ? compact(x.recent.medianLikes) : xLoaded ? "n/a" : "…"}
+            hint={x?.recent ? `last ${x.recent.count} posts, top ${compact(x.recent.topLikes)}` : undefined}
+          />
+          <Tile
+            k="Likes on listed calls"
+            v={reach ? Math.round(reach.likes).toLocaleString() : posts ? "n/a" : "…"}
+            hint={reach ? `average of ${posts!.length}, ${Math.round(reach.replies)} replies` : undefined}
+          />
         </dl>
         <p className="mt-2 text-xs text-paper-3">
-          From the public data X shows on embedded posts. Follower counts need a paid X API plan, so they are not shown.
+          {xLoaded && !x
+            ? "X did not return this profile through its public embed data (new or quiet accounts often come back empty)."
+            : "From the public data X serves to embedded timelines and posts. It is unofficial and can lag or change."}
         </p>
       </section>
 
@@ -149,11 +163,11 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
         <h2 className="label border-b border-rule pb-3">Markets</h2>
         {mine && mine.length === 0 ? (
           <p className="mt-4 text-sm text-paper-2">
-            No markets for @{handle} yet. <Link href="/submit" className="underline underline-offset-2">Submit one</Link>.
+            No markets for @{handle} yet. <Link href="/create" className="underline underline-offset-2">Create one</Link>.
           </p>
         ) : (
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {mine?.map((t) => <MarketCard key={t.id} take={t} />)}
+            {mine?.map((t) => <MarketCard key={t.id} take={t} takes={takes ?? undefined} />)}
           </div>
         )}
       </section>

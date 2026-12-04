@@ -6,13 +6,13 @@ const LINKS = [
   ["/markets", "Markets"],
   ["/portfolio", "Portfolio"],
   ["/leaderboard", "Leaderboard"],
-  ["/submit", "Submit"],
+  ["/create", "Create market"],
 ] as const;
 
 export function NavLinks({ mobile = false }: { mobile?: boolean }) {
   const path = usePathname();
   return (
-    <nav className={mobile ? "mx-auto flex max-w-6xl gap-6 px-5 py-2.5 text-[15px] font-medium" : "hidden items-center gap-7 text-[15px] font-medium md:flex"}>
+    <nav className={mobile ? "mx-auto flex max-w-6xl gap-5 overflow-x-auto whitespace-nowrap px-5 py-2.5 text-[15px] font-medium" : "hidden items-center gap-7 text-[15px] font-medium md:flex"}>
       {LINKS.map(([href, label]) => {
         const on = path === href || (href === "/markets" && path.startsWith("/take"));
         return (
