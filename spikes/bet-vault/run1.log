@@ -1,0 +1,24 @@
+11:34:34 funded curator: +1000 mUSDC, +0 SOL
+11:34:34 curator  8HnwA9vyAVT9aBHLamzhV62xq8FgrAQkUbrcZmBicGCK  0.000 SOL  1000 mUSDC
+11:34:36 funded creator: +1000 mUSDC, +0 SOL
+11:34:36 creator  8hqFszbWechThttU4WcCuB6NZxLPpNhzW8G213BHJ7Sz  0.000 SOL  1000 mUSDC
+11:34:37 funded fader: +1000 mUSDC, +0 SOL
+11:34:38 fader    EiUUTfrZ4woayZg2EHyfTi7HjcgWBZQssa7KpCCjDK1Z  0.000 SOL  1000 mUSDC
+11:34:39 funded trader: +1000 mUSDC, +0 SOL
+11:34:40 trader   7oGreFRCcBebkmdWxQY3wrgARLwvcj6dp1HvRBqmCJtb  0.000 SOL  1000 mUSDC
+SendTransactionError: Simulation failed. 
+Message: Transaction simulation failed: This account may not be used to pay transaction fees. 
+Logs: 
+[]. 
+Catch the `SendTransactionError` and call `getLogs()` on it for full details.
+    at Connection.sendEncodedTransaction (/Users/rohansingla/backtake/spikes/bet-vault/node_modules/@solana/web3.js/lib/index.cjs.js:8405:13)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Connection.sendRawTransaction (/Users/rohansingla/backtake/spikes/bet-vault/node_modules/@solana/web3.js/lib/index.cjs.js:8370:20)
+    at async sendAndConfirmRawTransaction (/Users/rohansingla/backtake/spikes/bet-vault/node_modules/@anchor-lang/core/dist/cjs/provider.js:276:31)
+    at async AnchorProvider.sendAndConfirm (/Users/rohansingla/backtake/spikes/bet-vault/node_modules/@anchor-lang/core/dist/cjs/provider.js:100:20)
+    at async Object.createBetVault (/Users/rohansingla/backtake/spikes/bet-vault/node_modules/@pm-amm/sdk/dist/index.cjs:6788:25)
+    at async main (/Users/rohansingla/backtake/spikes/bet-vault/lifecycle.cjs:109:27) {
+  signature: '',
+  transactionMessage: 'Transaction simulation failed: This account may not be used to pay transaction fees',
+  transactionLogs: []
+}
