@@ -6,6 +6,7 @@ import { WalletProvider } from "@/lib/wallet";
 import { WalletChip } from "@/components/wallet-chip";
 import { Logo } from "@/components/logo";
 import { NavLinks } from "@/components/nav-links";
+import { ThemeToggle, themeBootScript } from "@/components/theme-toggle";
 import "./globals.css";
 
 const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-instrument-serif" });
@@ -23,7 +24,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${serif.variable} ${sans.variable} ${mono.variable}`}>
+    <html lang="en" className={`${serif.variable} ${sans.variable} ${mono.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+      </head>
       <body className="min-h-dvh">
         <WalletProvider>
           <header className="sticky top-0 z-20 border-b border-rule bg-ink/85 backdrop-blur">
@@ -36,7 +40,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                   <NavLinks />
                 </Suspense>
               </div>
-              <WalletChip />
+              <div className="flex items-center gap-2">
+                <ThemeToggle />
+                <WalletChip />
+              </div>
             </div>
             <div className="border-t border-rule md:hidden">
               <Suspense>

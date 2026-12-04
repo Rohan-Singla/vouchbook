@@ -42,7 +42,7 @@ export function WalletChip() {
         {label}
       </button>
       {open && (
-        <div className="absolute right-0 z-30 mt-2 w-72 rounded-[4px] border border-rule bg-ink-2 p-4 text-sm shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
+        <div className="absolute right-0 z-30 mt-2 w-72 rounded-[4px] border border-rule bg-ink-2 p-4 text-sm shadow-[0_12px_32px_rgba(0,0,0,0.25)]">
           <p className="label">{w.kind === "browser" ? `${w.walletName} · devnet` : "Built-in devnet wallet"}</p>
           {addr && (
             <button

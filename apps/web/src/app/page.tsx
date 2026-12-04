@@ -34,7 +34,7 @@ export default function Landing() {
             them, and real price data from CoinGecko settles who was right.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/markets" className="rounded-[4px] bg-back px-5 py-3 text-sm font-semibold text-ink hover:bg-back/90">
+            <Link href="/markets" className="rounded-[4px] bg-back px-5 py-3 text-sm font-semibold text-on-accent hover:bg-back/90">
               Browse markets
             </Link>
             <a href="#how" className="rounded-[4px] border border-rule px-5 py-3 text-sm text-paper-2 hover:border-paper-3 hover:text-paper">

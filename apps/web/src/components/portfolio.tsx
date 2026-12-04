@@ -120,7 +120,7 @@ export function Portfolio() {
               {shown.map((r) => (
                 <tr key={r.take.id} className="align-top">
                   <td className="py-4 pr-4">
-                    <Link href={`/take/${r.take.id}`} className="flex items-start gap-3 hover:text-white">
+                    <Link href={`/take/${r.take.id}`} className="flex items-start gap-3 hover:text-paper-2">
                       <AssetBadge take={r.take} size={32} />
                       <span className="min-w-0">
                         <span className="block leading-snug">{questionOf(r.take, usd, shortTime)}</span>

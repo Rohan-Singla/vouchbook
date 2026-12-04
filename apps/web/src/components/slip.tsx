@@ -87,7 +87,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
                 key={a}
                 onClick={() => setAction(a)}
                 className={`py-2.5 text-sm font-medium transition-colors duration-150 ${
-                  action === a ? (a === "back" ? "bg-back text-ink" : "bg-fade text-ink") : "bg-ink-2 text-paper-2 hover:text-paper"
+                  action === a ? (a === "back" ? "bg-back text-on-accent" : "bg-fade text-on-accent") : "bg-ink-2 text-paper-2 hover:text-paper"
                 }`}
               >
                 {a === "back" ? `Back @${take.handle}` : "Fade"}
@@ -140,7 +140,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
                 : run(`Bought ${action}`, () => client!.send.swap(take.vault.market, quote!.dir, quote!.raw, minOutput(quote!.q)))
             }
             className={`mt-5 w-full rounded-[2px] py-3 text-sm font-semibold transition-opacity duration-150 disabled:opacity-40 ${
-              action === "back" ? "bg-back text-ink" : "bg-fade text-ink"
+              action === "back" ? "bg-back text-on-accent" : "bg-fade text-on-accent"
             }`}
           >
             {busy ? "Signing…" : !valid ? (amt > (wallet.balances?.usdc ?? 0) ? "Not enough mUSDC" : "Enter at least 1") : action === "back" ? `Back with ${amt}` : `Fade with ${amt}`}

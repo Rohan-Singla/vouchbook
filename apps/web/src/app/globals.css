@@ -7,24 +7,45 @@
   --color-ink-3: #1f1c18;
   --color-rule: #2a2621;
   --color-paper: #ede6da;
-  --color-paper-2: #a39a8c;
-  --color-paper-3: #6e665b;
+  /* Secondary and muted text, lifted for readability on the dark ground. */
+  --color-paper-2: #c4bbad;
+  --color-paper-3: #948b7e;
   --color-back: #c6f24e;
   --color-fade: #ff6b4a;
   /* Price direction on charts only. Back and fade stay reserved for sides. */
   --color-up: #3ecf8e;
   --color-down: #f0525a;
+  /* Text on a back or fade fill. */
+  --color-on-accent: #0e0d0b;
 
   --font-serif: var(--font-instrument-serif), Georgia, serif;
   --font-sans: var(--font-inter-tight), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 
-  --text-label: 11px;
+  --text-label: 11.5px;
   --ease-out-quick: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 html {
   color-scheme: dark;
+}
+
+/* Light mode: the same tokens, redefined. Set by the theme toggle (data-theme on <html>). */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-ink: #f6f3ed;
+  --color-ink-2: #ffffff;
+  --color-ink-3: #ebe6dd;
+  --color-rule: #dcd5c8;
+  --color-paper: #1b1915;
+  --color-paper-2: #474137;
+  --color-paper-3: #6a6357;
+  /* Accents darkened so they read as text on a light ground. */
+  --color-back: #4d7c0f;
+  --color-fade: #cf4520;
+  --color-up: #15803d;
+  --color-down: #dc2626;
+  --color-on-accent: #ffffff;
 }
 
 body {
@@ -37,7 +58,7 @@ body {
 
 ::selection {
   background: var(--color-back);
-  color: var(--color-ink);
+  color: var(--color-on-accent);
 }
 
 @utility label {
