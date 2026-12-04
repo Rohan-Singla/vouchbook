@@ -13,6 +13,8 @@
     "@backtake/shared": "workspace:*",
     "@noble/hashes": "^1.8.0",
     "@pm-amm/sdk": "0.2.0",
+    "@privy-io/node": "0.43.0",
+    "@privy-io/react-auth": "3.52.2",
     "@solana/spl-token": "^0.4.13",
     "@solana/wallet-adapter-base": "0.9",
     "@solana/wallet-adapter-react": "0.15",

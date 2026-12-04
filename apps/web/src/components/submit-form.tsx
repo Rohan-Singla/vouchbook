@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { fullTime, shortTime, usdNum } from "@/lib/format";
 import { useWallet } from "@/lib/wallet";
+import { useXLogin } from "@/lib/x-login";
 
 interface Post {
   id: string;
@@ -61,6 +62,7 @@ const toInput = (ts: number) => {
 
 export function SubmitForm() {
   const { publicKey } = useWallet();
+  const x = useXLogin();
   const [link, setLink] = useState("");
   const [post, setPost] = useState<Post | null>(null);
   const [postError, setPostError] = useState<string | null>(null);
@@ -127,7 +129,7 @@ export function SubmitForm() {
     setResult(null);
     const res = await fetch("/api/submissions", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(x.idToken ? { "privy-id-token": x.idToken } : {}) },
       body: JSON.stringify({
         post: link.trim(),
         quote,
@@ -144,7 +146,12 @@ export function SubmitForm() {
     const body = await res.json();
     setBusy(false);
     if (res.ok) {
-      setResult({ ok: true, msg: "Sent for review. A reviewer checks it before it goes live; you'll see the status below." });
+      setResult({
+        ok: true,
+        msg: body.submission?.byCreator
+          ? "Sent for review, marked as confirmed by you. A reviewer checks it before it goes live; you'll see the status below."
+          : "Sent for review. A reviewer checks it before it goes live; you'll see the status below.",
+      });
       setLink("");
       setPool(null);
       setQ("");
@@ -184,6 +191,7 @@ export function SubmitForm() {
               </p>
             </div>
           )}
+          {post && <CreatorCheck author={post.author.handle} />}
           {post && (
             <label className="mt-4 block">
               <span className="label">The creator&apos;s words, as shown on the market</span>
@@ -425,4 +433,36 @@ const STATUS: Record<Submission["status"], [string, string]> = {
 function StatusChip({ s }: { s: Submission }) {
   const [label, cls] = STATUS[s.status];
   return <span className={`num shrink-0 rounded-[3px] border px-1.5 py-0.5 text-[11px] uppercase tracking-wider ${cls}`}>{label}</span>;
+}
+
+/** Lets the post's author mark the market as theirs by logging in with X. */
+function CreatorCheck({ author }: { author: string }) {
+  const x = useXLogin();
+  if (!x.enabled) return null;
+  const mine = x.handle?.toLowerCase() === author.toLowerCase();
+  const button = "shrink-0 rounded-[4px] border border-rule px-3 py-1.5 text-sm text-paper hover:border-paper-3";
+  if (mine) {
+    return (
+      <div className="mt-3 flex items-center justify-between gap-3 rounded-[6px] border border-back/40 bg-back/10 px-4 py-3">
+        <p className="text-sm text-paper">
+          <span className="font-medium text-back">✓ Logged in as @{x.handle}, the author.</span> The market will show as confirmed by the creator.
+        </p>
+        <button onClick={x.logout} className="shrink-0 text-xs text-paper-3 hover:text-paper">Log out</button>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-3 flex items-center justify-between gap-3 rounded-[6px] border border-rule bg-ink-2 px-4 py-3">
+      <p className="text-sm text-paper-2">
+        {x.handle
+          ? `Logged in as @${x.handle}, not @${author}. This goes in as a community submission.`
+          : `Are you @${author}? Log in with X to mark this market as confirmed by you.`}
+      </p>
+      {x.handle ? (
+        <button onClick={x.logout} className={button}>Log out</button>
+      ) : (
+        <button onClick={x.login} disabled={!x.ready} className={button}>Log in with X</button>
+      )}
+    </div>
+  );
 }

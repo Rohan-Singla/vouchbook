@@ -8,6 +8,8 @@ interface Submission {
   createdAt: number;
   status: "pending" | "approved" | "listed" | "rejected" | "failed";
   submitter: string | null;
+  submittedBy?: string | null;
+  byCreator?: boolean;
   handle: string;
   post: string;
   quote: string;
@@ -150,6 +152,21 @@ function Card({ s, onAct }: { s: Submission; onAct: (id: string, a: "approve" | 
           </p>
           <p className="mt-1 text-sm text-paper-2">
             @{s.handle} says {s.side === "yes" ? "yes" : "no"} · {s.poolName} · liquidity {usdNum(s.liquidityUsd)}
+          </p>
+          <p className="mt-2">
+            {s.byCreator ? (
+              <span className="num rounded-[3px] border border-back/50 bg-back/10 px-1.5 py-0.5 text-[11px] uppercase tracking-wider text-back">
+                ✓ Submitted by the creator, verified with X
+              </span>
+            ) : s.submittedBy ? (
+              <span className="num rounded-[3px] border border-gold/50 px-1.5 py-0.5 text-[11px] uppercase tracking-wider text-gold">
+                Community: logged in as @{s.submittedBy}
+              </span>
+            ) : (
+              <span className="num rounded-[3px] border border-rule px-1.5 py-0.5 text-[11px] uppercase tracking-wider text-paper-3">
+                Community: not logged in
+              </span>
+            )}
           </p>
         </div>
         <span className="num text-xs text-paper-3">

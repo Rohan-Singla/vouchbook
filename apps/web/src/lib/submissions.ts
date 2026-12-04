@@ -12,6 +12,10 @@ export interface Submission {
   status: SubmissionStatus;
   /** Wallet that submitted. Not signed: it only decides whose "My submissions" list shows it. */
   submitter: string | null;
+  /** X handle the submitter was logged in as (verified through Privy), if any. */
+  submittedBy?: string | null;
+  /** The logged-in X account is the post's author: the creator listed their own call. */
+  byCreator?: boolean;
   handle: string;
   post: string;
   quote: string;
@@ -65,7 +69,15 @@ export const listSubmissions = () => locked(load);
 export function addSubmission(s: Omit<Submission, "id" | "createdAt" | "status">) {
   return locked(async () => {
     const all = await load();
-    if (all.some((x) => x.post === s.post && (x.status === "pending" || x.status === "approved" || x.status === "listed"))) {
+    const existing = all.find((x) => x.post === s.post && (x.status === "pending" || x.status === "approved" || x.status === "listed"));
+    if (existing) {
+      // The creator, logged in with X, claims a call someone else already listed or submitted.
+      if (s.byCreator && !existing.byCreator) {
+        existing.byCreator = true;
+        existing.submittedBy = s.submittedBy;
+        await save(all);
+        return existing;
+      }
       throw new Error("this post already has a market or a submission under review");
     }
     const row: Submission = { ...s, id: randomBytes(6).toString("hex"), createdAt: Math.floor(Date.now() / 1000), status: "pending" };

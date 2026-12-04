@@ -4,6 +4,7 @@ import { Instrument_Serif, Inter_Tight, JetBrains_Mono } from "next/font/google"
 import Link from "next/link";
 import { WalletProvider } from "@/lib/wallet";
 import { WalletChip } from "@/components/wallet-chip";
+import { XLoginProvider } from "@/lib/x-login";
 import { Logo } from "@/components/logo";
 import { NavLinks } from "@/components/nav-links";
 import { ThemeToggle, themeBootScript } from "@/components/theme-toggle";
@@ -29,6 +30,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
       </head>
       <body className="min-h-dvh">
+        <XLoginProvider>
         <WalletProvider>
           <header className="sticky top-0 z-20 border-b border-rule bg-ink/85 backdrop-blur">
             <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-5">
@@ -63,6 +65,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <span>Data by CoinGecko API</span>
           </footer>
         </WalletProvider>
+        </XLoginProvider>
       </body>
     </html>
   );

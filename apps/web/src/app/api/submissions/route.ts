@@ -4,6 +4,7 @@ import { MIN_LIVE_SECS_AT_LAUNCH, parsePrice } from "@backtake/shared";
 import { cg, safeSegment } from "@/lib/coingecko";
 import { addSubmission, listSubmissions } from "@/lib/submissions";
 import { fetchPost, postId } from "@/lib/x";
+import { verifiedXHandle } from "@/lib/x-auth";
 
 const MIN_LIQUIDITY = 50_000;
 const hitsByIp = new Map<string, number[]>();
@@ -109,8 +110,11 @@ export async function POST(req: NextRequest) {
   if (Buffer.byteLength(quote) > 280) return bad("the quote is too long; keep it under 280 bytes");
 
   try {
+    const submittedBy = await verifiedXHandle(req);
     const row = await addSubmission({
       submitter,
+      submittedBy,
+      byCreator: !!submittedBy && submittedBy.toLowerCase() === post.author.handle.toLowerCase(),
       handle: post.author.handle,
       post: url,
       quote,

@@ -58,3 +58,26 @@ export function joined(createdAt: string): string {
   const d = new Date(createdAt);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { month: "short", year: "numeric" });
 }
+
+let verified: Promise<Set<number>> | null = null;
+
+/** Whether the creator confirmed this take by logging in with X. Null while loading. */
+export function useCreatorConfirmed(takeId: number): boolean | null {
+  const [set, setSet] = useState<Set<number> | null>(null);
+  useEffect(() => {
+    if (!verified) {
+      verified = fetch("/api/verified")
+        .then((r) => (r.ok ? (r.json() as Promise<{ takeIds: number[] }>) : { takeIds: [] }))
+        .then((b) => new Set(b.takeIds))
+        .catch(() => new Set<number>());
+      // Refetch on the next mount after a while, so a fresh claim shows up without a reload.
+      setTimeout(() => (verified = null), 60_000);
+    }
+    let live = true;
+    verified.then((s) => live && setSet(s));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return set ? set.has(takeId) : null;
+}
