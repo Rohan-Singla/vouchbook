@@ -76,3 +76,18 @@ body {
   border: 1px solid var(--color-rule);
   border-radius: 8px;
 }
+
+/* Tailwind v4 leaves buttons on the default arrow; anything clickable gets the hand. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"],
+  summary,
+  label:has(input[type="checkbox"]),
+  select {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
