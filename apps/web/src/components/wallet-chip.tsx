@@ -20,7 +20,7 @@ export function WalletChip() {
       className="num flex items-center gap-3 rounded-[2px] border border-rule px-2.5 py-1 text-xs text-paper-2 hover:border-paper-3"
       title="Devnet burner wallet. Click to copy the address."
     >
-      <span className="text-paper">{balances ? balances.usdc.toFixed(0) : "–"}</span>
+      <span className="text-paper">{balances ? balances.usdc.toFixed(0) : "0"}</span>
       <span className="text-paper-3">mUSDC</span>
       <span className="hidden text-paper-3 sm:inline">{copied ? "copied" : shortAddr(publicKey.toBase58())}</span>
     </button>

@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { mapAnchorError, type SwapDirection } from "@pm-amm/sdk";
 import { explorer } from "@/lib/chain";
-import { musdc, pct, usd } from "@/lib/format";
+import { musdc, pct, usd, utc } from "@/lib/format";
 import { usePosition } from "@/lib/position";
 import { minOutput, quoteSwap } from "@/lib/pm-amm/pm-amm-helpers";
 import { backOdds, sideFor, type Take } from "@/lib/takes";
@@ -28,19 +28,22 @@ export function Slip({ take, onDone }: { take: Take; onDone: () => void }) {
   const run = async (label: string, fn: () => Promise<string>) => {
     setBusy(true);
     setResult(null);
+    let sig: string;
     try {
-      const sig = await fn();
-      setResult({ ok: true, msg: label, sig });
-      await Promise.all([wallet.refresh(), refreshPos()]);
-      onDone();
-      // RPC nodes behind a load balancer can lag the confirming node by a slot or two.
-      setTimeout(onDone, 2500);
+      sig = await fn();
     } catch (e) {
       const m = mapAnchorError(e);
       setResult({ ok: false, msg: m ? `${m.name}${m.msg ? `: ${m.msg}` : ""}` : String((e as Error).message ?? e).split("\n")[0] });
-    } finally {
       setBusy(false);
+      return;
     }
+    // The transaction landed. A failed refresh must not turn that into an error and invite a retry.
+    setResult({ ok: true, msg: label, sig });
+    setBusy(false);
+    await Promise.allSettled([wallet.refresh(), refreshPos()]);
+    onDone();
+    // RPC nodes behind a load balancer can lag the confirming node by a slot or two.
+    setTimeout(onDone, 2500);
   };
 
   // Live market quote for buying the chosen side.
@@ -162,6 +165,10 @@ export function Slip({ take, onDone }: { take: Take; onDone: () => void }) {
         <Claims take={take} pos={pos} busy={busy} onClaim={run} />
       )}
 
+      {take.phase === "void" && pos?.hasBetPosition && (
+        <VoidRefund take={take} busy={busy} onClaim={run} stake={pos.backStake + pos.fadeStake} />
+      )}
+
       {take.phase === "refunded" && pos?.hasBetPosition && (
         <button
           disabled={!ready || busy}
@@ -242,6 +249,41 @@ function Claims({
           Claim {musdc(wonShares)} from the market
         </button>
       )}
+    </div>
+  );
+}
+
+/** A void take: no usable price. Challengers get their stake back once the vault's grace period ends. */
+function VoidRefund({
+  take,
+  busy,
+  stake,
+  onClaim,
+}: {
+  take: Take;
+  busy: boolean;
+  stake: number;
+  onClaim: (label: string, fn: () => Promise<string>) => void;
+}) {
+  const { client } = useWallet();
+  const opensAt = take.vault.marketEndTs.toNumber() + take.vault.voidGraceSecs.toNumber();
+  const open = Math.floor(Date.now() / 1000) >= opensAt;
+  return (
+    <div className="mt-6 space-y-3">
+      <p className="text-sm text-paper-2">No usable price at the deadline. Every challenge stake is refunded; live-market shares are not.</p>
+      <button
+        disabled={busy || !open}
+        onClick={() =>
+          onClaim("Stake refunded", async () => {
+            // Anyone may void once the grace period is over; the keeper usually has already.
+            if (!take.vault.voided) await client!.send.voidBetVault(take.betVault);
+            return client!.send.claimBet(take.betVault);
+          })
+        }
+        className="w-full rounded-[2px] border border-paper-3 py-3 text-sm font-semibold disabled:opacity-40"
+      >
+        {open ? `Reclaim ${musdc(stake)}` : `Refunds open ${utc(opensAt)}`}
+      </button>
     </div>
   );
 }

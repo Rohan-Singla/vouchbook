@@ -6,7 +6,9 @@ import { DEFAULT_RPC, PM_AMM_PROGRAM_ID, USDC_MINT, takeRegistryIdl, type TakeRe
 export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL ?? DEFAULT_RPC;
 
 let conn: Connection | null = null;
-export const connection = () => (conn ??= new Connection(RPC_URL, "confirmed"));
+// Confirmations use the public devnet websocket: Alchemy's free tier does not deliver them.
+export const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "wss://api.devnet.solana.com";
+export const connection = () => (conn ??= new Connection(RPC_URL, { commitment: "confirmed", wsEndpoint: WS_URL }));
 
 /** Public devnet RPC, used only for getProgramAccounts scans that free RPC tiers refuse. */
 let scanConn: Connection | null = null;

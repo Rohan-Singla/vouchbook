@@ -16,33 +16,51 @@ export interface Position {
   fadeShares: number;
 }
 
-async function tokenBalance(owner: PublicKey, mint: PublicKey): Promise<number> {
-  try {
-    const b = await connection().getTokenAccountBalance(getAssociatedTokenAddressSync(mint, owner));
-    return Number(b.value.uiAmount ?? 0);
-  } catch {
-    return 0;
+/**
+ * Positions on many takes in 2 RPC calls: all bet positions in one getMultipleAccounts, all
+ * YES/NO token accounts in another (chunked at 100, the RPC limit).
+ */
+export async function fetchPositions(takes: Take[], owner: PublicKey): Promise<Map<number, Position>> {
+  const amm = ammReader();
+  const bps = (await amm.program.account.betPosition.fetchMultiple(
+    takes.map((t) => amm.betPosition(t.betVault, owner)),
+  )) as (BetPositionAccount | null)[];
+
+  const atas = takes.flatMap((t) =>
+    t.market ? [getAssociatedTokenAddressSync(t.market.yesMint, owner), getAssociatedTokenAddressSync(t.market.noMint, owner)] : [],
+  );
+  const balances = new Map<string, number>();
+  for (let i = 0; i < atas.length; i += 100) {
+    const chunk = atas.slice(i, i + 100);
+    const infos = await connection().getMultipleParsedAccounts(chunk);
+    infos.value.forEach((info, j) => {
+      const parsed = info?.data && "parsed" in info.data ? info.data.parsed : null;
+      balances.set(chunk[j].toBase58(), Number(parsed?.info?.tokenAmount?.uiAmount ?? 0));
+    });
   }
+
+  const out = new Map<number, Position>();
+  takes.forEach((take, i) => {
+    const bp = bps[i];
+    const yesStake = bp ? bp.yesAmount.toNumber() / 1e6 : 0;
+    const noStake = bp ? bp.noAmount.toNumber() / 1e6 : 0;
+    const bal = (mint?: PublicKey) => (mint ? (balances.get(getAssociatedTokenAddressSync(mint, owner).toBase58()) ?? 0) : 0);
+    const yesShares = bal(take.market?.yesMint);
+    const noShares = bal(take.market?.noMint);
+    const backIsYes = take.creatorSide === "yes";
+    out.set(take.id, {
+      backStake: backIsYes ? yesStake : noStake,
+      fadeStake: backIsYes ? noStake : yesStake,
+      hasBetPosition: bp !== null,
+      backShares: backIsYes ? yesShares : noShares,
+      fadeShares: backIsYes ? noShares : yesShares,
+    });
+  });
+  return out;
 }
 
 export async function fetchPosition(take: Take, owner: PublicKey): Promise<Position> {
-  const amm = ammReader();
-  const bp = (await amm.program.account.betPosition.fetchNullable(amm.betPosition(take.betVault, owner))) as BetPositionAccount | null;
-  const yesStake = bp ? bp.yesAmount.toNumber() / 1e6 : 0;
-  const noStake = bp ? bp.noAmount.toNumber() / 1e6 : 0;
-  let yesShares = 0;
-  let noShares = 0;
-  if (take.market) {
-    [yesShares, noShares] = await Promise.all([tokenBalance(owner, take.market.yesMint), tokenBalance(owner, take.market.noMint)]);
-  }
-  const backIsYes = take.creatorSide === "yes";
-  return {
-    backStake: backIsYes ? yesStake : noStake,
-    fadeStake: backIsYes ? noStake : yesStake,
-    hasBetPosition: bp !== null,
-    backShares: backIsYes ? yesShares : noShares,
-    fadeShares: backIsYes ? noShares : yesShares,
-  };
+  return (await fetchPositions([take], owner)).get(take.id)!;
 }
 
 export function usePosition(take: Take | undefined, owner: PublicKey | null) {

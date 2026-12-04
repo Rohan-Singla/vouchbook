@@ -12,7 +12,12 @@ export function loadKeypair(name: string): Keypair {
   return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(raw)));
 }
 
-export const connection = new Connection(process.env.RPC_URL ?? DEFAULT_RPC, "confirmed");
+// Alchemy's free-tier websocket does not deliver signature confirmations (transactions land, but
+// confirmTransaction times out after 30s), so confirmations go over the public devnet websocket.
+export const connection = new Connection(process.env.RPC_URL ?? DEFAULT_RPC, {
+  commitment: "confirmed",
+  wsEndpoint: process.env.WS_URL ?? "wss://api.devnet.solana.com",
+});
 
 export function provider(kp: Keypair) {
   return new AnchorProvider(connection, new Wallet(kp), { commitment: "confirmed" });

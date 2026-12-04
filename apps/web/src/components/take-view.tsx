@@ -120,7 +120,7 @@ function ContractTable({ take }: { take: Take }) {
         {pool?.dex ? ` on ${pool.dex}` : ""}
       </span>,
     ],
-    ["Pool liquidity", pool?.liquidityUsd ? `${usdNum(pool.liquidityUsd)} · 24h volume ${usdNum(pool.volume24hUsd ?? NaN)}` : "–"],
+    ["Pool liquidity", pool?.liquidityUsd ? `${usdNum(pool.liquidityUsd)} · 24h volume ${usdNum(pool.volume24hUsd ?? NaN)}` : "n/a"],
     ["Challenge closes", utc(take.commitEndTs)],
     ["Trading closes", `${utc(take.tradingEndTs)} (when the settlement window opens)`],
     ["Deadline", utc(take.deadlineTs)],

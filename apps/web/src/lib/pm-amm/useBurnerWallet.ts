@@ -27,7 +27,11 @@ export type BurnerStatus = "loading" | "funding" | "ready" | "error";
 
 export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}) {
   const { storageKey, rpc = DEVNET.rpc } = opts;
-  const connection = useMemo(() => new Connection(rpc, "confirmed"), [rpc]);
+  // Back the Take: confirmations over the public websocket (see lib/chain.ts).
+  const connection = useMemo(
+    () => new Connection(rpc, { commitment: "confirmed", wsEndpoint: process.env.NEXT_PUBLIC_WS_URL ?? "wss://api.devnet.solana.com" }),
+    [rpc],
+  );
   const [keypair, setKeypair] = useState<Keypair | null>(null);
   const [balances, setBalances] = useState<Balances | null>(null);
   const [status, setStatus] = useState<BurnerStatus>("loading");
@@ -57,6 +61,11 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
         setError(null);
         setStatus("ready");
       }
+    }).catch((e: unknown) => {
+      // Back the Take: an RPC error here used to leave the status on "funding" forever.
+      if (cancelled) return;
+      setError(e instanceof Error ? e.message : String(e));
+      setStatus("error");
     });
     return () => {
       cancelled = true;

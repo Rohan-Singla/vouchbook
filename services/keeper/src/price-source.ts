@@ -22,12 +22,27 @@ export type ObserveResult = { ok: true; obs: Observation } | { ok: false; reason
 
 const LOOKBACK_MINUTES = 60;
 
-function endpoint(network: string, pool: string, beforeTs: number, limit: number) {
+const PUBLIC_BASE = "https://api.geckoterminal.com/api/v2";
+
+/**
+ * `token=base` is CoinGecko's default, stated explicitly: the take's asset must be the pool's
+ * base token (take:new checks this), or the candles would be the other token's price.
+ */
+function ohlcvPath(network: string, pool: string, deadlineTs: number, windowSecs: number) {
+  const limit = Math.floor(windowSecs / 60) + LOOKBACK_MINUTES;
+  return `/networks/${network}/pools/${pool}/ohlcv/minute?aggregate=1&currency=usd&token=base&limit=${limit}&before_timestamp=${deadlineTs}`;
+}
+
+/** Keyless URL for the same candles, recorded on-chain as evidence (max 200 bytes). */
+export const publicEvidenceUrl = (network: string, pool: string, deadlineTs: number, windowSecs: number) =>
+  PUBLIC_BASE + ohlcvPath(network, pool, deadlineTs, windowSecs);
+
+function endpoint(network: string, pool: string, deadlineTs: number, windowSecs: number) {
   const key = process.env.COINGECKO_API_KEY;
-  const path = `/networks/${network}/pools/${pool}/ohlcv/minute?aggregate=1&currency=usd&limit=${limit}&before_timestamp=${beforeTs}`;
+  const path = ohlcvPath(network, pool, deadlineTs, windowSecs);
   return key
     ? { url: `https://pro-api.coingecko.com/api/v3/onchain${path}`, headers: { "x-cg-pro-api-key": key } }
-    : { url: `https://api.geckoterminal.com/api/v2${path}`, headers: {} as Record<string, string> };
+    : { url: PUBLIC_BASE + path, headers: {} as Record<string, string> };
 }
 
 export async function observe(
@@ -36,9 +51,10 @@ export async function observe(
   deadlineTs: number,
   windowSecs: number,
 ): Promise<ObserveResult> {
-  const windowMinutes = Math.ceil(windowSecs / 60);
+  if (windowSecs <= 0 || windowSecs % 60 !== 0) return { ok: false, reason: `window ${windowSecs}s is not whole minutes` };
+  const windowMinutes = windowSecs / 60;
   const start = deadlineTs - windowMinutes * 60;
-  const { url, headers } = endpoint(network, pool, deadlineTs, windowMinutes + LOOKBACK_MINUTES);
+  const { url, headers } = endpoint(network, pool, deadlineTs, windowSecs);
 
   const res = await fetch(url, { headers: { accept: "application/json", ...headers } });
   const rawBody = await res.text();
@@ -79,11 +95,17 @@ export async function observe(
 
 export async function poolInfo(network: string, pool: string) {
   const key = process.env.COINGECKO_API_KEY;
-  const url = key
-    ? `https://pro-api.coingecko.com/api/v3/onchain/networks/${network}/pools/${pool}`
-    : `https://api.geckoterminal.com/api/v2/networks/${network}/pools/${pool}`;
+  const path = `/networks/${network}/pools/${pool}?include=base_token`;
+  const url = key ? `https://pro-api.coingecko.com/api/v3/onchain${path}` : PUBLIC_BASE + path;
   const res = await fetch(url, { headers: key ? { "x-cg-pro-api-key": key } : {} });
   if (!res.ok) throw new Error(`pool lookup ${res.status}`);
-  const a = (await res.json()).data.attributes;
-  return { name: String(a.name), liquidityUsd: Number(a.reserve_in_usd), priceUsd: Number(a.base_token_price_usd) };
+  const body = await res.json();
+  const a = body.data.attributes;
+  const base = (body.included ?? []).find((x: { type: string }) => x.type === "token")?.attributes;
+  return {
+    name: String(a.name),
+    liquidityUsd: Number(a.reserve_in_usd),
+    priceUsd: Number(a.base_token_price_usd),
+    baseSymbol: base ? String(base.symbol) : null,
+  };
 }

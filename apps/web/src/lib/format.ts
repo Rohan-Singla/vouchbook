@@ -9,7 +9,7 @@ export function usd(p: Price): string {
 }
 
 export function usdNum(n: number): string {
-  if (!Number.isFinite(n)) return "–";
+  if (!Number.isFinite(n)) return "n/a";
   if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
   if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
   if (n >= 1) return `$${n.toFixed(2)}`;

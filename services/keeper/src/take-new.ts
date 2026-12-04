@@ -12,9 +12,9 @@ import { parseArgs } from "node:util";
 import { BN } from "@anchor-lang/core";
 import { PublicKey } from "@solana/web3.js";
 import { MIN_LIVE_SECS_AT_LAUNCH, parsePrice, termsHash, termsQuestion, type Terms } from "@backtake/shared";
-import { curator, fetchVault, pmAmm, registry } from "./env";
+import { curator, fetchVault, pmAmm, registry, resolver } from "./env";
 import { configPda, priceToChain, takePda } from "./registry";
-import { poolInfo } from "./price-source";
+import { poolInfo, publicEvidenceUrl } from "./price-source";
 
 const { values: a } = parseArgs({
   options: {
@@ -46,8 +46,34 @@ const deadlineTs = rel
   : Math.floor(Date.parse(a.deadline!) / 1000);
 if (!Number.isFinite(deadlineTs) || deadlineTs % 60 !== 0) throw new Error("deadline must land on a whole minute");
 
-const windowSecs = Number(a["window-secs"]);
-const challengeSecs = Number(a["challenge-mins"]) * 60;
+// Validate everything before the bet vault is created, so a bad flag cannot leave an orphan vault.
+const intArg = (name: "window-secs" | "challenge-mins" | "min-total" | "min-liquidity") => {
+  const n = Number(a[name]);
+  if (!Number.isInteger(n) || n <= 0) throw new Error(`--${name} must be a positive whole number, got "${a[name]}"`);
+  return n;
+};
+const windowSecs = intArg("window-secs");
+if (windowSecs % 60 !== 0) throw new Error("--window-secs must be whole minutes (the settlement averages 1-minute candles)");
+const challengeSecs = intArg("challenge-mins") * 60;
+const minTotal = intArg("min-total");
+const minLiquidity = intArg("min-liquidity");
+if (a.side !== "yes" && a.side !== "no") throw new Error(`--side must be yes or no, got "${a.side}"`);
+
+// Registry field limits (programs/take_registry: MAX_HANDLE, MAX_URL, MAX_QUOTE, MAX_SYMBOL, MAX_NETWORK, MAX_POOL).
+const handle = a.handle!.replace(/^@/, "");
+const limits: [string, string, number][] = [
+  ["handle", handle, 32],
+  ["post", a.post!, 200],
+  ["quote", a.quote!, 280],
+  ["asset", a.asset!, 16],
+  ["network", a.network!, 16],
+  ["pool", a.pool!, 64],
+];
+for (const [name, value, max] of limits) {
+  if (Buffer.byteLength(value) > max) throw new Error(`--${name} is ${Buffer.byteLength(value)} bytes; the registry allows ${max}`);
+}
+const evidenceUrl = publicEvidenceUrl(a.network!, a.pool!, deadlineTs, windowSecs);
+if (evidenceUrl.length > 200) throw new Error(`evidence URL would be ${evidenceUrl.length} bytes; the registry allows 200`);
 const tradingEndTarget = deadlineTs - windowSecs;
 // Live phase must clear the on-chain launch rule with room for the keeper to be late by a minute.
 const liveSecs = tradingEndTarget - (now + challengeSecs);
@@ -57,13 +83,17 @@ if (liveSecs < MIN_LIVE_SECS_AT_LAUNCH + 60) {
 
 // A thin pool can be pushed across the threshold at the deadline by someone holding a side.
 const pool = await poolInfo(a.network!, a.pool!);
-if (pool.liquidityUsd < Number(a["min-liquidity"])) {
-  throw new Error(`pool ${pool.name} has $${Math.round(pool.liquidityUsd)} liquidity; minimum is $${a["min-liquidity"]}`);
+if (pool.liquidityUsd < minLiquidity) {
+  throw new Error(`pool ${pool.name} has $${Math.round(pool.liquidityUsd)} liquidity; minimum is $${minLiquidity}`);
+}
+// Settlement reads the pool's base-token price, so the asset must be the base token.
+const norm = (sym: string) => sym.replace(/^\$/, "").toUpperCase();
+if (!pool.baseSymbol || norm(pool.baseSymbol) !== norm(a.asset!)) {
+  throw new Error(`pool ${pool.name} has base token ${pool.baseSymbol ?? "unknown"}, not ${a.asset}; pick a pool where ${a.asset} is the base`);
 }
 console.log(`pool ${pool.name}: liquidity $${Math.round(pool.liquidityUsd).toLocaleString()}, price $${pool.priceUsd}`);
 
 const threshold = parsePrice(a.above!);
-const handle = a.handle!.replace(/^@/, "");
 const deadlineLabel = new Date(deadlineTs * 1000).toISOString().slice(5, 16).replace("T", " ");
 const vaultName = `@${handle} ${a.asset}>${a.above} ${deadlineLabel}`.slice(0, 64);
 
@@ -75,9 +105,10 @@ const { betVaultPda } = await amm.send.createBetVault({
   name: vaultName,
   commitDurationSecs: challengeSecs,
   marketDurationSecs: liveSecs - 5,
-  minTotal: Number(a["min-total"]),
+  minTotal,
   lpBps: 5000,
-  resolver: curator.publicKey,
+  // The keeper resolves with RESOLVER_KEY, so the vault must name that key, not the curator.
+  resolver: resolver.publicKey,
   voidGraceSecs: 24 * 3600,
 });
 const vault = await fetchVault(amm, new PublicKey(betVaultPda));

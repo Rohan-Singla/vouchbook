@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useTakes } from "@/lib/use-takes";
 import { useWallet } from "@/lib/wallet";
-import { fetchPosition, type Position } from "@/lib/position";
+import { fetchPositions, type Position } from "@/lib/position";
 import type { Take } from "@/lib/takes";
 import { musdc, usd } from "@/lib/format";
 import { PhaseLine } from "./phase";
@@ -12,19 +12,35 @@ export function MyPositions() {
   const { takes } = useTakes();
   const { publicKey, exportKey } = useWallet();
   const [rows, setRows] = useState<{ take: Take; pos: Position }[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [shown, setShown] = useState(false);
 
   const ids = takes?.map((t) => `${t.id}:${t.vault.commitCount}:${t.vault.launched}`).join(",");
   useEffect(() => {
     if (!takes || !publicKey) return;
-    Promise.all(takes.map(async (take) => ({ take, pos: await fetchPosition(take, publicKey) }))).then((all) =>
-      setRows(all.filter(({ pos }) => pos.backStake + pos.fadeStake + pos.backShares + pos.fadeShares > 0)),
-    );
-  }, [ids, publicKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    fetchPositions(takes, publicKey)
+      .then((byId) => {
+        setError(null);
+        setRows(
+          takes
+            .map((take) => ({ take, pos: byId.get(take.id)! }))
+            .filter(({ pos }) => pos.backStake + pos.fadeStake + pos.backShares + pos.fadeShares > 0),
+        );
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  }, [ids, publicKey, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="mt-10">
-      {!rows ? (
+      {error && !rows ? (
+        <p className="num text-sm text-fade">
+          Could not load positions: {error}.{" "}
+          <button onClick={() => setAttempt((n) => n + 1)} className="underline underline-offset-2">
+            Retry
+          </button>
+        </p>
+      ) : !rows ? (
         <p className="label">Loading…</p>
       ) : rows.length === 0 ? (
         <p className="text-paper-2">
