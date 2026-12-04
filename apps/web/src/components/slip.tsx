@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { mapAnchorError, type SwapDirection } from "@pm-amm/sdk";
 import { explorer } from "@/lib/chain";
-import { fullTime, musdc, pct, usd } from "@/lib/format";
+import { cents, fullTime, musdc, pct, usd } from "@/lib/format";
 import { usePosition } from "@/lib/position";
 import { minOutput, quoteSwap } from "@/lib/pm-amm/pm-amm-helpers";
 import { backOdds, sideFor, type Take } from "@/lib/takes";
@@ -90,7 +90,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
                   action === a ? (a === "back" ? "bg-back text-on-accent" : "bg-fade text-on-accent") : "bg-ink-2 text-paper-2 hover:text-paper"
                 }`}
               >
-                {a === "back" ? `Back @${take.handle}` : "Fade"}
+                {a === "back" ? "Back" : "Fade"}{odds !== null && ` ${cents(a === "back" ? odds : 1 - odds)}`}
               </button>
             ))}
           </div>
