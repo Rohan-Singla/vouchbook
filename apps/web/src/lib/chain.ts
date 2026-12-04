@@ -8,6 +8,10 @@ export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL ?? DEFAULT_RPC;
 let conn: Connection | null = null;
 export const connection = () => (conn ??= new Connection(RPC_URL, "confirmed"));
 
+/** Public devnet RPC, used only for getProgramAccounts scans that free RPC tiers refuse. */
+let scanConn: Connection | null = null;
+export const scanConnection = () => (scanConn ??= new Connection(DEFAULT_RPC, "confirmed"));
+
 /** Anchor needs a wallet even to read; this one can never sign. */
 const readOnlyWallet = {
   publicKey: Keypair.generate().publicKey,

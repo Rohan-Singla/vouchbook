@@ -14,6 +14,7 @@ import { PublicKey } from "@solana/web3.js";
 import { MIN_LIVE_SECS_AT_LAUNCH, parsePrice, termsHash, termsQuestion, type Terms } from "@backtake/shared";
 import { curator, fetchVault, pmAmm, registry } from "./env";
 import { configPda, priceToChain, takePda } from "./registry";
+import { poolInfo } from "./price-source";
 
 const { values: a } = parseArgs({
   options: {
@@ -30,6 +31,7 @@ const { values: a } = parseArgs({
     "creator-wallet": { type: "string" },
     "min-total": { type: "string", default: "2" },
     quote: { type: "string", default: "" },
+    "min-liquidity": { type: "string", default: "50000" },
   },
 });
 
@@ -52,6 +54,13 @@ const liveSecs = tradingEndTarget - (now + challengeSecs);
 if (liveSecs < MIN_LIVE_SECS_AT_LAUNCH + 60) {
   throw new Error(`live trading would last ${liveSecs}s; need at least ${MIN_LIVE_SECS_AT_LAUNCH + 60}s. Move the deadline or shorten the challenge.`);
 }
+
+// A thin pool can be pushed across the threshold at the deadline by someone holding a side.
+const pool = await poolInfo(a.network!, a.pool!);
+if (pool.liquidityUsd < Number(a["min-liquidity"])) {
+  throw new Error(`pool ${pool.name} has $${Math.round(pool.liquidityUsd)} liquidity; minimum is $${a["min-liquidity"]}`);
+}
+console.log(`pool ${pool.name}: liquidity $${Math.round(pool.liquidityUsd).toLocaleString()}, price $${pool.priceUsd}`);
 
 const threshold = parsePrice(a.above!);
 const handle = a.handle!.replace(/^@/, "");

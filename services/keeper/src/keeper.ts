@@ -16,7 +16,7 @@ import { mapAnchorError } from "@pm-amm/sdk";
 import { formatPrice, priceFromNumber, priceGt, MIN_LIVE_SECS_AT_LAUNCH } from "@backtake/shared";
 import { curator, fetchVault, pmAmm, registry, resolver } from "./env";
 import { observe } from "./price-source";
-import { configPda, priceFromChain, priceToChain, takePda, variant } from "./registry";
+import { allTakes, configPda, priceFromChain, priceToChain, takePda, variant } from "./registry";
 
 const TICK_MS = Number(process.env.TICK_MS ?? 15_000);
 /** Wait this long after the deadline so the last candle in the window is final. */
@@ -46,7 +46,7 @@ type TakeAccount = Awaited<ReturnType<typeof curatorRegistry.account.take.fetch>
 
 async function tick() {
   const now = Math.floor(Date.now() / 1000);
-  const takes = await curatorRegistry.account.take.all();
+  const takes = await allTakes(curatorRegistry);
   for (const { account: take } of takes) {
     if (variant(take.status) !== "open") continue;
     const id = take.id.toNumber();
@@ -148,7 +148,7 @@ async function step(id: number, take: TakeAccount, now: number) {
 
 /** Settles takes the registry already marked resolved but whose vault is not settled yet. */
 async function settleStragglers() {
-  const takes = await curatorRegistry.account.take.all();
+  const takes = await allTakes(curatorRegistry);
   for (const { account: take } of takes) {
     if (variant(take.status) !== "resolved") continue;
     const vault = await fetchVault(amm, take.betVault);

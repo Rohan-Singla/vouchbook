@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import type { BetPositionAccount } from "@pm-amm/sdk";
-import { ammReader, connection } from "./chain";
+import { ammReader, connection, scanConnection } from "./chain";
 import type { Take } from "./takes";
 
 export interface Position {
@@ -58,10 +58,18 @@ export function usePosition(take: Take | undefined, owner: PublicKey | null) {
 
 /** Everyone who took a side during the challenge, largest stake first. */
 export async function fetchChallengers(take: Take) {
+  // getProgramAccounts: sent to the public RPC, since free tiers of hosted RPCs refuse it.
   const amm = ammReader();
-  const rows = (await amm.program.account.betPosition.all([
-    { memcmp: { offset: 8, bytes: take.betVault.toBase58() } },
-  ])) as { account: BetPositionAccount }[];
+  const raw = await scanConnection().getProgramAccounts(amm.programId, {
+    filters: [{ memcmp: { offset: 8, bytes: take.betVault.toBase58() } }],
+  });
+  const rows = raw.flatMap(({ account }) => {
+    try {
+      return [{ account: amm.program.coder.accounts.decode("betPosition", account.data) as BetPositionAccount }];
+    } catch {
+      return [];
+    }
+  });
   const backIsYes = take.creatorSide === "yes";
   return rows
     .map(({ account: a }) => {

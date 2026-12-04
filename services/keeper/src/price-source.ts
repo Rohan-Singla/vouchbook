@@ -76,3 +76,14 @@ export async function observe(
     },
   };
 }
+
+export async function poolInfo(network: string, pool: string) {
+  const key = process.env.COINGECKO_API_KEY;
+  const url = key
+    ? `https://pro-api.coingecko.com/api/v3/onchain/networks/${network}/pools/${pool}`
+    : `https://api.geckoterminal.com/api/v2/networks/${network}/pools/${pool}`;
+  const res = await fetch(url, { headers: key ? { "x-cg-pro-api-key": key } : {} });
+  if (!res.ok) throw new Error(`pool lookup ${res.status}`);
+  const a = (await res.json()).data.attributes;
+  return { name: String(a.name), liquidityUsd: Number(a.reserve_in_usd), priceUsd: Number(a.base_token_price_usd) };
+}

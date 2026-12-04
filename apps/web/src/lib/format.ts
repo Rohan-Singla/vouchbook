@@ -1,6 +1,12 @@
 import { formatPrice, type Price } from "@backtake/shared";
 
-export const usd = (p: Price) => `$${formatPrice(p)}`;
+/** Display price: 4 decimals at most above $1, 4 significant digits below. Exact value stays on-chain. */
+export function usd(p: Price): string {
+  const exact = formatPrice(p);
+  const n = Number(exact);
+  if (n >= 1) return `$${exact.includes(".") ? String(Number(n.toFixed(4))) : exact}`;
+  return `$${n.toPrecision(4).replace(/0+$/, "")}`;
+}
 
 export function usdNum(n: number): string {
   if (!Number.isFinite(n)) return "–";

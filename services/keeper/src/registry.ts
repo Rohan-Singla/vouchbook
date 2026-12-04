@@ -1,6 +1,7 @@
 import { BN } from "@anchor-lang/core";
 import { PublicKey } from "@solana/web3.js";
-import { TAKE_REGISTRY_PROGRAM_ID, type Price } from "@backtake/shared";
+import type { Program } from "@anchor-lang/core";
+import { TAKE_REGISTRY_PROGRAM_ID, type Price, type TakeRegistry } from "@backtake/shared";
 
 export const configPda = () =>
   PublicKey.findProgramAddressSync([Buffer.from("config")], TAKE_REGISTRY_PROGRAM_ID)[0];
@@ -19,3 +20,11 @@ export const priceFromChain = (p: { mantissa: BN; expo: number }): Price => ({
 
 /** Anchor decodes Rust enums as `{ variantName: {} }`. */
 export const variant = <T extends object>(e: T) => Object.keys(e)[0];
+
+/** Every take, by sequential PDA. Avoids getProgramAccounts, which free RPC tiers block. */
+export async function allTakes(program: Program<TakeRegistry>) {
+  const count = (await program.account.config.fetch(configPda())).takeCount.toNumber();
+  const pdas = Array.from({ length: count }, (_, i) => takePda(i));
+  const accounts = pdas.length ? await program.account.take.fetchMultiple(pdas) : [];
+  return accounts.flatMap((account, i) => (account ? [{ publicKey: pdas[i], account }] : []));
+}

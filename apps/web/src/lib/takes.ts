@@ -1,5 +1,5 @@
 import type { BN } from "@anchor-lang/core";
-import type { PublicKey } from "@solana/web3.js";
+import { PublicKey } from "@solana/web3.js";
 import type { BetVaultAccount, MarketAccount } from "@pm-amm/sdk";
 import type { Price } from "@backtake/shared";
 import { ammReader, registryReader } from "./chain";
@@ -67,11 +67,39 @@ export function phaseOf(status: string, v: BetVaultAccount, commitEnd: number, t
   return "resolving";
 }
 
-/** All takes with their vault and market, in 3 RPC calls. */
+const takeAddress = (programId: PublicKey, id: number) => {
+  const seed = new Uint8Array(8);
+  new DataView(seed.buffer).setBigUint64(0, BigInt(id), true);
+  return PublicKey.findProgramAddressSync([new TextEncoder().encode("take"), seed], programId)[0];
+};
+
+/**
+ * All takes with their vault and market, in 4 RPC calls. Takes sit at sequential PDAs and the
+ * config holds the count, so this needs no getProgramAccounts (which free RPC tiers block).
+ */
 export async function fetchTakes(): Promise<Take[]> {
   const reg = registryReader();
+  const [configPda] = PublicKey.findProgramAddressSync([new TextEncoder().encode("config")], reg.programId);
+  const count = (await reg.account.config.fetch(configPda)).takeCount.toNumber();
+  const pdas = Array.from({ length: count }, (_, i) => takeAddress(reg.programId, i));
+  const accounts = pdas.length ? await reg.account.take.fetchMultiple(pdas) : [];
+  return hydrate(
+    accounts.flatMap((account, i) => (account ? [{ publicKey: pdas[i], account }] : [])),
+  );
+}
+
+/** One take by id, or null. Used server-side for share images. */
+export async function fetchTake(id: number): Promise<Take | null> {
+  const reg = registryReader();
+  const pda = takeAddress(reg.programId, id);
+  const account = await reg.account.take.fetchNullable(pda);
+  return account ? ((await hydrate([{ publicKey: pda, account }]))[0] ?? null) : null;
+}
+
+type RawTake = { publicKey: PublicKey; account: NonNullable<Awaited<ReturnType<ReturnType<typeof registryReader>["account"]["take"]["fetch"]>>> };
+
+async function hydrate(raw: RawTake[]): Promise<Take[]> {
   const amm = ammReader();
-  const raw = await reg.account.take.all();
   if (raw.length === 0) return [];
 
   const vaults = (await amm.program.account.betVault.fetchMultiple(raw.map((r) => r.account.betVault))) as (BetVaultAccount | null)[];
