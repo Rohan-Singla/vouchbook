@@ -808,6 +808,14 @@ export type TakeRegistry = {
                 }
               }
             }
+          },
+          {
+            "name": "quote",
+            "docs": [
+              "The creator's words as posted, kept on-chain so deleting or editing the post changes",
+              "nothing. Last field so takes created before it existed still decode (as \"\")."
+            ],
+            "type": "string"
           }
         ]
       }
@@ -895,6 +903,10 @@ export type TakeRegistry = {
                 32
               ]
             }
+          },
+          {
+            "name": "quote",
+            "type": "string"
           }
         ]
       }

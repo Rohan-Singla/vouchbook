@@ -94,7 +94,7 @@ export async function fetchTakes(): Promise<Take[]> {
       id: num(t.id),
       pda: publicKey,
       handle: t.creatorHandle,
-      quote: (t as { quote?: string }).quote ?? "",
+      quote: t.quote,
       postUrl: t.postUrl,
       confirmed: variant(t.mode) === "confirmed",
       creatorWallet: t.creatorWallet,

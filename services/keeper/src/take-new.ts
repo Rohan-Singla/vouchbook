@@ -2,7 +2,8 @@
 //
 //   pnpm take:new --handle @someone --post https://x.com/... --asset SOL \
 //     --pool Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE --above 67.5 \
-//     --deadline 2026-12-06T00:00Z --challenge-mins 60 [--side yes] [--creator-wallet <pubkey>]
+//     --deadline 2026-12-06T00:00Z --challenge-mins 60 --quote "SOL closes above 67.5 tomorrow"
+//     [--side yes] [--creator-wallet <pubkey>]
 //
 // --deadline also accepts "+30m" / "+2h". Timeline:
 //   now ── challenge ──> commitEnd ── live trading ──> tradingEnd = deadline - window ── observation ──> deadline
@@ -28,6 +29,7 @@ const { values: a } = parseArgs({
     side: { type: "string", default: "yes" },
     "creator-wallet": { type: "string" },
     "min-total": { type: "string", default: "2" },
+    quote: { type: "string", default: "" },
   },
 });
 
@@ -106,6 +108,7 @@ const sig = await program.methods
     commitEndTs: new BN(commitEndTs),
     deadlineTs: new BN(deadlineTs),
     termsHash: Array.from(termsHash(terms)),
+    quote: a.quote!,
   })
   .accounts({ betVault: new PublicKey(betVaultPda) })
   .rpc();

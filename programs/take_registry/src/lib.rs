@@ -16,6 +16,7 @@ pub const MAX_URL: usize = 200;
 pub const MAX_SYMBOL: usize = 16;
 pub const MAX_NETWORK: usize = 16;
 pub const MAX_POOL: usize = 64;
+pub const MAX_QUOTE: usize = 280;
 
 #[program]
 pub mod take_registry {
@@ -44,6 +45,7 @@ pub mod take_registry {
         require!(args.asset_symbol.len() <= MAX_SYMBOL, RegistryError::FieldTooLong);
         require!(args.network.len() <= MAX_NETWORK, RegistryError::FieldTooLong);
         require!(args.pool.len() <= MAX_POOL, RegistryError::FieldTooLong);
+        require!(args.quote.len() <= MAX_QUOTE, RegistryError::FieldTooLong);
         require!(args.threshold.mantissa > 0, RegistryError::InvalidTerms);
         require!(args.observation_window_secs > 0, RegistryError::InvalidTerms);
 
@@ -79,6 +81,7 @@ pub mod take_registry {
         take.terms_hash = args.terms_hash;
         take.created_at = now;
         take.resolution = None;
+        take.quote = args.quote;
         config.take_count = config.take_count.checked_add(1).unwrap();
 
         emit!(TakeRegistered { id: take.id, bet_vault: take.bet_vault, terms_hash: take.terms_hash });
@@ -257,6 +260,10 @@ pub struct Take {
     pub terms_hash: [u8; 32],
     pub created_at: i64,
     pub resolution: Option<Resolution>,
+    /// The creator's words as posted, kept on-chain so deleting or editing the post changes
+    /// nothing. Last field so takes created before it existed still decode (as "").
+    #[max_len(MAX_QUOTE)]
+    pub quote: String,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, InitSpace)]
@@ -350,6 +357,7 @@ pub struct TakeArgs {
     pub commit_end_ts: i64,
     pub deadline_ts: i64,
     pub terms_hash: [u8; 32],
+    pub quote: String,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]

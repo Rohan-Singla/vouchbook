@@ -33,6 +33,8 @@ export function Slip({ take, onDone }: { take: Take; onDone: () => void }) {
       setResult({ ok: true, msg: label, sig });
       await Promise.all([wallet.refresh(), refreshPos()]);
       onDone();
+      // RPC nodes behind a load balancer can lag the confirming node by a slot or two.
+      setTimeout(onDone, 2500);
     } catch (e) {
       const m = mapAnchorError(e);
       setResult({ ok: false, msg: m ? `${m.name}${m.msg ? `: ${m.msg}` : ""}` : String((e as Error).message ?? e).split("\n")[0] });

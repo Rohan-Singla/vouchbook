@@ -11,9 +11,9 @@ export function Attribution({ take }: { take: Take }) {
   const now = useNow();
   return (
     <div className="label flex flex-wrap items-center gap-x-2 gap-y-1">
-      <a href={take.postUrl} target="_blank" rel="noreferrer" className="relative z-10 text-paper-2 normal-case tracking-normal hover:text-paper">
+      <Link href={`/creator/${take.handle}`} className="relative z-10 text-paper-2 normal-case tracking-normal hover:text-paper">
         @{take.handle}
-      </a>
+      </Link>
       <span>·</span>
       <span title={take.confirmed ? "The creator's wallet signed this take." : "Quoted from a public post. The creator has not endorsed this market."}>
         {take.confirmed ? "creator confirmed" : "quoted"}
