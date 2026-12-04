@@ -32,7 +32,8 @@ const USDC_MINT = new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ");
 const KEYS = path.join(__dirname, "keys");
 
 const COMMIT_SECS = 60;
-const MARKET_SECS = 300;
+// launch_bet_vault requires market_end_ts > now + 300, counted from launch, so leave headroom.
+const MARKET_SECS = 420;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => Math.floor(Date.now() / 1000);
@@ -56,7 +57,7 @@ async function usdc(conn, owner) {
 }
 
 async function fund(conn, name, kp) {
-  if ((await usdc(conn, kp.publicKey)) < 60 || (await conn.getBalance(kp.publicKey)) < 0.02 * LAMPORTS_PER_SOL) {
+  if ((await usdc(conn, kp.publicKey)) < 60) {
     const res = await fetch(FAUCET, {
       method: "POST",
       headers: { "content-type": "application/json" },

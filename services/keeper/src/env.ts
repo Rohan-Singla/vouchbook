@@ -1,0 +1,31 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { AnchorProvider, Program, Wallet } from "@anchor-lang/core";
+import { Connection, Keypair } from "@solana/web3.js";
+import { PmAmmClient } from "@pm-amm/sdk";
+import { DEFAULT_RPC, PM_AMM_PROGRAM_ID, USDC_MINT, takeRegistryIdl, type TakeRegistry } from "@backtake/shared";
+
+const KEYS_DIR = process.env.KEYS_DIR ?? resolve(import.meta.dirname, "../../../keys");
+
+export function loadKeypair(name: string): Keypair {
+  const raw = readFileSync(resolve(KEYS_DIR, `${name}.json`), "utf8");
+  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(raw)));
+}
+
+export const connection = new Connection(process.env.RPC_URL ?? DEFAULT_RPC, "confirmed");
+
+export function provider(kp: Keypair) {
+  return new AnchorProvider(connection, new Wallet(kp), { commitment: "confirmed" });
+}
+
+export function registry(kp: Keypair) {
+  return new Program<TakeRegistry>(takeRegistryIdl as TakeRegistry, provider(kp));
+}
+
+export function pmAmm(kp: Keypair) {
+  return PmAmmClient.fromProvider(provider(kp), PM_AMM_PROGRAM_ID, USDC_MINT);
+}
+
+/** One key holds both roles for the hackathon. Split them by setting RESOLVER_KEY. */
+export const curator = loadKeypair(process.env.CURATOR_KEY ?? "curator");
+export const resolver = loadKeypair(process.env.RESOLVER_KEY ?? "curator");

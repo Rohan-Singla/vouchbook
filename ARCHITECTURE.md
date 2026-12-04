@@ -231,3 +231,22 @@ rankings, mainnet, on-chain oracle verification of the resolution.
   either official rules page).
 - Where the keeper runs during judging.
 - Whether to verify creator handles beyond a wallet signature.
+
+## 10. Verified on devnet (2026-12-04)
+
+- **Bet vault lifecycle works end to end** (`spikes/bet-vault/lifecycle.cjs`, vault
+  `AfRWmgCyJ498cXUHxmK9o9V2UqFpdaPZZjCWqQZHFtd4`). Creator backed YES with 30, fader took NO with
+  20, the vault launched at 60% YES with 25 mUSDC as AMM liquidity, a trader bought YES with 5
+  (price moved to 66.3%), YES resolved. Net: creator +17.19, fader -20.00, trader +2.76.
+- **Refund path works**: a vault that cannot launch refunds both sides 1:1 (`refundBet`).
+- **Launch timing rule**: `launch_bet_vault` requires `market_end_ts > now + 300`. The keeper must
+  launch promptly after the challenge closes, and every take needs more than 5 minutes between
+  `commit_end_ts` and the deadline, plus headroom for the keeper. If the keeper misses that
+  window, the vault can only be refunded.
+- **Toolchain**: devnet only accepts new deployments built for sBPF v3 (SIMD-0500). The program
+  builds with Anchor 1.2.2 and Agave 4.4.2, installed side by side with the global Anchor 0.32.1 /
+  Solana 3.1.14. Run `source scripts/toolchain.sh` before `anchor build`.
+- **take_registry** is deployed at `6DEH1jQgr5ZN2Wm11E4r99JFEVQsVQPkst5mmHSTbsgb`; config PDA
+  `G3jYUjo29zcH6xiy1EVTMSVkx1UrPGkEAc9NLJuct9q` with the curator key as both curator and resolver.
+- **CoinGecko adapter** returns the 5-minute mean from both the public GeckoTerminal host and
+  the Analyst `pro-api` host. The key is sent as a header, so evidence URLs never contain it.

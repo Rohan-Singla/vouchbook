@@ -8,3 +8,4 @@ keys/
 .anchor/
 test-ledger/
 .DS_Store
+*.log

@@ -1,0 +1,10 @@
+{
+  "name": "backtake",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "idl:sync": "cp target/idl/take_registry.json packages/shared/idl/ && cp target/types/take_registry.ts packages/shared/src/take_registry_idl.ts",
+    "keeper": "pnpm --filter @backtake/keeper start",
+    "web": "pnpm --filter @backtake/web dev"
+  }
+}

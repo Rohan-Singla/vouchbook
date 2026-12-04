@@ -1,0 +1,987 @@
+{
+  "address": "6DEH1jQgr5ZN2Wm11E4r99JFEVQsVQPkst5mmHSTbsgb",
+  "metadata": {
+    "name": "take_registry",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Created with Anchor"
+  },
+  "instructions": [
+    {
+      "name": "close_without_outcome",
+      "docs": [
+        "Terminal states that do not come from a price: nobody took the other side (Refunded),",
+        "no valid observation (Void), or pulled before the challenge closed (Cancelled)."
+      ],
+      "discriminator": [
+        125,
+        135,
+        224,
+        57,
+        237,
+        226,
+        171,
+        12
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "take",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  107,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "take.id",
+                "account": "Take"
+              }
+            ]
+          }
+        },
+        {
+          "name": "curator",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "status",
+          "type": {
+            "defined": {
+              "name": "TakeStatus"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "confirm_take",
+      "docs": [
+        "The creator's wallet signs to say \"this is my call\". Only the wallet the curator linked",
+        "to the handle at registration can confirm."
+      ],
+      "discriminator": [
+        4,
+        131,
+        91,
+        178,
+        196,
+        184,
+        247,
+        78
+      ],
+      "accounts": [
+        {
+          "name": "take",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  107,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "take.id",
+                "account": "Take"
+              }
+            ]
+          }
+        },
+        {
+          "name": "creator",
+          "signer": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "init_config",
+      "discriminator": [
+        23,
+        235,
+        115,
+        232,
+        168,
+        96,
+        1,
+        231
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "curator",
+          "type": "pubkey"
+        },
+        {
+          "name": "resolver",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "record_resolution",
+      "discriminator": [
+        106,
+        22,
+        55,
+        161,
+        18,
+        187,
+        28,
+        2
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "take",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  107,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "take.id",
+                "account": "Take"
+              }
+            ]
+          }
+        },
+        {
+          "name": "resolver",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ResolutionArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "register_take",
+      "discriminator": [
+        138,
+        254,
+        3,
+        231,
+        239,
+        86,
+        206,
+        52
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "take",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  107,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "config.take_count",
+                "account": "Config"
+              }
+            ]
+          }
+        },
+        {
+          "name": "bet_vault"
+        },
+        {
+          "name": "curator",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "TakeArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_roles",
+      "discriminator": [
+        119,
+        86,
+        129,
+        161,
+        55,
+        23,
+        250,
+        12
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "curator",
+          "type": "pubkey"
+        },
+        {
+          "name": "resolver",
+          "type": "pubkey"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Config",
+      "discriminator": [
+        155,
+        12,
+        170,
+        224,
+        30,
+        250,
+        204,
+        130
+      ]
+    },
+    {
+      "name": "Take",
+      "discriminator": [
+        20,
+        19,
+        31,
+        208,
+        66,
+        122,
+        119,
+        187
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "TakeRegistered",
+      "discriminator": [
+        210,
+        214,
+        212,
+        124,
+        43,
+        81,
+        21,
+        175
+      ]
+    },
+    {
+      "name": "TakeResolved",
+      "discriminator": [
+        34,
+        222,
+        93,
+        90,
+        24,
+        188,
+        231,
+        239
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "FieldTooLong",
+      "msg": "A text field is longer than allowed"
+    },
+    {
+      "code": 6001,
+      "name": "InvalidTerms",
+      "msg": "Terms are invalid (threshold, window or timestamps)"
+    },
+    {
+      "code": 6002,
+      "name": "NotABetVault",
+      "msg": "The linked account is not owned by the pm-AMM program"
+    },
+    {
+      "code": 6003,
+      "name": "AlreadyConfirmed",
+      "msg": "Take is already confirmed by its creator"
+    },
+    {
+      "code": 6004,
+      "name": "NotTheCreator",
+      "msg": "Signer is not the creator wallet linked to this take"
+    },
+    {
+      "code": 6005,
+      "name": "WrongStatus",
+      "msg": "Take is not in a status that allows this"
+    },
+    {
+      "code": 6006,
+      "name": "DeadlineNotReached",
+      "msg": "The deadline has not been reached"
+    },
+    {
+      "code": 6007,
+      "name": "PriceOverflow",
+      "msg": "Price comparison overflowed"
+    }
+  ],
+  "types": [
+    {
+      "name": "Comparator",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Above"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Config",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "curator",
+            "type": "pubkey"
+          },
+          {
+            "name": "resolver",
+            "type": "pubkey"
+          },
+          {
+            "name": "take_count",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Outcome",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Yes"
+          },
+          {
+            "name": "No"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Price",
+      "docs": [
+        "A price as mantissa * 10^expo. Long-tail tokens trade far below $0.01, so a fixed",
+        "number of decimals is not enough."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mantissa",
+            "type": "u64"
+          },
+          {
+            "name": "expo",
+            "type": "i8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PriceSource",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "CoinGeckoOnchainOhlcv"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Resolution",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "observed",
+            "type": {
+              "defined": {
+                "name": "Price"
+              }
+            }
+          },
+          {
+            "name": "observed_at",
+            "type": "i64"
+          },
+          {
+            "name": "outcome",
+            "type": {
+              "defined": {
+                "name": "Outcome"
+              }
+            }
+          },
+          {
+            "name": "evidence_hash",
+            "docs": [
+              "sha256 of the raw API response used as evidence."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "evidence_uri",
+            "type": "string"
+          },
+          {
+            "name": "resolved_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ResolutionArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "observed",
+            "type": {
+              "defined": {
+                "name": "Price"
+              }
+            }
+          },
+          {
+            "name": "observed_at",
+            "type": "i64"
+          },
+          {
+            "name": "evidence_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "evidence_uri",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Side",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Yes"
+          },
+          {
+            "name": "No"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Take",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "id",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "TakeStatus"
+              }
+            }
+          },
+          {
+            "name": "mode",
+            "type": {
+              "defined": {
+                "name": "TakeMode"
+              }
+            }
+          },
+          {
+            "name": "creator_handle",
+            "type": "string"
+          },
+          {
+            "name": "post_url",
+            "type": "string"
+          },
+          {
+            "name": "creator_wallet",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "creator_side",
+            "docs": [
+              "The side the creator's call is on. \"SOL above $70\" with creator_side = Yes."
+            ],
+            "type": {
+              "defined": {
+                "name": "Side"
+              }
+            }
+          },
+          {
+            "name": "asset_symbol",
+            "type": "string"
+          },
+          {
+            "name": "network",
+            "type": "string"
+          },
+          {
+            "name": "pool",
+            "docs": [
+              "DEX pool whose candles settle the take (CoinGecko on-chain pool address)."
+            ],
+            "type": "string"
+          },
+          {
+            "name": "comparator",
+            "type": {
+              "defined": {
+                "name": "Comparator"
+              }
+            }
+          },
+          {
+            "name": "threshold",
+            "type": {
+              "defined": {
+                "name": "Price"
+              }
+            }
+          },
+          {
+            "name": "observation_window_secs",
+            "docs": [
+              "Settlement price is the mean of 1-minute closes over this window, ending at the deadline."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "price_source",
+            "type": {
+              "defined": {
+                "name": "PriceSource"
+              }
+            }
+          },
+          {
+            "name": "commit_end_ts",
+            "type": "i64"
+          },
+          {
+            "name": "deadline_ts",
+            "type": "i64"
+          },
+          {
+            "name": "bet_vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "terms_hash",
+            "docs": [
+              "sha256 of the canonical terms JSON, so the off-chain terms page can be checked."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "created_at",
+            "type": "i64"
+          },
+          {
+            "name": "resolution",
+            "type": {
+              "option": {
+                "defined": {
+                  "name": "Resolution"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "TakeArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "creator_handle",
+            "type": "string"
+          },
+          {
+            "name": "post_url",
+            "type": "string"
+          },
+          {
+            "name": "creator_wallet",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "creator_side",
+            "type": {
+              "defined": {
+                "name": "Side"
+              }
+            }
+          },
+          {
+            "name": "asset_symbol",
+            "type": "string"
+          },
+          {
+            "name": "network",
+            "type": "string"
+          },
+          {
+            "name": "pool",
+            "type": "string"
+          },
+          {
+            "name": "comparator",
+            "type": {
+              "defined": {
+                "name": "Comparator"
+              }
+            }
+          },
+          {
+            "name": "threshold",
+            "type": {
+              "defined": {
+                "name": "Price"
+              }
+            }
+          },
+          {
+            "name": "observation_window_secs",
+            "type": "u32"
+          },
+          {
+            "name": "price_source",
+            "type": {
+              "defined": {
+                "name": "PriceSource"
+              }
+            }
+          },
+          {
+            "name": "commit_end_ts",
+            "type": "i64"
+          },
+          {
+            "name": "deadline_ts",
+            "type": "i64"
+          },
+          {
+            "name": "terms_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "TakeMode",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Quoted"
+          },
+          {
+            "name": "Confirmed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TakeRegistered",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "id",
+            "type": "u64"
+          },
+          {
+            "name": "bet_vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "terms_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "TakeResolved",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "id",
+            "type": "u64"
+          },
+          {
+            "name": "outcome",
+            "type": {
+              "defined": {
+                "name": "Outcome"
+              }
+            }
+          },
+          {
+            "name": "observed",
+            "type": {
+              "defined": {
+                "name": "Price"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "TakeStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Open"
+          },
+          {
+            "name": "Resolved"
+          },
+          {
+            "name": "Refunded"
+          },
+          {
+            "name": "Void"
+          },
+          {
+            "name": "Cancelled"
+          }
+        ]
+      }
+    }
+  ]
+}
