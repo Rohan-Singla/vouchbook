@@ -60,7 +60,7 @@ export function TakeView({ params }: { params: Promise<{ id: string }> }) {
         </section>
 
         <section className="mt-12">
-          <h2 className="label border-b border-rule pb-3">{take.asset} on the settlement pool</h2>
+          <h2 className="label border-b border-rule pb-3">{take.asset} price · settlement pool</h2>
           <div className="mt-5">
             <PriceChart take={take} />
           </div>

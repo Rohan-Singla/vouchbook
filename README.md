@@ -79,7 +79,7 @@ We use it in four places:
   the 5 one-minute closes ending at the deadline, so a single trade at the deadline cannot flip the
   outcome. A minute with no trades carries the previous close.
 - **Listing guard:** a take is refused if its pool has under $50k of liquidity.
-- **Take page:** the price chart against the threshold, pool name, DEX, liquidity and volume.
+- **Price charts:** the take page charts the pool price (2H, 12H, 3D, 30D, with a hover readout) against the threshold, and every feed row shows the current price, 24h change and a sparkline. Pool name, DEX, liquidity and volume come from the same API.
 - **Evidence:** the public GeckoTerminal URL for the exact candles used, plus a hash of the raw
   response, recorded on-chain.
 

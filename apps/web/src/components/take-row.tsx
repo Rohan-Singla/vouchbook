@@ -6,6 +6,7 @@ import { ago, musdc, usd, utc } from "@/lib/format";
 import { useNow } from "@/lib/use-takes";
 import { OddsBar } from "./odds-bar";
 import { PhaseLine } from "./phase";
+import { PriceSpark } from "./sparkline";
 
 export function Attribution({ take }: { take: Take }) {
   const now = useNow();
@@ -51,6 +52,7 @@ export function TakeRow({ take }: { take: Take }) {
         </div>
       </div>
       <div className="flex flex-col justify-end gap-3 md:col-span-4">
+        <PriceSpark take={take} />
         {creatorRight === null ? (
           <OddsBar back={odds} />
         ) : (
@@ -60,7 +62,7 @@ export function TakeRow({ take }: { take: Take }) {
         )}
         <div className="num flex justify-between text-xs text-paper-3">
           <span>pot {musdc(take.backTotal + take.fadeTotal)}</span>
-          <span>{take.vault.commitCount} challengers</span>
+          <span>{take.vault.commitCount} {take.vault.commitCount === 1 ? "challenger" : "challengers"}</span>
         </div>
         <PhaseLine take={take} />
       </div>
