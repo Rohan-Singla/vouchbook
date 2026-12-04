@@ -24,8 +24,9 @@ export function TakeView({ params }: { params: Promise<{ id: string }> }) {
   if (!take) return <p className="py-16 text-paper-2">No take #{id}. <Link href="/" className="underline">All takes</Link></p>;
 
   return (
-    <div className="grid gap-12 py-12 lg:grid-cols-12">
-      <div className="lg:col-span-7">
+    // Mobile order: quote, slip, details. Desktop: quote and details left, slip sticky right.
+    <div className="grid grid-cols-1 gap-12 py-12 lg:grid-cols-12 lg:gap-x-12 lg:gap-y-0">
+      <div className="min-w-0 lg:col-span-7">
         <Attribution take={take} />
         <blockquote className="mt-4 font-serif text-[40px] italic leading-[1.05] md:text-[56px]">
           “{take.quote || `${take.asset} above ${usd(take.threshold)}.`}”
@@ -39,10 +40,22 @@ export function TakeView({ params }: { params: Promise<{ id: string }> }) {
             <Receipt take={take} />
           </div>
         )}
+      </div>
 
-        <section className="mt-12">
+      <aside className="min-w-0 lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1">
+        <div className="lg:sticky lg:top-8">
+          <PhaseLine take={take} />
+          <div className="mt-3">
+            <Slip take={take} onDone={refresh} />
+          </div>
+        </div>
+      </aside>
+
+      <div className="min-w-0 lg:col-span-7">
+
+        <section className="lg:mt-12">
           <h2 className="label border-b border-rule pb-3">The contract</h2>
-          <p className="mt-5 text-xl leading-snug">{termsQuestion(termsOf(take))}</p>
+          <p className="mt-5 text-xl leading-snug break-words">{termsQuestion(termsOf(take))}</p>
           <ContractTable take={take} />
         </section>
 
@@ -55,15 +68,6 @@ export function TakeView({ params }: { params: Promise<{ id: string }> }) {
 
         <Challengers take={take} />
       </div>
-
-      <aside className="lg:col-span-5">
-        <div className="lg:sticky lg:top-8">
-          <PhaseLine take={take} />
-          <div className="mt-3">
-            <Slip take={take} onDone={refresh} />
-          </div>
-        </div>
-      </aside>
     </div>
   );
 }
@@ -154,7 +158,7 @@ function ContractTable({ take }: { take: Take }) {
       {rows.map(([k, v]) => (
         <div key={k} className="grid gap-1 py-3 text-sm sm:grid-cols-[160px_1fr] sm:gap-6">
           <dt className="label pt-0.5">{k}</dt>
-          <dd className="num text-[13px] text-paper-2">{v}</dd>
+          <dd className="num min-w-0 break-words text-[13px] text-paper-2">{v}</dd>
         </div>
       ))}
     </dl>

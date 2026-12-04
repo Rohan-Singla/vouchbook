@@ -31,7 +31,7 @@ export function Receipt({ take }: { take: Take }) {
           <p className="label mt-1">settlement price · {Math.round(take.windowSecs / 60)}-minute mean</p>
         </div>
         <div
-          className={`self-start border-2 px-3 py-1.5 font-mono text-sm font-medium uppercase tracking-[0.12em] ${
+          className={`w-fit self-start border-2 px-3 py-1.5 font-mono text-sm font-medium uppercase tracking-[0.12em] ${
             right ? "border-back text-back" : "border-fade text-fade"
           } -rotate-3`}
         >

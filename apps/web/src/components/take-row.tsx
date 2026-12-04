@@ -38,10 +38,10 @@ export function TakeRow({ take }: { take: Take }) {
   const outcome = take.resolution?.outcome;
   const creatorRight = outcome ? outcome === take.creatorSide : null;
   return (
-    <article className="group relative grid gap-6 border-b border-rule py-7 md:grid-cols-12">
+    <article className="group relative grid grid-cols-1 gap-6 border-b border-rule py-7 md:grid-cols-12">
       {/* Stretched link: the whole row opens the take, while the @handle link stays clickable above it. */}
       <Link href={`/take/${take.id}`} className="absolute inset-0" aria-label={`Open take by @${take.handle}`} />
-      <div className="md:col-span-8">
+      <div className="min-w-0 md:col-span-8">
         <Attribution take={take} />
         <blockquote className="mt-3 font-serif text-[28px] italic leading-[1.15] text-paper group-hover:text-white md:text-[32px]">
           “{take.quote || `${take.asset} above ${usd(take.threshold)}.`}”
