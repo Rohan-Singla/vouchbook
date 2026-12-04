@@ -24,7 +24,12 @@ export function PnlChart({ rows, total }: { rows: Row[]; total: number }) {
   const pts = useMemo(() => {
     const closed = rows
       .filter((r) => !r.open)
-      .map((r) => ({ ts: Math.max(r.take.resolution?.resolvedAt ?? 0, r.flow.lastTs, r.take.deadlineTs), pnl: r.pnl, label: `${r.take.asset} #${r.take.id}` }))
+      // A market refunded before its deadline closed then, not at the deadline: never plot the future.
+      .map((r) => ({
+        ts: Math.min(Date.now() / 1000, Math.max(r.take.resolution?.resolvedAt ?? 0, r.flow.lastTs, r.take.resolution ? r.take.deadlineTs : 0)),
+        pnl: r.pnl,
+        label: `${r.take.asset} #${r.take.id}`,
+      }))
       .sort((a, b) => a.ts - b.ts);
     const first = rows.reduce((m, r) => Math.min(m, r.flow.lastTs || Infinity, r.take.createdAt), Infinity);
     const out: { ts: number; v: number; label: string }[] = [{ ts: Number.isFinite(first) ? first : Date.now() / 1000 - 3600, v: 0, label: "start" }];

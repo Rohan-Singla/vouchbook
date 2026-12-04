@@ -32,7 +32,10 @@ export function Portfolio() {
   const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState<"open" | "closed">("open");
 
-  const key = takes?.map((t) => `${t.id}:${t.phase}:${t.vault.commitCount}:${t.vault.settled}`).join(",");
+  // Odds are in the key so open positions are re-marked as the market moves (polled every 15s).
+  const key = takes
+    ?.map((t) => `${t.id}:${t.phase}:${t.vault.commitCount}:${t.vault.settled}:${t.marketState?.price.toFixed(3) ?? ""}`)
+    .join(",");
   useEffect(() => {
     if (!takes || !publicKey) return;
     let live = true;

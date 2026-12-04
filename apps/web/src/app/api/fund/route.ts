@@ -36,16 +36,26 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "this wallet was topped up recently" }, { status: 429 });
   }
 
-  // Confirm over the public websocket: Alchemy's free-tier websocket never delivers confirmations.
   // Claim the limits before any await, so parallel requests cannot all pass the checks above.
   lastByWallet.set(wallet.toBase58(), now);
   hitsByIp.set(ip, [...hits, now]);
+  const release = () => {
+    lastByWallet.delete(wallet.toBase58());
+    hitsByIp.set(ip, (hitsByIp.get(ip) ?? []).filter((t) => t !== now));
+  };
 
+  // Confirm over the public websocket: Alchemy's free-tier websocket never delivers confirmations.
   const conn = new Connection(process.env.NEXT_PUBLIC_RPC_URL ?? DEFAULT_RPC, {
     commitment: "confirmed",
     wsEndpoint: process.env.NEXT_PUBLIC_WS_URL ?? "wss://api.devnet.solana.com",
   });
-  if ((await conn.getBalance(wallet)) >= ONLY_BELOW) return NextResponse.json({ ok: true, sol: 0 });
+  try {
+    if ((await conn.getBalance(wallet)) >= ONLY_BELOW) return NextResponse.json({ ok: true, sol: 0 });
+  } catch (e) {
+    // Nothing was sent, so the wallet may retry straight away.
+    release();
+    return NextResponse.json({ error: `balance check failed: ${(e as Error).message.split("\n")[0]}` }, { status: 502 });
+  }
   try {
     const sig = await sendAndConfirmTransaction(
       conn,
@@ -54,9 +64,13 @@ export async function POST(req: NextRequest) {
     );
     return NextResponse.json({ ok: true, sol: TOP_UP / LAMPORTS_PER_SOL, signature: sig });
   } catch (e) {
-    // A confirmation timeout does not mean the transfer failed. Keep the per-wallet limit if it landed.
-    if ((await conn.getBalance(wallet).catch(() => 0)) >= ONLY_BELOW) return NextResponse.json({ ok: true, sol: TOP_UP / LAMPORTS_PER_SOL });
-    lastByWallet.delete(wallet.toBase58());
+    // A confirmation timeout does not mean the transfer failed. Release the limit only when the
+    // balance read proves it did not land; if that read fails too, keep the limit (no double send).
+    const after = await conn.getBalance(wallet).catch(() => null);
+    if (after === null || after >= ONLY_BELOW) {
+      return NextResponse.json({ ok: after !== null, sol: after !== null ? TOP_UP / LAMPORTS_PER_SOL : 0, error: after === null ? "top-up status unknown, try again later" : undefined }, { status: after === null ? 502 : 200 });
+    }
+    release();
     return NextResponse.json({ error: `top-up failed: ${(e as Error).message.split("\n")[0]}` }, { status: 502 });
   }
 }

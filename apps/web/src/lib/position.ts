@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import type { BetPositionAccount } from "@pm-amm/sdk";
@@ -65,10 +65,17 @@ export async function fetchPosition(take: Take, owner: PublicKey): Promise<Posit
 
 export function usePosition(take: Take | undefined, owner: PublicKey | null) {
   const [pos, setPos] = useState<Position | null>(null);
+  // Only the latest wallet's read may land: switching or disconnecting must not show a previous
+  // wallet's stake (and its claim button).
+  const current = useRef<string | null>(null);
+  current.current = take && owner ? `${take.id}:${owner.toBase58()}` : null;
+  useEffect(() => setPos(null), [take?.id, owner?.toBase58()]); // eslint-disable-line react-hooks/exhaustive-deps
   const refresh = useCallback(async () => {
     if (!take || !owner) return;
+    const key = `${take.id}:${owner.toBase58()}`;
     try {
-      setPos(await fetchPosition(take, owner));
+      const p = await fetchPosition(take, owner);
+      if (current.current === key) setPos(p);
     } catch {
       // Keep the last good read; the poll below retries.
     }

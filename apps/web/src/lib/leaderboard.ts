@@ -86,8 +86,19 @@ export async function traderBoard(takes: Take[]): Promise<TraderRow[]> {
     const backWon = t.resolution ? t.resolution.outcome === t.creatorSide : null;
     const challengers = await fetchChallengers(t);
     if (backWon === null) {
-      // Refunded or void: stakes come back (void pro-rata; refund 1:1, the same here up to dust).
-      for (const c of challengers) add(c.owner.toBase58(), c.back + c.fade);
+      if (!t.vault.voided) {
+        // Refunded before launch: refund_bet returns every stake 1:1.
+        for (const c of challengers) add(c.owner.toBase58(), c.back + c.fade);
+      } else {
+        // Void after launch: claim_bet refunds pro-rata from what the vault holds, which can be less
+        // than the stakes once half the pot went through the AMM.
+        const held = (await conn.getParsedTokenAccountsByOwner(t.betVault, { mint: USDC_MINT })).value.reduce(
+          (s, a) => s + Number(a.account.data.parsed?.info?.tokenAmount?.uiAmount ?? 0),
+          0,
+        );
+        const unclaimed = challengers.reduce((s, c) => s + c.back + c.fade, 0);
+        for (const c of challengers) add(c.owner.toBase58(), payout(held, c.back + c.fade, unclaimed));
+      }
     } else {
       const pool = t.vault.payoutPool.toNumber() / 1e6;
       const winners = backWon ? t.backTotal : t.fadeTotal;
