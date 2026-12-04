@@ -1,28 +1,117 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWallet } from "@/lib/wallet";
 import { shortAddr } from "@/lib/format";
 
+/** Header wallet: balance and address, with a menu to connect a browser wallet or use the built-in one. */
 export function WalletChip() {
-  const { publicKey, balances, status, error } = useWallet();
-  const [copied, setCopied] = useState(false);
+  const w = useWallet();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
 
-  if (status === "error") return <span className="num text-xs text-fade" title={error ?? ""}>wallet error</span>;
-  if (!publicKey || status !== "ready") return <span className="num text-xs text-paper-3">funding wallet…</span>;
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+
+  const addr = w.publicKey?.toBase58();
+  const label =
+    w.status === "error" ? (
+      <span className="text-fade">wallet error</span>
+    ) : !addr || w.status !== "ready" ? (
+      <span className="text-paper-3">setting up wallet…</span>
+    ) : (
+      <>
+        <span className="text-paper">{w.balances ? Math.floor(w.balances.usdc).toLocaleString("en-US") : "0"}</span>
+        <span className="text-paper-3">mUSDC</span>
+        <span className="hidden text-paper-3 sm:inline">{shortAddr(addr)}</span>
+      </>
+    );
 
   return (
-    <button
-      onClick={() => {
-        navigator.clipboard.writeText(publicKey.toBase58());
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1200);
-      }}
-      className="num flex items-center gap-3 rounded-[2px] border border-rule px-2.5 py-1 text-xs text-paper-2 hover:border-paper-3"
-      title="Devnet burner wallet. Click to copy the address."
-    >
-      <span className="text-paper">{balances ? balances.usdc.toFixed(0) : "0"}</span>
-      <span className="text-paper-3">mUSDC</span>
-      <span className="hidden text-paper-3 sm:inline">{copied ? "copied" : shortAddr(publicKey.toBase58())}</span>
-    </button>
+    <div ref={ref} className="relative">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="num flex items-center gap-2.5 rounded-[3px] border border-rule px-2.5 py-1.5 text-xs text-paper-2 hover:border-paper-3"
+      >
+        {label}
+      </button>
+      {open && (
+        <div className="absolute right-0 z-30 mt-2 w-72 rounded-[4px] border border-rule bg-ink-2 p-4 text-sm shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
+          <p className="label">{w.kind === "browser" ? `${w.walletName} · devnet` : "Built-in devnet wallet"}</p>
+          {addr && (
+            <button
+              className="num mt-2 block w-full truncate text-left text-xs text-paper-2 hover:text-paper"
+              onClick={() => {
+                navigator.clipboard.writeText(addr);
+                setNote("Address copied");
+              }}
+              title="Copy address"
+            >
+              {addr}
+            </button>
+          )}
+          {w.balances && (
+            <p className="num mt-3 flex justify-between text-xs text-paper-3">
+              <span>
+                <span className="text-paper">{w.balances.usdc.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span> mUSDC
+              </span>
+              <span>
+                <span className="text-paper">{w.balances.sol.toFixed(3)}</span> SOL
+              </span>
+            </p>
+          )}
+          {w.error && <p className="num mt-2 text-xs text-fade">{w.error}</p>}
+
+          {w.kind === "browser" ? (
+            <div className="mt-4 space-y-2">
+              <button
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setNote((await w.fundBrowser()) ?? "Sent test mUSDC and fee SOL");
+                  setBusy(false);
+                }}
+                className="w-full rounded-[3px] bg-paper py-2 text-xs font-semibold text-ink disabled:opacity-40"
+              >
+                {busy ? "Requesting…" : "Get test funds"}
+              </button>
+              <button onClick={() => w.disconnect()} className="w-full rounded-[3px] border border-rule py-2 text-xs text-paper-2 hover:border-paper-3">
+                Disconnect, use the built-in wallet
+              </button>
+            </div>
+          ) : (
+            <div className="mt-4 space-y-2">
+              {w.available.length ? (
+                w.available.map((x) => (
+                  <button
+                    key={x.name}
+                    onClick={() => w.connect(x.name)}
+                    className="flex w-full items-center gap-3 rounded-[3px] border border-rule px-3 py-2 text-xs text-paper hover:border-paper-3"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={x.icon} alt="" width={18} height={18} />
+                    Connect {x.name}
+                  </button>
+                ))
+              ) : (
+                <p className="text-xs leading-relaxed text-paper-3">
+                  No browser wallet found. Install Phantom, Solflare or Backpack and set it to devnet, or keep using the built-in wallet.
+                </p>
+              )}
+            </div>
+          )}
+          {note && <p className="num mt-3 text-xs text-paper-2">{note}</p>}
+          <p className="mt-4 border-t border-rule pt-3 text-[11px] leading-relaxed text-paper-3">
+            mUSDC is pm-AMM&apos;s devnet test dollar. It has no value. Everything here is play money.
+          </p>
+        </div>
+      )}
+    </div>
   );
 }

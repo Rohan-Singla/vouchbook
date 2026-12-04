@@ -1,18 +1,99 @@
-import { Feed } from "@/components/feed";
+import Link from "next/link";
+import { FeaturedMarket, LandingStats } from "@/components/landing-live";
+import { Markets } from "@/components/markets";
 
-export default function Home() {
+// Rendered client-side from chain data; see app/layout.tsx.
+export const instant = false;
+
+const STEPS = [
+  ["A creator makes a call", "A price call from X, like “SOL above $70 by Friday”, is listed with a threshold, a deadline and the exact pool that settles it. The creator's words and the terms are written on-chain."],
+  ["Back them or fade them", "During the challenge, stake on the creator being right or wrong. The stakes on each side set the opening odds. If nobody takes the other side, everyone is refunded."],
+  ["It becomes a live market", "When the challenge closes, the pot seeds a pm-AMM market. Anyone can buy either side until the settlement window opens, and the odds move with every trade."],
+  ["CoinGecko settles it", "After the deadline, the average of CoinGecko's 1-minute candles decides YES or NO. The price and the evidence are recorded on-chain, and winners claim."],
+];
+
+const FAIR = [
+  ["Terms can't move", "Threshold, deadline, pool and settlement rule are hashed and stored on Solana before anyone stakes. The page re-checks the hash in your browser."],
+  ["One trade can't flip it", "Settlement is the mean of several 1-minute closes, not a single print, and trading stops before the window opens."],
+  ["Evidence you can open", "Every resolution stores the public CoinGecko URL it read and a hash of the response, so anyone can check the number."],
+];
+
+export default function Landing() {
   return (
-    <>
-      <section className="grid grid-cols-1 gap-6 border-b border-rule py-14 md:grid-cols-12">
-        <h1 className="font-serif text-5xl leading-[1.02] md:col-span-8 md:text-[56px]">
-          Creators make calls on X. <span className="italic text-paper-2">Here they have to stand behind them.</span>
-        </h1>
-        <p className="self-end text-[15px] leading-relaxed text-paper-2 md:col-span-4">
-          Each take is a price call turned into a contract with a deadline and a CoinGecko price source. Back the
-          creator or fade them. When the challenge closes, the pot becomes a live market until the deadline.
-        </p>
+    <div>
+      <section className="grid grid-cols-1 items-center gap-10 py-14 lg:grid-cols-12 lg:py-20">
+        <div className="lg:col-span-7">
+          <p className="label">Prediction markets on creators&apos; price calls · Solana devnet</p>
+          <h1 className="mt-5 text-[44px] font-semibold leading-[1.02] tracking-tight md:text-[64px]">
+            Creators call prices.
+            <br />
+            <span className="font-serif font-normal italic text-paper-2">Now they stand behind them.</span>
+          </h1>
+          <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-paper-2">
+            Vouch turns a call on X into a market with a deadline. The creator stakes on their own take, you back them or fade
+            them, and real price data from CoinGecko settles who was right.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link href="/markets" className="rounded-[4px] bg-back px-5 py-3 text-sm font-semibold text-ink hover:bg-back/90">
+              Browse markets
+            </Link>
+            <a href="#how" className="rounded-[4px] border border-rule px-5 py-3 text-sm text-paper-2 hover:border-paper-3 hover:text-paper">
+              How it works
+            </a>
+          </div>
+          <p className="mt-4 text-xs text-paper-3">No install needed: a devnet wallet with test funds is created for you. Or connect Phantom.</p>
+        </div>
+        <div className="lg:col-span-5">
+          <FeaturedMarket />
+        </div>
       </section>
-      <Feed />
-    </>
+
+      <LandingStats />
+
+      <section id="how" className="scroll-mt-8 py-20">
+        <h2 className="text-2xl font-semibold tracking-tight">How it works</h2>
+        <ol className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {STEPS.map(([t, d], i) => (
+            <li key={t} className="card p-5">
+              <span className="num text-xs text-back">0{i + 1}</span>
+              <h3 className="mt-3 text-[15px] font-medium">{t}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-paper-2">{d}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="border-t border-rule py-16">
+        <div className="flex items-end justify-between gap-4">
+          <h2 className="text-2xl font-semibold tracking-tight">Markets closing soon</h2>
+          <Link href="/markets" className="text-sm text-paper-2 hover:text-paper">See all →</Link>
+        </div>
+        <div className="mt-2">
+          <Markets limit={3} filterable={false} />
+        </div>
+      </section>
+
+      <section className="border-t border-rule py-16">
+        <h2 className="text-2xl font-semibold tracking-tight">Why the outcome is fair</h2>
+        <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-3">
+          {FAIR.map(([t, d]) => (
+            <div key={t}>
+              <h3 className="text-[15px] font-medium">{t}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-paper-2">{d}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="card my-8 flex flex-col items-start justify-between gap-6 p-8 md:flex-row md:items-center">
+        <div>
+          <h2 className="font-serif text-3xl italic">Think they&apos;re wrong?</h2>
+          <p className="mt-2 text-sm text-paper-2">Everything runs on devnet with test dollars. Nothing to lose but your record.</p>
+        </div>
+        <Link href="/markets" className="rounded-[4px] bg-paper px-5 py-3 text-sm font-semibold text-ink">
+          Find a take to fade
+        </Link>
+      </section>
+    </div>
   );
 }

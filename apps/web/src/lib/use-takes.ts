@@ -33,7 +33,8 @@ export function useTakes() {
 
 /** Re-render every second for countdowns. */
 export function useNow(): number {
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  // No clock read during server prerender (Next flags it); takes only load in the browser anyway.
+  const [now, setNow] = useState(() => (typeof window === "undefined" ? 0 : Math.floor(Date.now() / 1000)));
   useEffect(() => {
     const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(t);

@@ -1,0 +1,64 @@
+"use client";
+import Link from "next/link";
+import { backOdds, questionOf, type Take } from "@/lib/takes";
+import { musdc, pct, shortUtc, usd } from "@/lib/format";
+import { AssetBadge } from "./asset-badge";
+import { PhaseLine } from "./phase";
+import { PriceSpark } from "./sparkline";
+
+/** A market in the grid: question, creator, the odds the creator is right, price, pot, clock. */
+export function MarketCard({ take }: { take: Take }) {
+  const odds = backOdds(take);
+  const outcome = take.resolution?.outcome;
+  const creatorRight = outcome ? outcome === take.creatorSide : null;
+
+  return (
+    <article className="card group relative flex flex-col gap-4 p-4 transition-colors duration-150 hover:border-paper-3/60">
+      <Link href={`/take/${take.id}`} className="absolute inset-0 z-0 rounded-[8px]" aria-label={questionOf(take, usd, shortUtc)} />
+      <div className="flex items-start gap-3">
+        <AssetBadge take={take} size={40} />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-[15px] font-medium leading-snug text-paper">{questionOf(take, usd, shortUtc)}</h3>
+          <p className="mt-1 text-xs text-paper-3">
+            <Link href={`/creator/${take.handle}`} className="relative z-10 text-paper-2 hover:text-paper">
+              @{take.handle}
+            </Link>{" "}
+            {take.creatorSide === "yes" ? "says yes" : "says no"}
+          </p>
+        </div>
+        <div className="text-right">
+          {creatorRight === null ? (
+            <>
+              <p className="num text-xl leading-none text-paper">{odds === null ? "50%" : pct(odds)}</p>
+              <p className="label mt-1">creator right</p>
+            </>
+          ) : (
+            <p className={`num rounded-[3px] border px-1.5 py-0.5 text-[11px] uppercase tracking-wider ${creatorRight ? "border-back/50 text-back" : "border-fade/50 text-fade"}`}>
+              {creatorRight ? "Called it" : "Missed"}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {take.quote && <p className="line-clamp-2 font-serif text-[17px] italic leading-snug text-paper-2">“{take.quote}”</p>}
+
+      <PriceSpark take={take} />
+
+      {creatorRight === null && (take.phase === "challenge" || take.phase === "live") && (
+        <div className="relative z-10 grid grid-cols-2 gap-2">
+          <Link href={`/take/${take.id}?side=back`} className="rounded-[4px] bg-back/10 py-2 text-center text-sm font-medium text-back hover:bg-back/20">
+            Back {odds === null ? "" : pct(odds)}
+          </Link>
+          <Link href={`/take/${take.id}?side=fade`} className="rounded-[4px] bg-fade/10 py-2 text-center text-sm font-medium text-fade hover:bg-fade/20">
+            Fade {odds === null ? "" : pct(1 - odds)}
+          </Link>
+        </div>
+      )}
+
+      <div className="mt-auto flex items-center justify-between gap-3 border-t border-rule pt-3">
+        <PhaseLine take={take} compact />
+        <span className="num shrink-0 text-xs text-paper-3">{musdc(take.backTotal + take.fadeTotal)}</span>
+      </div>
+    </article>
+  );
+}

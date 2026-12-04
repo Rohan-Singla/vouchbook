@@ -29,7 +29,7 @@ export function nextClock(t: Take): { ts: number; what: string } | null {
   }
 }
 
-export function PhaseLine({ take }: { take: Take }) {
+export function PhaseLine({ take, compact = false }: { take: Take; compact?: boolean }) {
   const now = useNow();
   const clock = nextClock(take);
   const live = take.phase === "challenge" || take.phase === "live";
@@ -38,8 +38,9 @@ export function PhaseLine({ take }: { take: Take }) {
       {live && <span className="inline-block size-1.5 rounded-full bg-back" />}
       <span className={live ? "text-paper-2" : undefined}>{LABEL[take.phase]}</span>
       {clock && (
-        <span className="num">
-          · {clock.what} in <span className="text-paper">{countdown(clock.ts - now)}</span>
+        <span className="num whitespace-nowrap">
+          · {compact ? "" : `${clock.what} in `}
+          <span className="text-paper">{countdown(clock.ts - now)}</span>
         </span>
       )}
     </div>

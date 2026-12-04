@@ -180,3 +180,10 @@ export const atTime = (t: Take, now: number): Take => {
   const phase = phaseOf(t.status, t.vault, t.commitEndTs, t.tradingEndTs, t.deadlineTs, now);
   return phase === t.phase ? t : { ...t, phase };
 };
+
+/** The market as a question, e.g. "SOL above $67 on Dec 4, 14:45 UTC?" */
+export const questionOf = (t: Take, usd: (p: Price) => string, when: (ts: number) => string) =>
+  `${t.asset} above ${usd(t.threshold)} on ${when(t.deadlineTs)}?`;
+
+/** What the creator claimed, in plain words. */
+export const creatorClaim = (t: Take) => (t.creatorSide === "yes" ? "says yes" : "says no");

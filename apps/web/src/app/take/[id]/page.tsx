@@ -1,10 +1,13 @@
 import { Suspense } from "react";
 import { TakeView } from "@/components/take-view";
 
-export default function TakePage({ params }: { params: Promise<{ id: string }> }) {
+// Rendered client-side from chain data; see app/layout.tsx.
+export const instant = false;
+
+export default function TakePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ side?: string }> }) {
   return (
     <Suspense fallback={<p className="label py-16">Loading take…</p>}>
-      <TakeView params={params} />
+      <TakeView params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

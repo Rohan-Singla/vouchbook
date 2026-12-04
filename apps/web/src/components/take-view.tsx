@@ -2,73 +2,169 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { bytesToHex } from "@noble/hashes/utils";
-import { termsHashHex, termsQuestion, type Terms } from "@backtake/shared";
+import { termsHashHex, type Terms } from "@backtake/shared";
 import { explorer } from "@/lib/chain";
-import { musdc, shortAddr, usd, usdNum, utc } from "@/lib/format";
+import { countdown, musdc, pct, shortAddr, shortUtc, usd, usdNum, utc } from "@/lib/format";
 import { fetchChallengers } from "@/lib/position";
-import type { Take } from "@/lib/takes";
-import { useTakes } from "@/lib/use-takes";
-import { PhaseLine } from "./phase";
+import { usePool } from "@/lib/pool";
+import { backOdds, questionOf, type Take } from "@/lib/takes";
+import { useNow, useTakes } from "@/lib/use-takes";
+import { AssetBadge } from "./asset-badge";
+import { nextClock, PhaseLine } from "./phase";
 import { PriceChart } from "./price-chart";
 import { Receipt } from "./receipt";
 import { Slip } from "./slip";
 import { Attribution } from "./take-row";
 
-export function TakeView({ params }: { params: Promise<{ id: string }> }) {
+export function TakeView({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ side?: string }> }) {
   const { id } = use(params);
+  const initial = use(searchParams).side === "fade" ? "fade" : "back";
   const { takes, error, refresh } = useTakes();
   const take = takes?.find((t) => t.id === Number(id));
 
   if (error && !takes) return <p className="num py-16 text-sm text-fade">Could not reach devnet: {error}</p>;
-  if (!takes) return <p className="label py-16">Loading take…</p>;
-  if (!take) return <p className="py-16 text-paper-2">No take #{id}. <Link href="/" className="underline">All takes</Link></p>;
+  if (!takes) return <p className="label py-16">Loading market…</p>;
+  if (!take) return <p className="py-16 text-paper-2">No market #{id}. <Link href="/markets" className="underline">All markets</Link></p>;
 
+  const odds = backOdds(take);
+  const clock = nextClock(take);
   return (
-    // Mobile order: quote, slip, details. Desktop: quote and details left, slip sticky right.
-    <div className="grid grid-cols-1 gap-12 py-12 lg:grid-cols-12 lg:gap-x-12 lg:gap-y-0">
-      <div className="min-w-0 lg:col-span-7">
-        <Attribution take={take} />
-        <blockquote className="mt-4 font-serif text-[40px] italic leading-[1.05] md:text-[56px]">
-          “{take.quote || `${take.asset} above ${usd(take.threshold)}.`}”
-        </blockquote>
-        <a href={take.postUrl} target="_blank" rel="noreferrer" className="label mt-4 inline-block hover:text-paper-2">
-          View the post on X ↗
-        </a>
+    <div className="py-8">
+      <nav className="label flex items-center gap-2">
+        <Link href="/markets" className="hover:text-paper-2">Markets</Link>
+        <span>/</span>
+        <span className="text-paper-2">{take.asset}</span>
+        <span>/</span>
+        <span>#{take.id}</span>
+      </nav>
 
-        {take.resolution && (
-          <div className="mt-10">
-            <Receipt take={take} />
-          </div>
-        )}
-      </div>
-
-      <aside className="min-w-0 lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1">
-        <div className="lg:sticky lg:top-8">
-          <PhaseLine take={take} />
-          <div className="mt-3">
-            <Slip take={take} onDone={refresh} />
+      <header className="mt-5 flex items-start gap-4">
+        <AssetBadge take={take} size={56} />
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight md:text-[32px]">{questionOf(take, usd, shortUtc)}</h1>
+          <div className="mt-2">
+            <Attribution take={take} />
           </div>
         </div>
-      </aside>
+      </header>
 
-      <div className="min-w-0 lg:col-span-7">
+      <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule sm:grid-cols-4">
+        <Stat k="Creator right" v={take.resolution ? (take.resolution.outcome === take.creatorSide ? "Called it" : "Missed") : odds === null ? "no stakes" : pct(odds)} />
+        <Stat k="Pot" v={musdc(take.backTotal + take.fadeTotal)} />
+        <Stat k="Challengers" v={String(take.vault.commitCount)} />
+        <Stat k={clock ? clock.what : "status"} v={clock ? <Countdown ts={clock.ts} /> : <PhaseLine take={take} />} />
+      </dl>
 
-        <section className="lg:mt-12">
-          <h2 className="label border-b border-rule pb-3">The contract</h2>
-          <p className="mt-5 text-xl leading-snug break-words">{termsQuestion(termsOf(take))}</p>
-          <ContractTable take={take} />
-        </section>
+      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="min-w-0 space-y-8 lg:col-span-8">
+          {take.resolution && <Receipt take={take} />}
 
-        <section className="mt-12">
-          <h2 className="label border-b border-rule pb-3">{take.asset} price · settlement pool</h2>
-          <div className="mt-5">
+          <section className="card p-4 md:p-5">
             <PriceChart take={take} />
-          </div>
-        </section>
+          </section>
 
-        <Challengers take={take} />
+          <figure className="border-l-2 border-back/60 pl-5">
+            <blockquote className="font-serif text-[26px] italic leading-[1.2] md:text-[32px]">
+              “{take.quote || `${take.asset} above ${usd(take.threshold)}.`}”
+            </blockquote>
+            <figcaption className="label mt-3 flex flex-wrap gap-x-3">
+              <span>@{take.handle} on X</span>
+              <a href={take.postUrl} target="_blank" rel="noreferrer" className="hover:text-paper-2">
+                View the post ↗
+              </a>
+            </figcaption>
+          </figure>
+
+          <Timeline take={take} />
+          <Rules take={take} />
+          <Challengers take={take} />
+
+          <details className="group border-t border-rule pt-4">
+            <summary className="label flex cursor-pointer list-none items-center justify-between hover:text-paper-2">
+              <span>Contract details and on-chain records</span>
+              <span className="transition-transform group-open:rotate-45">+</span>
+            </summary>
+            <ContractTable take={take} />
+          </details>
+        </div>
+
+        <aside className="min-w-0 lg:col-span-4">
+          <div className="lg:sticky lg:top-6">
+            <Slip take={take} onDone={refresh} initialAction={initial} />
+          </div>
+        </aside>
       </div>
     </div>
+  );
+}
+
+function Stat({ k, v }: { k: string; v: React.ReactNode }) {
+  return (
+    <div className="bg-ink-2 px-4 py-3">
+      <dt className="label">{k}</dt>
+      <dd className="num mt-1 text-[15px] text-paper">{v}</dd>
+    </div>
+  );
+}
+
+function Countdown({ ts }: { ts: number }) {
+  const now = useNow();
+  return <>{countdown(ts - now)}</>;
+}
+
+/** The four clocks of a take, with the current stage highlighted. */
+function Timeline({ take }: { take: Take }) {
+  const now = useNow();
+  const steps = [
+    { label: "Challenge", sub: "back or fade, stakes set the odds", until: take.commitEndTs },
+    { label: "Live market", sub: "anyone can trade", until: take.tradingEndTs },
+    { label: "Settlement window", sub: `${Math.round(take.windowSecs / 60)}-minute average`, until: take.deadlineTs },
+    { label: "Settled", sub: "winners claim", until: Infinity },
+  ];
+  const current = take.resolution || ["refunded", "void", "cancelled"].includes(take.phase) ? 3 : steps.findIndex((s) => now < s.until);
+  return (
+    <section>
+      <h2 className="label border-b border-rule pb-3">Timeline</h2>
+      <ol className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {steps.map((s, i) => (
+          <li key={s.label} className="min-w-0">
+            <div className={`h-1 rounded-full ${i < current ? "bg-paper-3" : i === current ? "bg-back" : "bg-ink-3"}`} />
+            <p className={`mt-3 text-sm ${i === current ? "text-paper" : "text-paper-2"}`}>{s.label}</p>
+            <p className="mt-0.5 text-xs text-paper-3">{s.sub}</p>
+            {Number.isFinite(s.until) && <p className="num mt-1 text-xs text-paper-3">ends {shortUtc(s.until)}</p>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** The contract in plain sentences. The exact terms are in the details table and the hash. */
+function Rules({ take }: { take: Take }) {
+  const pool = usePool(take.network, take.pool);
+  const mins = Math.round(take.windowSecs / 60);
+  const yes = take.creatorSide === "yes";
+  return (
+    <section>
+      <h2 className="label border-b border-rule pb-3">How this settles</h2>
+      <ul className="mt-4 space-y-3 text-[15px] leading-relaxed text-paper-2">
+        <li>
+          <span className="text-paper">YES</span> if the average {take.asset} price over the {mins} minutes before{" "}
+          {shortUtc(take.deadlineTs)} is strictly above <span className="num text-paper">{usd(take.threshold)}</span>. Otherwise{" "}
+          <span className="text-paper">NO</span>.
+        </li>
+        <li>
+          The price comes from CoinGecko&apos;s 1-minute candles for the {pool?.name ?? take.asset} pool
+          {pool?.dex ? ` on ${pool.dex}` : ""}. A minute with no trades keeps the previous close.
+        </li>
+        <li>
+          <span className="text-back">Back</span> means you agree with @{take.handle} ({yes ? "YES" : "NO"}).{" "}
+          <span className="text-fade">Fade</span> means you don&apos;t ({yes ? "NO" : "YES"}).
+        </li>
+        <li>If nobody takes the other side before the challenge closes, every stake is refunded.</li>
+        <li>If no usable price exists at the deadline, the market is void and challenge stakes are returned pro-rata.</li>
+      </ul>
+    </section>
   );
 }
 
@@ -87,21 +183,8 @@ export function termsOf(t: Take): Terms {
   };
 }
 
-interface PoolInfo {
-  name?: string;
-  dex?: string;
-  liquidityUsd?: number;
-  volume24hUsd?: number;
-}
-
 function ContractTable({ take }: { take: Take }) {
-  const [pool, setPool] = useState<PoolInfo | null>(null);
-  useEffect(() => {
-    fetch(`/api/pool?network=${take.network}&pool=${take.pool}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then(setPool)
-      .catch(() => setPool(null));
-  }, [take.network, take.pool]);
+  const pool = usePool(take.network, take.pool);
 
   const onChainHash = bytesToHex(take.termsHash);
   const hashOk = onChainHash === termsHashHex(termsOf(take));
@@ -128,7 +211,7 @@ function ContractTable({ take }: { take: Take }) {
     [
       "Resolver",
       <span key="r">
-        Back the Take resolver key{" "}
+        Vouch resolver key{" "}
         <a href={explorer("address", take.vault.resolver)} target="_blank" rel="noreferrer" className="underline decoration-rule underline-offset-2">
           {shortAddr(take.vault.resolver.toBase58())}
         </a>
@@ -154,7 +237,7 @@ function ContractTable({ take }: { take: Take }) {
   ];
 
   return (
-    <dl className="mt-6 divide-y divide-rule border-y border-rule">
+    <dl className="mt-4 divide-y divide-rule border-y border-rule">
       {rows.map(([k, v]) => (
         <div key={k} className="grid gap-1 py-3 text-sm sm:grid-cols-[160px_1fr] sm:gap-6">
           <dt className="label pt-0.5">{k}</dt>
@@ -174,7 +257,7 @@ function Challengers({ take }: { take: Take }) {
   if (!rows || rows.length === 0) return null;
   const creator = take.creatorWallet?.toBase58();
   return (
-    <section className="mt-12">
+    <section>
       <h2 className="label flex justify-between border-b border-rule pb-3">
         <span>Who took a side</span>
         <span className="num">{rows.length}</span>

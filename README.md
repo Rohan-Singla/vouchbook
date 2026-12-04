@@ -1,8 +1,8 @@
-# Back the Take
+# Vouch
 
 **Creators make price calls on X. Here they have to stand behind them.**
 
-Back the Take turns a creator's call ("SOL closes above $70 on Friday", "WIF reclaims 14 cents
+Vouch turns a creator's call ("SOL closes above $70 on Friday", "WIF reclaims 14 cents
 before the hour is out") into a market with a deadline and a named price source. The creator backs
 their own take with a stake. Followers back it or fade it. When the challenge closes, the pot
 becomes a live pm-AMM market anyone can trade until the deadline. A CoinGecko price settles it, and
@@ -15,14 +15,18 @@ pm-AMM bounty) and the CoinGecko Long Tail hackathon. Everything uses play money
 
 Open the app, and a devnet wallet is created in your browser and funded automatically (1,000 mUSDC
 from the pm-AMM faucet, plus a little SOL for fees from our sponsor). There is nothing to install.
+Or connect Phantom, Solflare or Backpack (set to devnet) from the wallet menu and use "Get test
+funds". mUSDC is pm-AMM's devnet test dollar and has no value.
 
-1. Pick a take on the feed. **Open for challenge** takes accept stakes; **Live** takes trade.
+1. Pick a market on `/markets`. **Open for challenge** takes accept stakes; **Live** takes trade.
 2. Choose **Back @creator** or **Fade**, enter an amount, and confirm. No wallet popups.
 3. Watch the odds move. After the deadline the take settles on its own.
 4. If your side won, claim from the take page. The page turns into a receipt you can share on X.
 
-`/me` lists your positions and lets you export the wallet. `/creator/<handle>` lists every take we
-have listed for that creator, settled or not.
+`/portfolio` shows your positions, cost, value and P&L, read from your wallet's mUSDC transactions
+on-chain, so it is the same in any browser. `/leaderboard` ranks creators by calls they got right
+and traders by realised P&L on finished markets. `/creator/<handle>` lists every market we have
+listed for that creator, settled or not.
 
 ## How a take works
 

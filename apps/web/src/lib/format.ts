@@ -48,3 +48,12 @@ export function ago(ts: number, now: number): string {
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return `${Math.floor(s / 86400)}d ago`;
 }
+
+/** "Dec 4, 14:45 UTC" */
+export function shortUtc(ts: number): string {
+  const d = new Date(ts * 1000);
+  return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}, ${d.toISOString().slice(11, 16)} UTC`;
+}
+
+/** Signed mUSDC amount: "+12.40" / "-3.00". */
+export const signed = (n: number) => `${n >= 0 ? "+" : "-"}${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

@@ -1,17 +1,24 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Instrument_Serif, Inter_Tight, JetBrains_Mono } from "next/font/google";
 import Link from "next/link";
 import { WalletProvider } from "@/lib/wallet";
 import { WalletChip } from "@/components/wallet-chip";
+import { Logo } from "@/components/logo";
+import { NavLinks } from "@/components/nav-links";
 import "./globals.css";
 
 const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-instrument-serif" });
 const sans = Inter_Tight({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-inter-tight" });
 const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-jetbrains-mono" });
 
+// Every page renders client-side from chain data, so there is no static shell for Next's
+// instant-navigation validation to check.
+export const instant = false;
+
 export const metadata: Metadata = {
-  title: "Back the Take",
-  description: "Creators' price calls on X, turned into markets. Back the creator or fade them. Settles on CoinGecko data.",
+  title: "Vouch",
+  description: "Creators' price calls on X, turned into prediction markets. Back the creator or fade them. Settled by CoinGecko data on Solana.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -19,22 +26,27 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" className={`${serif.variable} ${sans.variable} ${mono.variable}`}>
       <body className="min-h-dvh">
         <WalletProvider>
-          <header className="border-b border-rule">
-            <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5">
-              <Link href="/" className="flex items-baseline gap-2">
-                <span className="font-serif text-xl italic leading-none sm:text-2xl">Back the Take</span>
-                <span className="label hidden sm:inline">devnet</span>
-              </Link>
-              <nav className="flex items-center gap-4 text-sm text-paper-2 sm:gap-6">
-                <Link href="/" className="hidden hover:text-paper sm:inline">Takes</Link>
-                <Link href="/me" className="hover:text-paper">Positions</Link>
-                <WalletChip />
-              </nav>
+          <header className="sticky top-0 z-20 border-b border-rule bg-ink/85 backdrop-blur">
+            <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-5">
+              <div className="flex items-center gap-8">
+                <Link href="/" aria-label="Vouch home">
+                  <Logo />
+                </Link>
+                <Suspense>
+                  <NavLinks />
+                </Suspense>
+              </div>
+              <WalletChip />
+            </div>
+            <div className="border-t border-rule md:hidden">
+              <Suspense>
+                <NavLinks mobile />
+              </Suspense>
             </div>
           </header>
           <main className="mx-auto max-w-6xl overflow-x-clip px-5">{children}</main>
           <footer className="mx-auto mt-24 flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-rule px-5 py-6 label">
-            <span>Settlement on pm-AMM bet vaults · Solana devnet · play money</span>
+            <span>Vouch · settlement on pm-AMM bet vaults · Solana devnet · play money</span>
             <span>Data by CoinGecko API</span>
           </footer>
         </WalletProvider>

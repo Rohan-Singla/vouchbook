@@ -12,10 +12,10 @@ import { OddsBar } from "./odds-bar";
 type Action = "back" | "fade";
 const CHIPS = [5, 10, 25, 50];
 
-export function Slip({ take, onDone }: { take: Take; onDone: () => void }) {
+export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onDone: () => void; initialAction?: Action }) {
   const wallet = useWallet();
   const { pos, refresh: refreshPos } = usePosition(take, wallet.publicKey);
-  const [action, setAction] = useState<Action>("back");
+  const [action, setAction] = useState<Action>(initialAction);
   const [amount, setAmount] = useState("10");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; msg: string; sig?: string } | null>(null);

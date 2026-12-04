@@ -22,19 +22,20 @@ export function PriceSpark({ take }: { take: Take }) {
   const y = (v: number) => 2 + (1 - (v - lo) / span) * (H - 4);
   const path = closes.map(([t, v], i) => `${i ? "L" : "M"}${x(t).toFixed(1)},${y(v).toFixed(1)}`).join("");
   const last = closes[closes.length - 1];
+  const up = change(closes) >= 0;
 
   return (
     <div className="num flex items-center justify-between gap-4 text-xs">
-      <div>
+      <div className="min-w-0 truncate">
         <span className="text-paper">{take.asset} {priceText(last[1])}</span>{" "}
-        <span className="text-paper-3">{changeText(change(closes))} 24h</span>
+        <span className={up ? "text-up" : "text-down"}>{changeText(change(closes))}</span> <span className="text-paper-3">24h</span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden className="shrink-0">
         {threshold >= lo && threshold <= hi && (
           <line x1={0} x2={W} y1={y(threshold)} y2={y(threshold)} className="stroke-paper-3" strokeDasharray="2 3" />
         )}
-        <path d={path} fill="none" strokeWidth={1.5} strokeLinejoin="round" className="stroke-paper-2" />
-        <circle cx={x(last[0])} cy={y(last[1])} r={2} className="fill-paper" />
+        <path d={path} fill="none" strokeWidth={1.5} strokeLinejoin="round" className={up ? "stroke-up" : "stroke-down"} />
+        <circle cx={x(last[0])} cy={y(last[1])} r={2} className={up ? "fill-up" : "fill-down"} />
       </svg>
     </div>
   );

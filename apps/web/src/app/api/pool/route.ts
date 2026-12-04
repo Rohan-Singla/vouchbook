@@ -7,9 +7,11 @@ export async function GET(req: NextRequest) {
   const pool = req.nextUrl.searchParams.get("pool") ?? "";
   if (!safeSegment(network) || !safeSegment(pool)) return NextResponse.json({ error: "bad params" }, { status: 400 });
   try {
-    const body = (await cg(`/networks/${network}/pools/${pool}?include=dex`)) as {
+    const body = (await cg(`/networks/${network}/pools/${pool}?include=dex,base_token`)) as {
       data?: { attributes?: Record<string, unknown>; relationships?: { dex?: { data?: { id?: string } } } };
+      included?: { type?: string; attributes?: { image_url?: string } }[];
     };
+    const image = body.included?.find((x) => x.type === "token")?.attributes?.image_url;
     const a = body.data?.attributes ?? {};
     return NextResponse.json(
       {
@@ -18,8 +20,10 @@ export async function GET(req: NextRequest) {
         priceUsd: Number(a.base_token_price_usd),
         liquidityUsd: Number(a.reserve_in_usd),
         volume24hUsd: Number((a.volume_usd as Record<string, string> | undefined)?.h24),
+        change24h: Number((a.price_change_percentage as Record<string, string> | undefined)?.h24),
+        imageUrl: image && image !== "missing.png" && image.startsWith("https://") ? image : null,
       },
-      { headers: { "cache-control": "public, max-age=60" } },
+      { headers: { "cache-control": "public, max-age=300" } },
     );
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 502 });
