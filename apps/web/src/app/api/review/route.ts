@@ -48,7 +48,13 @@ export async function POST(req: NextRequest) {
         } catch {
           return bad("the price line must be a plain positive number, like 67.5");
         }
-        patch.above = b.above.trim();
+        // The same per-type rules the submission passed, so an approved edit cannot fail at the keeper.
+        const kind = row.kind ?? "above";
+        const line = b.above.trim();
+        if (kind === "outperform") return bad("an outperform market has no price line to edit");
+        if (kind === "fear-greed" && !(/^\d{1,2}$/.test(line) && Number(line) >= 1)) return bad("the index level must be a whole number from 1 to 99");
+        if (kind === "range" && !(Number(row.upper) > Number(line))) return bad(`the lower line must stay below the upper line (${row.upper})`);
+        patch.above = line;
         edits.push(`price line ${row.above} to ${patch.above}`);
       }
       let challengeSecs = row.challengeSecs;

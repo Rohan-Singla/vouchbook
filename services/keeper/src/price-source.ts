@@ -142,7 +142,9 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
   let extreme: number | null = null;
   let before = deadlineTs;
   let lastPath = "";
-  for (let page = 0; page < 20 && before > fromTs; page++) {
+  // 1000 one-minute candles per page; enough pages to cover the whole live period (up to ~90 days).
+  const pages = Math.ceil((deadlineTs - fromTs) / 60_000) + 1;
+  for (let page = 0; page < pages && before > fromTs; page++) {
     lastPath = `/networks/${network}/pools/${pool}/ohlcv/minute?aggregate=1&currency=usd&token=base&limit=1000&before_timestamp=${before}`;
     const url = key ? `${MAIN}/onchain${lastPath}` : PUBLIC_BASE + lastPath;
     const res = await fetch(url, { headers: key ? { "x-cg-pro-api-key": key } : {} });
@@ -175,10 +177,12 @@ export async function observeFearGreed(deadlineTs: number): Promise<TakeObserveR
 
 /** A coin's USD price at `ts`: the last CoinGecko point at or before it, at most 15 minutes old. */
 async function coinPriceAt(id: string, ts: number) {
-  const path = `/coins/${id}/market_chart/range?vs_currency=usd&from=${ts - 3600}&to=${ts + 600}`;
+  // For a past window CoinGecko returns hourly points (checked: a 70-minute range three days back
+  // came back with one point), so the last point at or before `ts` can be up to an hour old.
+  const path = `/coins/${id}/market_chart/range?vs_currency=usd&from=${ts - 7200}&to=${ts + 600}`;
   const raw = await getMain(path);
   const points = (JSON.parse(raw)?.prices as [number, number][] | undefined) ?? [];
-  const before = points.filter((p) => p[0] <= ts * 1000 && p[0] >= (ts - 900) * 1000).sort((a, b) => b[0] - a[0])[0];
+  const before = points.filter((p) => p[0] <= ts * 1000 && p[0] >= (ts - 3900) * 1000).sort((a, b) => b[0] - a[0])[0];
   return { price: before?.[1] ?? null, raw, path };
 }
 

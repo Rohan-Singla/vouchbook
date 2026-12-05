@@ -28,6 +28,9 @@ const TICK_MS = Number(process.env.TICK_MS ?? 15_000);
 const FINALITY_SECS = 90;
 /** Give up on a price after this long and void the take. */
 const MAX_WAIT_SECS = 6 * 3600;
+// CoinGecko publishes a day's Fear & Greed value some time the next day (at 12:00 UTC on Dec 5 the
+// newest point was Dec 4's), so those markets get a day and a half before they are voided.
+const MAX_WAIT_FEAR_GREED_SECS = 36 * 3600;
 const EVIDENCE_DIR = resolve(import.meta.dirname, "../evidence");
 const lastObserve = new Map<number, number>();
 
@@ -131,7 +134,7 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, m
   if (source === "coingecko-relative" && now < deadline + 300) return;
   const obs = await observeTake(take, source).catch((e: unknown): { ok: false; reason: string } => ({ ok: false, reason: errMsg(e) }));
   if (!obs.ok) {
-    if (now > deadline + MAX_WAIT_SECS) {
+    if (now > deadline + (source === "coingecko-fear-greed" ? MAX_WAIT_FEAR_GREED_SECS : MAX_WAIT_SECS)) {
       await curatorRegistry.methods
         .closeWithoutOutcome({ void: {} })
         .accounts({ take: takePda(id), curator: curator.publicKey })
@@ -254,10 +257,17 @@ async function openApproved() {
         .rpc();
       log(id, "cancelled by an admin; pre-market orders are refunded when the pre-market ends");
     } catch (e) {
-      error = errMsg(e);
-      log(id, `cancel failed: ${error}`);
+      // An earlier tick may have cancelled it and then failed to report back.
+      const now = await curatorRegistry.account.take.fetch(takePda(id)).catch(() => null);
+      if (now && variant(now.status) === "cancelled") {
+        log(id, "already cancelled on chain; reporting it");
+      } else {
+        error = errMsg(e);
+        log(id, `cancel failed: ${error}`);
+      }
     }
-    await fetch(`${QUEUE_URL}/api/review/result`, { method: "POST", headers, body: JSON.stringify({ cancelled: id, error }) });
+    const sent = await fetch(`${QUEUE_URL}/api/review/result`, { method: "POST", headers, body: JSON.stringify({ cancelled: id, error }) }).catch(() => null);
+    if (!sent?.ok) log(id, `could not report the cancel back to the web app (HTTP ${sent?.status ?? "unreachable"}); retrying next tick`);
   }
   for (const s of submissions) {
     let result: { takeId: number } | { error: string };

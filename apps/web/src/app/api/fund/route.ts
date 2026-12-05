@@ -1,3 +1,4 @@
+import { clientIp } from "@/lib/json-store";
 import { NextResponse, type NextRequest } from "next/server";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { DEFAULT_RPC } from "@backtake/shared";
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
   }
 
   const now = Date.now() / 1000;
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";
+  const ip = clientIp(req);
   const hits = (hitsByIp.get(ip) ?? []).filter((t) => now - t < 3600);
   if (hits.length >= PER_IP_PER_HOUR) return NextResponse.json({ error: "too many top-ups from this network" }, { status: 429 });
   if (now - (lastByWallet.get(wallet.toBase58()) ?? 0) < PER_WALLET_SECS) {

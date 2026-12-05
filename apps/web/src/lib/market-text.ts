@@ -51,7 +51,7 @@ export function sourceText(t: Take, poolName?: string, dex?: string): string {
     case "fear-greed":
       return "The value comes from CoinGecko's Fear & Greed index (its /global/fear_and_greed_chart API), published the morning after the day ends.";
     case "outperform":
-      return "Prices come from CoinGecko's aggregated coin prices (its /coins/market_chart API), the last point at or before each time. CoinGecko may revise them for up to two days; the value read at resolution is recorded with a hash of the response.";
+      return "Prices come from CoinGecko's aggregated coin prices (its /coins/market_chart API), the last point at or before each time (CoinGecko keeps hourly points for past times, so a reading can be up to an hour old). CoinGecko may revise them for up to two days; the value read at resolution is recorded with a hash of the response.";
     case "hit-high":
     case "hit-low":
       return `The price comes from CoinGecko's 1-minute candles for the ${pool}, every candle from the end of the pre-market to the deadline.`;

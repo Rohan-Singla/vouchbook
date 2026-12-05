@@ -1,3 +1,4 @@
+import { clientIp } from "@/lib/json-store";
 import { NextResponse, type NextRequest } from "next/server";
 import { PublicKey } from "@solana/web3.js";
 import { MIN_LIVE_SECS_AT_LAUNCH, parsePrice, usesPool, type MarketKind } from "@backtake/shared";
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
   // Every market is tied to a real X account, so a reviewer knows who asked for it.
   const submittedBy = await verifiedXHandle(req);
   if (xLoginRequired() && !submittedBy) return bad("log in with X to create a market", 401);
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";
+  const ip = clientIp(req);
   const hits = (hitsByIp.get(ip) ?? []).filter((t) => now - t < 3600);
   if (hits.length >= 10) return bad("too many submissions from this network; try again in an hour", 429);
   hitsByIp.set(ip, [...hits, now]);
@@ -80,8 +81,8 @@ export async function POST(req: NextRequest) {
     // pool is "coinA,coinB" (CoinGecko coin ids), asset "SOL vs ETH".
     const ids = poolId.split(",");
     if (ids.length !== 2 || ids[0] === ids[1] || !ids.every((x) => /^[a-z0-9-]{1,30}$/.test(x))) return bad("pick two different coins");
-    asset = (b.asset ?? "").toUpperCase().replace(/\s+VS\s+/, " vs ");
-    if (!/^[A-Z0-9]{1,6} vs [A-Z0-9]{1,6}$/.test(asset)) return bad("those tickers are too long for a race market; pick coins with tickers of 6 characters or fewer");
+    // The label is built from CoinGecko's symbols for these ids below, never taken from the request.
+    asset = "";
   } else {
     asset = (b.asset ?? "").replace(/^\$/, "").toUpperCase();
     if (!/^[A-Z0-9]{1,16}$/.test(asset)) return bad("pick a token");
@@ -125,12 +126,16 @@ export async function POST(req: NextRequest) {
     pool = { name: "CoinGecko Fear & Greed index", liquidity: 0, base: "FNG" };
   } else if (kind === "outperform") {
     try {
-      const prices = (await cgMain(`/simple/price?ids=${poolId}&vs_currencies=usd`)) as Record<string, { usd?: number }>;
-      const missing = poolId.split(",").find((id) => !prices[id]?.usd);
+      const coins = (await cgMain(`/coins/markets?vs_currency=usd&ids=${poolId}`)) as { id: string; symbol: string; current_price: number | null }[];
+      const ids = poolId.split(",");
+      const sym = ids.map((id) => coins.find((c) => c.id === id));
+      const missing = ids.find((id, i) => !sym[i]?.current_price);
       if (missing) return bad(`CoinGecko has no price for ${missing}`);
+      asset = sym.map((c) => c!.symbol.toUpperCase()).join(" vs ");
     } catch {
       return bad("could not check those coins on CoinGecko");
     }
+    if (!/^[A-Z0-9]{1,6} vs [A-Z0-9]{1,6}$/.test(asset)) return bad("those tickers are too long for a race market; pick coins with tickers of 6 characters or fewer");
     pool = { name: `CoinGecko prices: ${poolId.replace(",", " vs ")}`, liquidity: 0, base: asset };
   } else {
     try {

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { reviewer } from "@/lib/admin";
 import { feedbackStore, type Feedback } from "@/lib/feedback";
-import { rateLimiter } from "@/lib/json-store";
+import { rateLimiter, clientIp } from "@/lib/json-store";
 import { verifiedXHandle } from "@/lib/x-auth";
 
 const allow = rateLimiter(5, 3600);
@@ -10,7 +10,7 @@ const KINDS = ["bug", "idea", "market", "other"] as const;
 
 /** Anyone: { kind, message, contact?, page? }. */
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";
+  const ip = clientIp(req);
   if (!allow(ip)) return bad("thanks, that is plenty for one hour", 429);
   const b = (await req.json().catch(() => ({}))) as Partial<Feedback>;
   const message = (b.message ?? "").trim().slice(0, 2000);
