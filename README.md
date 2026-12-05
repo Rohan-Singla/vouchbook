@@ -19,7 +19,7 @@ pm-AMM bounty) and the CoinGecko Long Tail hackathon. Everything uses play money
 | **Back** / **Fade** | Buy the creator's side / buy the other side |
 | **Yes** / **No** | The two outcomes. "Will SOL be above $66 on Dec 5, 7:04 AM?" resolves Yes only if the price is strictly above the line |
 | **Price line** | The level in the question ($66) |
-| **Pre-market** | The first phase. Early orders on both sides set the opening odds. If one side gets no orders, everyone is refunded |
+| **Pre-market** | The first phase. Early orders on both sides set the opening odds. If they miss the creator's minimum (10 to 500 mUSDC) or one side gets no orders, everyone is refunded |
 | **Live** | The pm-AMM market is open; buy or sell Yes and No shares at the current price |
 | **Resolving** | Trading has stopped and the resolution price is being measured |
 | **Resolved** | The outcome is recorded on-chain; winners claim |
@@ -55,8 +55,8 @@ able to turn someone else's into a call they never stood behind. Then:
 3. Pick the token with CoinGecko's on-chain search. Only coins CoinGecko lists can be used (this
    keeps out copycat tokens with the same ticker), and pools under $50k of liquidity are refused
    ($500k for hit markets).
-4. Set the line, which side the creator takes, the deadline, how long the pre-market lasts and how
-   long the resolution average is.
+4. Set the line, which side the creator takes, the deadline, how long the pre-market lasts, the
+   minimum it must collect to go live, and how long the resolution average is.
 5. An admin approves or rejects it at `/admin`, and the keeper opens approved markets on-chain
    within a minute, so the curator key never leaves the keeper.
 
@@ -158,7 +158,8 @@ the opening odds      or sells Yes/No shares  closes is the price
    matches.
 2. **Pre-market.** A pm-AMM **bet vault** collects early orders on both sides, and they set the
    opening odds. These are positions recorded on-chain, not tokens; they are claimed after the
-   market resolves. If one side has no orders, everyone is refunded.
+   market resolves. If the total misses the creator's minimum or one side has no orders, everyone is
+   refunded.
 3. **Live.** When the pre-market ends, the keeper launches the vault. Up to half the pool becomes
    AMM liquidity, capped at the favourite side's share so a winning pre-market order never gets back
    less than it put in; the rest is held back. Anyone can then buy or sell **Yes and No shares**,

@@ -32,6 +32,8 @@ export interface Submission {
   deadlineTs: number;
   challengeSecs: number;
   windowSecs: number;
+  /** mUSDC the pre-market must collect before the market can go live, else everyone is refunded. */
+  minTotal: number;
   snapshot: XPost;
   reviewedAt?: number;
   /** "@handle" of the admin who decided, or "token". */
@@ -66,6 +68,7 @@ const fromRow = (r: Record<string, any>): Submission => ({
   deadlineTs: Number(r.deadline_ts),
   challengeSecs: r.challenge_secs,
   windowSecs: r.window_secs,
+  minTotal: r.min_total,
   snapshot: r.snapshot,
   ...(r.reviewed_at ? { reviewedAt: Math.floor(new Date(r.reviewed_at).getTime() / 1000) } : {}),
   ...(r.reviewed_by ? { reviewedBy: r.reviewed_by } : {}),
@@ -105,11 +108,11 @@ export async function addSubmission(s: Omit<Submission, "id" | "createdAt" | "st
     }
     const [row] = await tx`
       INSERT INTO submissions (id, status, submitter, submitted_by, by_creator, handle, post, post_id, quote, asset, network,
-        pool, pool_name, liquidity_usd, kind, above, upper, side, deadline_ts, challenge_secs, window_secs, snapshot)
+        pool, pool_name, liquidity_usd, kind, above, upper, side, deadline_ts, challenge_secs, window_secs, min_total, snapshot)
       VALUES (${randomBytes(6).toString("hex")}, 'pending', ${s.submitter}, ${s.submittedBy ?? null}, ${!!s.byCreator}, ${s.handle},
         ${s.post}, ${s.snapshot.id}, ${s.quote}, ${s.asset}, ${s.network}, ${s.pool}, ${s.poolName}, ${s.liquidityUsd},
         ${s.kind ?? "above"}, ${s.above}, ${s.upper ?? null}, ${s.side}, ${s.deadlineTs}, ${s.challengeSecs}, ${s.windowSecs},
-        ${s.snapshot})
+        ${s.minTotal}, ${s.snapshot})
       RETURNING *`;
     return fromRow(row);
   });

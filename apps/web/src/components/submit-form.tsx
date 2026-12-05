@@ -63,6 +63,8 @@ const CHALLENGE = [
   [4320, "3 days"],
   [10080, "7 days"],
 ] as const;
+/** Minimum pre-market totals a creator can pick, in mUSDC. The API accepts exactly these. */
+const MIN_TOTALS = [10, 50, 100, 500] as const;
 const MIN_LIQUIDITY = 50_000;
 const MIN_LIQUIDITY_HIT = 500_000;
 
@@ -126,6 +128,7 @@ export function SubmitForm() {
   const [deadline, setDeadline] = useState(() => toInput(Math.ceil((Date.now() / 1000 + 2 * 86400) / 3600) * 3600));
   const [challengeMins, setChallengeMins] = useState(360);
   const [windowMins, setWindowMins] = useState(5);
+  const [minTotal, setMinTotal] = useState(50);
 
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -177,7 +180,7 @@ export function SubmitForm() {
     Number.isFinite(deadlineTs);
   // Submitting is two steps: review the exact terms, then send. Any edit drops back to step one.
   const [reviewing, setReviewing] = useState(false);
-  useEffect(() => setReviewing(false), [link, quote, kind, poolId, line, upper, side, deadlineTs, challengeMins, windowMins]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setReviewing(false), [link, quote, kind, poolId, line, upper, side, deadlineTs, challengeMins, windowMins, minTotal]); // eslint-disable-line react-hooks/exhaustive-deps
   const question = ready || (asset && Number(line) > 0) ? submissionQuestion({ kind: chainKind(kind), asset, pool: poolId, above: line, upper, deadlineTs }) : null;
 
   const submit = async () => {
@@ -201,6 +204,7 @@ export function SubmitForm() {
           deadlineTs,
           challengeMins,
           windowMins,
+          minTotal,
           submitter: publicKey?.toBase58(),
         }),
       });
@@ -418,6 +422,22 @@ export function SubmitForm() {
                 collects less, and if one side gets no orders, everyone is refunded.
               </span>
             </label>
+            <label className="block">
+              <span className="label">Minimum to go live</span>
+              <select
+                value={minTotal}
+                onChange={(e) => setMinTotal(Number(e.target.value))}
+                className="mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2 text-sm outline-none focus:border-paper-3"
+              >
+                {MIN_TOTALS.map((m) => (
+                  <option key={m} value={m}>{m} mUSDC of pre-market orders</option>
+                ))}
+              </select>
+              <span className="mt-1.5 block text-xs leading-relaxed text-paper-3">
+                The market opens only if the pre-market collects at least this much across both sides. Otherwise everyone is refunded,
+                so a thin market cannot be pushed around with a few dollars.
+              </span>
+            </label>
             {pooled(kind) && kind !== "hit-high" && kind !== "hit-low" && (
               <label className="block">
                 <span className="label">Resolution price</span>
@@ -477,6 +497,7 @@ export function SubmitForm() {
                     ["Price source", kind === "fear-greed" ? "CoinGecko Fear & Greed index" : kind === "outperform" ? "CoinGecko aggregated prices" : (pool?.name ?? "n/a")],
                     ["Deadline", fullTime(deadlineTs)],
                     ["Pre-market", CHALLENGE.find(([m]) => m === challengeMins)?.[1] ?? `${challengeMins} minutes`],
+                    ["Minimum to go live", `${minTotal} mUSDC`],
                   ] as const
                 ).map(([k, v]) => (
                   <div key={k} className="flex justify-between gap-4">

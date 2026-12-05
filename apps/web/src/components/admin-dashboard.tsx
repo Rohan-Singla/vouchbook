@@ -35,6 +35,7 @@ interface Submission {
   deadlineTs: number;
   challengeSecs: number;
   windowSecs: number;
+  minTotal: number;
   snapshot: { text: string; likes: number; replies: number; createdAt: string; author: { name: string; avatar: string | null; verified: boolean } };
   reviewedAt?: number;
   reviewedBy?: string;
@@ -536,7 +537,7 @@ function Request({ s, act, now }: { s: Submission; act: (id: string, body: Recor
           </p>
           <p className="mt-1 text-sm text-paper-2">
             {KIND_LABEL[s.kind ?? "above"]} · @{s.handle} says <span className={s.side === "yes" ? "text-back" : "text-fade"}>{s.side === "yes" ? "Yes" : "No"}</span> · {s.poolName} ·{" "}
-            {Math.round(s.challengeSecs / 60)} min pre-market · {s.windowSecs / 60} min resolution average
+            {Math.round(s.challengeSecs / 60)} min pre-market · {s.windowSecs / 60} min resolution average · {s.minTotal} mUSDC to go live
           </p>
           <p className="mt-2">
             {s.byCreator ? (

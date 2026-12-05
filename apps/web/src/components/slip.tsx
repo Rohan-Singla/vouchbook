@@ -165,11 +165,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
               {wallet.canLogin ? "Connect a wallet to trade, or create one with your X account and get test mUSDC." : "Connect a browser wallet set to devnet to trade."}
             </p>
           )}
-          {take.phase === "challenge" && (
-            <p className="mt-3 text-xs leading-relaxed text-paper-3">
-              Pre-market orders set the opening odds. If one side has no orders when the pre-market ends, everyone is refunded.
-            </p>
-          )}
+          {take.phase === "challenge" && <MinimumToGoLive take={take} />}
         </>
       )}
 
@@ -324,6 +320,33 @@ function Row({ k, v, hint, tone }: { k: string; v: string; hint?: string; tone?:
     <div className="flex justify-between gap-4" title={hint}>
       <dt className="text-paper-3">{k}</dt>
       <dd className={tone === "back" ? "text-back" : tone === "fade" ? "text-fade" : "text-paper"}>{v}</dd>
+    </div>
+  );
+}
+
+/**
+ * How far the pre-market is from the creator's minimum (the vault's min_total). Below it, or with
+ * one side empty, the market does not open and every order is refunded.
+ */
+function MinimumToGoLive({ take }: { take: Take }) {
+  const min = Number(take.vault.minTotal.toString()) / 1e6;
+  const total = take.backTotal + take.fadeTotal;
+  const met = total >= min;
+  return (
+    <div className="mt-4">
+      <div className="flex items-baseline justify-between text-xs">
+        <span className="text-paper-3">To go live</span>
+        <span className="num text-paper-2">
+          {met ? "minimum met" : `${musdc(total)} of ${musdc(min)}`}
+        </span>
+      </div>
+      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-rule">
+        <div className="h-full rounded-full bg-paper-2" style={{ width: `${Math.min(100, min > 0 ? (total / min) * 100 : 100)}%` }} />
+      </div>
+      <p className="mt-2 text-xs leading-relaxed text-paper-3">
+        Pre-market orders set the opening odds. The market goes live only if they reach {musdc(min)} with orders on both sides;
+        otherwise everyone is refunded in full.
+      </p>
     </div>
   );
 }

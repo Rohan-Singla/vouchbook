@@ -82,8 +82,9 @@ cd services/keeper && bun run take:new \
 
    - Expect: a Fade order from another address appears in Activity, and the odds move.
 
-If one side has no orders when the pre-market ends, the keeper marks the market **Refunded** and
-everyone gets their order back. That is the other path worth trying once.
+If the pre-market misses its minimum to go live, or one side has no orders, the keeper marks the
+market **Refunded** and everyone gets their order back. The market page shows progress toward the
+minimum during the pre-market. That is the other path worth trying once.
 
 ## 4. Live market: real Yes and No tokens
 
