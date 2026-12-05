@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { Article } from "@/app/api/news/route";
+import type { Article } from "@backtake/shared";
 import { ago } from "@/lib/format";
 import { useNow } from "@/lib/use-takes";
 

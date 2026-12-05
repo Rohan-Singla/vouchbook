@@ -1,5 +1,5 @@
 "use client";
-import type { Major } from "@/app/api/majors/route";
+import type { Major } from "@backtake/shared";
 import { SparkSvg } from "./sparkline-svg";
 
 const big = (n: number) => (n >= 1e12 ? `$${(n / 1e12).toFixed(2)}T` : `$${(n / 1e9).toFixed(1)}B`);

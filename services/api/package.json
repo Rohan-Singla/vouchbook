@@ -1,0 +1,21 @@
+{
+  "name": "@backtake/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun src/index.ts",
+    "dev": "bun --watch src/index.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@backtake/db": "workspace:*",
+    "@backtake/shared": "workspace:*",
+    "@privy-io/node": "0.43.0",
+    "@solana/web3.js": "^1.98.4",
+    "hono": "4.10.4"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.0"
+  }
+}

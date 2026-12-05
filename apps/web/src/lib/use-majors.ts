@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { Major } from "@/app/api/majors/route";
+import type { Major } from "@backtake/shared";
 
 let cache: Promise<Major[]> | null = null;
 let at = 0;

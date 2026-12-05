@@ -3,7 +3,12 @@ import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { PmAmmClient } from "@pm-amm/sdk";
 import { DEFAULT_RPC, PM_AMM_PROGRAM_ID, USDC_MINT, takeRegistryIdl, type TakeRegistry } from "@backtake/shared";
 
-export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL ?? DEFAULT_RPC;
+/**
+ * Solana JSON-RPC goes through the API's /rpc proxy, which holds the provider key. In the browser
+ * that is same-origin; on the server (OG images, server components) it is the API directly.
+ */
+export const RPC_URL =
+  typeof window !== "undefined" ? `${window.location.origin}/rpc` : `${process.env.API_URL ?? "http://localhost:4000"}/rpc`;
 
 let conn: Connection | null = null;
 // Confirmations use the public devnet websocket: Alchemy's free tier does not deliver them.
