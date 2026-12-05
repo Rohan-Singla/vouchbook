@@ -34,7 +34,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <XLoginProvider>
         <WalletProvider>
           <header className="sticky top-0 z-20 border-b border-rule bg-ink/85 backdrop-blur">
-            <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-5">
+            <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-5">
               <div className="flex items-center gap-8">
                 <Link href="/" aria-label="Vouchbook home">
                   <Logo />
@@ -60,9 +60,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               </Suspense>
             </div>
           </header>
-          <main className="mx-auto max-w-6xl overflow-x-clip px-5">{children}</main>
+          <main className="mx-auto max-w-7xl overflow-x-clip px-5">{children}</main>
           <AutoClaim />
-          <footer className="mx-auto mt-24 flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-rule px-5 py-6 label">
+          <footer className="mx-auto mt-24 flex max-w-7xl flex-wrap items-center justify-between gap-3 border-t border-rule px-5 py-6 label">
             <span>Vouchbook · markets on pm-AMM · Solana devnet · play money</span>
             <span className="flex flex-wrap gap-x-5 gap-y-2">
               <Link href="/feedback" className="hover:text-paper-2">Feedback</Link>

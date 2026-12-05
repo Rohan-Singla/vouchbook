@@ -25,10 +25,10 @@ export function BookmarkButton({ id, className = "" }: { id: number; className?:
 }
 
 /** How prices are shown everywhere: cents, chance or decimal odds. Display only. */
-export function OddsFormatPicker() {
+export function OddsFormatPicker({ stacked = false }: { stacked?: boolean }) {
   const [format, setFormat] = useOddsFormat();
   return (
-    <label className="label flex items-center gap-2">
+    <label className={`label flex gap-2 ${stacked ? "flex-col" : "items-center"}`}>
       <span>Show odds as</span>
       <select
         value={format}

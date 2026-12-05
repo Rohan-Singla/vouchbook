@@ -15,7 +15,7 @@ export function NavLinks({ mobile = false }: { mobile?: boolean }) {
   const admin = useIsAdmin();
   const links: (readonly [string, string])[] = admin ? [...LINKS, ["/admin", "Admin"]] : [...LINKS];
   return (
-    <nav className={mobile ? "mx-auto flex max-w-6xl gap-5 overflow-x-auto whitespace-nowrap px-5 py-2.5 text-[15px] font-medium" : "hidden items-center gap-7 text-[15px] font-medium md:flex"}>
+    <nav className={mobile ? "mx-auto flex max-w-7xl gap-5 overflow-x-auto whitespace-nowrap px-5 py-2.5 text-[15px] font-medium" : "hidden items-center gap-7 text-[15px] font-medium md:flex"}>
       {links.map(([href, label]) => {
         const on = path === href || (href === "/markets" && path.startsWith("/take"));
         return (
