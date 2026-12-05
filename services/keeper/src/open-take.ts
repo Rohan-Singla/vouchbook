@@ -124,7 +124,12 @@ export async function checkPool(i: Pick<OpenTakeInput, "network" | "pool" | "ass
 export async function openTake(i: OpenTakeInput): Promise<OpenedTake> {
   const { handle, threshold, upper, kind } = validateTake(i);
   // A single wick decides a "hit" market, so it needs a much deeper pool.
-  if (usesPool(kind)) await checkPool({ ...i, minLiquidity: kind === "hit-high" || kind === "hit-low" ? Math.max(i.minLiquidity, 500_000) : i.minLiquidity });
+  if (usesPool(kind)) {
+    const pool = await checkPool({ ...i, minLiquidity: kind === "hit-high" || kind === "hit-low" ? Math.max(i.minLiquidity, 500_000) : i.minLiquidity });
+    // A hit line already behind the price would be decided by the first candle.
+    if (kind === "hit-high" && !(Number(i.above) > pool.priceUsd)) throw new Error(`a hit line must be above the current price ($${pool.priceUsd})`);
+    if (kind === "hit-low" && !(Number(i.above) < pool.priceUsd)) throw new Error(`a drop-to line must be below the current price ($${pool.priceUsd})`);
+  }
   const { source, comparator } = partsOf(kind);
 
   const tradingEndTarget = i.deadlineTs - i.windowSecs;

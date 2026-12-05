@@ -113,6 +113,10 @@ export async function poolInfo(network: string, pool: string) {
 // ---------- the other market types ----------
 
 const MAIN = "https://pro-api.coingecko.com/api/v3";
+// Evidence links point at the public API, so anyone can open them without a key.
+const PUBLIC_MAIN = "https://api.coingecko.com/api/v3";
+// Candle pages that end before now never change, so a retry does not fetch them again.
+const pageCache = new Map<string, string>();
 const sha = (s: string) => new Uint8Array(createHash("sha256").update(s).digest());
 
 async function getMain(path: string) {
@@ -142,27 +146,36 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
   let extreme: number | null = null;
   let before = deadlineTs;
   let lastPath = "";
+  let decidingPath = "";
   // 1000 one-minute candles per page; enough pages to cover the whole live period (up to ~90 days).
   const pages = Math.ceil((deadlineTs - fromTs) / 60_000) + 1;
   for (let page = 0; page < pages && before > fromTs; page++) {
     lastPath = `/networks/${network}/pools/${pool}/ohlcv/minute?aggregate=1&currency=usd&token=base&limit=1000&before_timestamp=${before}`;
-    const url = key ? `${MAIN}/onchain${lastPath}` : PUBLIC_BASE + lastPath;
-    const res = await fetch(url, { headers: key ? { "x-cg-pro-api-key": key } : {} });
-    const raw = await res.text();
-    if (!res.ok) return { ok: false, reason: `HTTP ${res.status} from price source` };
+    let raw = pageCache.get(lastPath);
+    if (raw === undefined) {
+      const url = key ? `${MAIN}/onchain${lastPath}` : PUBLIC_BASE + lastPath;
+      const res = await fetch(url, { headers: key ? { "x-cg-pro-api-key": key } : {} });
+      raw = await res.text();
+      if (!res.ok) return { ok: false, reason: `HTTP ${res.status} from price source` };
+      if (before < Date.now() / 1000 - 120) pageCache.set(lastPath, raw);
+    }
     bodies.push(raw);
     const rows: number[][] = JSON.parse(raw)?.data?.attributes?.ohlcv_list ?? [];
     if (!rows.length) break;
     for (const r of rows) {
       if (r[0] < fromTs || r[0] >= deadlineTs) continue;
       const v = which === "high" ? r[2] : r[3];
-      extreme = extreme === null ? v : which === "high" ? Math.max(extreme, v) : Math.min(extreme, v);
+      if (extreme === null || (which === "high" ? v > extreme : v < extreme)) {
+        extreme = v;
+        decidingPath = lastPath;
+      }
     }
     before = Math.min(...rows.map((r) => r[0]));
   }
   if (extreme === null) return { ok: false, reason: "no trades between the end of the pre-market and the deadline" };
   const rawBody = bodies.join("\n");
-  return { ok: true, obs: { value: extreme, evidenceUrl: (PUBLIC_BASE + lastPath).slice(0, 200), evidenceHash: sha(rawBody), rawBody } };
+  // The evidence link is the page holding the deciding candle; the hash covers every page read.
+  return { ok: true, obs: { value: extreme, evidenceUrl: PUBLIC_BASE + decidingPath, evidenceHash: sha(rawBody), rawBody } };
 }
 
 /** CoinGecko's Fear and Greed index for the UTC day that ends at `deadlineTs`. Published the next morning. */
@@ -172,7 +185,7 @@ export async function observeFearGreed(deadlineTs: number): Promise<TakeObserveR
   const day = (deadlineTs - 86400) * 1000;
   const point = (JSON.parse(raw)?.fear_and_greed as [number, number, string][] | undefined)?.find((p) => p[0] === day);
   if (!point) return { ok: false, reason: `the index for ${new Date(day).toISOString().slice(0, 10)} is not published yet` };
-  return { ok: true, obs: { value: point[1], evidenceUrl: MAIN + path, evidenceHash: sha(raw), rawBody: raw } };
+  return { ok: true, obs: { value: point[1], evidenceUrl: PUBLIC_MAIN + path, evidenceHash: sha(raw), rawBody: raw } };
 }
 
 /** A coin's USD price at `ts`: the last CoinGecko point at or before it, at most 15 minutes old. */
@@ -199,6 +212,7 @@ export async function observeRelative(pair: string, fromTs: number, deadlineTs: 
   const rawBody = reads.map((r) => r.raw).join("\n");
   return {
     ok: true,
-    obs: { value: a1 / a0 / (b1 / b0), evidenceUrl: `https://www.coingecko.com/en/coins/${a}`.slice(0, 200), evidenceHash: sha(rawBody), rawBody },
+    // One of the four hashed reads (coin A around the deadline); the others differ only in id and time.
+    obs: { value: a1 / a0 / (b1 / b0), evidenceUrl: PUBLIC_MAIN + reads[1].path, evidenceHash: sha(rawBody), rawBody },
   };
 }

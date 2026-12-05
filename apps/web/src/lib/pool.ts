@@ -19,7 +19,8 @@ const cache = new Map<string, Promise<PoolInfo | null>>();
 export function usePool(network: string, pool: string): PoolInfo | null {
   const [info, setInfo] = useState<PoolInfo | null>(null);
   useEffect(() => {
-    // Markets without a pool (Fear & Greed, Outperforms) pass "".
+    // Markets without a pool (Fear & Greed, Outperforms) pass "", and must not keep the last pool's data.
+    setInfo(null);
     if (!pool) return;
     const key = `${network}/${pool}`;
     let p = cache.get(key);

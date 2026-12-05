@@ -121,7 +121,7 @@ export async function POST(req: NextRequest) {
   const live = deadlineTs - windowSecs - (now + challengeSecs);
   if (live < MIN_LIVE_SECS_AT_LAUNCH + 3600) return bad("leave at least an hour of live trading between the pre-market and the deadline, plus time for review");
 
-  let pool: { name: string; liquidity: number; base: string };
+  let pool: { name: string; liquidity: number; base: string; price?: number };
   if (kind === "fear-greed") {
     pool = { name: "CoinGecko Fear & Greed index", liquidity: 0, base: "FNG" };
   } else if (kind === "outperform") {
@@ -148,12 +148,16 @@ export async function POST(req: NextRequest) {
       pool = {
         name: String(p.data?.attributes?.name ?? poolId),
         liquidity: Number(p.data?.attributes?.reserve_in_usd ?? 0),
+        price: Number(p.data?.attributes?.base_token_price_usd ?? NaN),
         base: (p.included?.find((x) => x.type === "token")?.attributes?.symbol ?? "").replace(/^\$/, "").toUpperCase(),
       };
     } catch {
       return bad("could not read that pool from CoinGecko");
     }
     if (pool.base !== asset) return bad(`${pool.name} prices ${pool.base || "another token"}, not ${asset}; pick a pool where ${asset} is the base`);
+    // A hit line already behind the price would be decided by the first candle.
+    if (kind === "hit-high" && !(Number(aboveStr) > (pool.price ?? NaN))) return bad(`a hit line must be above the current price ($${pool.price})`);
+    if (kind === "hit-low" && !(Number(aboveStr) < (pool.price ?? NaN))) return bad(`a drop-to line must be below the current price ($${pool.price})`);
     const min = kind === "hit-high" || kind === "hit-low" ? MIN_LIQUIDITY_HIT : MIN_LIQUIDITY;
     if (pool.liquidity < min) {
       return bad(`${pool.name} has $${Math.round(pool.liquidity).toLocaleString()} of liquidity; the minimum for this market type is $${min.toLocaleString()} so one trade cannot move the resolution price`);

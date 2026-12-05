@@ -1,8 +1,8 @@
 import "server-only";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { basename } from "node:path";
 import type { MarketKind } from "@backtake/shared";
+import { jsonStore } from "./json-store";
 import type { XPost } from "./x";
 
 export type SubmissionStatus = "pending" | "approved" | "listed" | "rejected" | "failed";
@@ -45,67 +45,42 @@ export interface Submission {
   error?: string;
 }
 
-// One JSON file. Enough for a devnet queue reviewed by hand; it needs a persistent disk in
-// deployment (a Railway volume), and SUBMISSIONS_FILE points at it.
-const FILE = process.env.SUBMISSIONS_FILE ?? resolve(process.cwd(), "data/submissions.json");
+// One JSON file next to the other stores (SUBMISSIONS_FILE sets the directory and name), written
+// through jsonStore so every route shares one lock for it.
+const store = jsonStore<Submission[]>(basename(process.env.SUBMISSIONS_FILE ?? "submissions.json"), () => []);
 
-let chain: Promise<unknown> = Promise.resolve();
-/** Serialises read-modify-write cycles inside this process. */
-function locked<T>(fn: () => Promise<T>): Promise<T> {
-  const next = chain.then(fn, fn);
-  chain = next.catch(() => undefined);
-  return next;
-}
+export const listSubmissions = () => store.read();
 
-async function load(): Promise<Submission[]> {
-  try {
-    return JSON.parse(await readFile(FILE, "utf8")) as Submission[];
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw e;
-  }
-}
-
-async function save(all: Submission[]) {
-  await mkdir(dirname(FILE), { recursive: true });
-  const tmp = `${FILE}.${process.pid}.tmp`;
-  await writeFile(tmp, JSON.stringify(all, null, 2));
-  await rename(tmp, FILE);
-}
-
-export const listSubmissions = () => locked(load);
-
-export function addSubmission(s: Omit<Submission, "id" | "createdAt" | "status">) {
-  return locked(async () => {
-    const all = await load();
+export async function addSubmission(s: Omit<Submission, "id" | "createdAt" | "status">) {
+  let out: Submission | null = null;
+  await store.update((all) => {
     const existing = all.find((x) => x.post === s.post && (x.status === "pending" || x.status === "approved" || x.status === "listed"));
     if (existing) {
       // The creator, logged in with X, claims a call someone else already listed or submitted.
       if (s.byCreator && !existing.byCreator) {
         existing.byCreator = true;
         existing.submittedBy = s.submittedBy;
-        await save(all);
-        return existing;
+        out = existing;
+        return;
       }
       throw new Error("this post already has a market or a submission under review");
     }
-    const row: Submission = { ...s, id: randomBytes(6).toString("hex"), createdAt: Math.floor(Date.now() / 1000), status: "pending" };
-    all.push(row);
-    await save(all);
-    return row;
+    out = { ...s, id: randomBytes(6).toString("hex"), createdAt: Math.floor(Date.now() / 1000), status: "pending" };
+    all.push(out);
   });
+  return out!;
 }
 
-export function updateSubmission(id: string, from: SubmissionStatus[], patch: Partial<Submission>) {
-  return locked(async () => {
-    const all = await load();
+export async function updateSubmission(id: string, from: SubmissionStatus[], patch: Partial<Submission>) {
+  let out: Submission | null = null;
+  await store.update((all) => {
     const row = all.find((x) => x.id === id);
     if (!row) throw new Error("no such submission");
     if (!from.includes(row.status)) throw new Error(`submission is ${row.status}`);
     Object.assign(row, patch);
-    await save(all);
-    return row;
+    out = row;
   });
+  return out!;
 }
 
 /** Reviewer and keeper requests carry REVIEW_TOKEN; compared in constant time. */

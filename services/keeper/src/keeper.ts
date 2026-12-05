@@ -29,8 +29,10 @@ const FINALITY_SECS = 90;
 /** Give up on a price after this long and void the take. */
 const MAX_WAIT_SECS = 6 * 3600;
 // CoinGecko publishes a day's Fear & Greed value some time the next day (at 12:00 UTC on Dec 5 the
-// newest point was Dec 4's), so those markets get a day and a half before they are voided.
-const MAX_WAIT_FEAR_GREED_SECS = 36 * 3600;
+// newest point was Dec 4's, i.e. within 12h of that market's deadline). The wait must end before
+// anyone may void the bet vault (voidGraceSecs, 24h after trading ends, which is deadline - 1h
+// for these markets), so it stops at 20h.
+const MAX_WAIT_FEAR_GREED_SECS = 20 * 3600;
 const EVIDENCE_DIR = resolve(import.meta.dirname, "../evidence");
 const lastObserve = new Map<number, number>();
 
