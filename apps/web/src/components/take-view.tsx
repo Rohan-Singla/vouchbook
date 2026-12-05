@@ -20,7 +20,7 @@ import { MarketCard } from "./market-card";
 import { BookmarkButton } from "./prefs-ui";
 import { ShareLink } from "./share-link";
 import { ResolutionCard } from "./resolution-card";
-import { NewsList, useNews } from "./news-list";
+import { NewsGrid, useNews } from "./news-list";
 import { XPostCard } from "./x-post";
 import { marketText } from "@/lib/share";
 import { Receipt } from "./receipt";
@@ -350,26 +350,35 @@ function Related({ take, takes }: { take: Take; takes: Take[] }) {
   );
 }
 
+/** Wrapped and bridged coins have no news of their own; their headlines are the real coin's. */
+const NEWS_COIN: Record<string, string> = {
+  "wrapped-solana": "solana",
+  "coinbase-wrapped-btc": "bitcoin",
+  "wrapped-btc-wormhole": "bitcoin",
+  "wrapped-bitcoin": "bitcoin",
+  "ethereum-wormhole": "ethereum",
+};
+
 function MarketNews({ take }: { take: Take }) {
   const pooled = usesPool(take.kind);
   const pool = usePool(take.network, pooled ? take.pool : "");
   const [more, setMore] = useState(false);
   // undefined holds the fetch until the pool loads; "" is all crypto news.
-  const coin = take.kind === "outperform" ? take.pool : take.kind === "fear-greed" ? "" : pool?.coinId ?? undefined;
+  const coinId = pool?.coinId ? (NEWS_COIN[pool.coinId] ?? pool.coinId) : undefined;
+  const coin = take.kind === "outperform" ? take.pool : take.kind === "fear-greed" ? "" : coinId;
   const { rows, error } = useNews(coin);
-  if (pooled && pool && !pool.coinId) return null;
-  if (pooled && !pool) return null;
+  if (pooled && (!pool || !pool.coinId)) return null;
   const title = take.kind === "fear-greed" ? "Crypto news" : `${take.asset} news`;
   return (
     <section>
-      <h2 className="label flex justify-between border-b border-rule pb-3">
-        <span>{title}</span>
-        <span className="normal-case tracking-normal text-paper-3">last 3 days · CoinGecko</span>
-      </h2>
-      <NewsList rows={rows} error={error} limit={more ? 20 : 5} compact />
-      {rows && rows.length > 5 && (
-        <button onClick={() => setMore(!more)} className="label mt-2 hover:text-paper-2">
-          {more ? "Show fewer" : `Show ${Math.min(20, rows.length) - 5} more`}
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-semibold">{title}</h2>
+        <span className="text-xs text-paper-3">CoinGecko · last 3 days</span>
+      </div>
+      <NewsGrid rows={rows} error={error} limit={more ? 21 : 7} />
+      {rows && rows.length > 7 && (
+        <button onClick={() => setMore(!more)} className="mt-2 w-full rounded-[8px] border border-rule py-2 text-sm text-paper-2 hover:border-paper-3 hover:text-paper">
+          {more ? "Show fewer" : `Show ${Math.min(21, rows.length) - 7} more`}
         </button>
       )}
     </section>

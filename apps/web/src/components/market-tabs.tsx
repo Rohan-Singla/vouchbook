@@ -22,6 +22,9 @@ interface Comment {
   handle: string;
   avatar: string | null;
   text: string;
+  parentId?: string;
+  replyTo?: string;
+  likes?: string[];
 }
 
 /** The bottom of a market page: what everyone did, what you hold, what you did, who took a side. */
@@ -43,7 +46,7 @@ export function MarketTabs({ take, activity, onDone }: { take: Take; activity: A
   const trades = activity?.filter((r) => r.wallet).length ?? null;
 
   const tabs: [Tab, string, number | null][] = [
-    ["discussion", "Discussion", comments?.length ?? null],
+    ["discussion", "Comments", comments?.length ?? null],
     ["activity", "Activity", trades],
     ["position", "Your position", null],
     ["history", "Your history", mine?.length ?? null],
@@ -52,17 +55,17 @@ export function MarketTabs({ take, activity, onDone }: { take: Take; activity: A
 
   return (
     <section>
-      <div className="flex gap-1 overflow-x-auto border-b border-rule" role="tablist">
+      <div className="flex gap-6 overflow-x-auto" role="tablist">
         {tabs.map(([k, label, n]) => (
           <button
             key={k}
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`-mb-px shrink-0 border-b-2 px-3 pb-3 text-sm ${tab === k ? "border-paper text-paper" : "border-transparent text-paper-3 hover:text-paper-2"}`}
+            className={`shrink-0 text-lg font-semibold ${tab === k ? "text-paper" : "text-paper-3 hover:text-paper-2"}`}
           >
             {label}
-            {n !== null && n > 0 && <span className="num ml-1.5 text-xs opacity-60">{n}</span>}
+            {n !== null && n > 0 && ` (${n.toLocaleString("en-US")})`}
           </button>
         ))}
       </div>
@@ -295,36 +298,38 @@ function Orders({ take, me }: { take: Take; me: string | null }) {
   );
 }
 
-/** Comments from X-verified accounts, with the market's orders and trades woven in by time. */
-function Discussion({ take, comments, activity, me, reload }: { take: Take; comments: Comment[] | null; activity: Activity[] | null; me: string | null; reload: () => Promise<void> }) {
+/** Comments from X-verified accounts: newest or most liked first, with one level of replies. */
+function Discussion({ take, comments, reload }: { take: Take; comments: Comment[] | null; activity?: Activity[] | null; me?: string | null; reload: () => Promise<void> }) {
   const x = useXLogin();
   const admin = useIsAdmin();
   const now = useNow();
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [showTrades, setShowTrades] = useState(true);
+  const [order, setOrder] = useState<"newest" | "top">("newest");
+  const [replyTo, setReplyTo] = useState<Comment | null>(null);
+  const [open, setOpen] = useState<Set<string>>(new Set());
 
-  type Item = { at: number; comment?: Comment; act?: Activity };
-  const items: Item[] = [
-    ...(comments ?? []).map((c) => ({ at: c.at, comment: c })),
-    ...(showTrades ? (activity ?? []).filter((a) => a.kind === "order" || a.kind === "buy" || a.kind === "sell" || a.kind === "launch" || a.kind === "resolve") : []).map((a) => ({ at: a.ts, act: a })),
-  ].sort((a, b) => b.at - a.at);
+  const roots = (comments ?? []).filter((c) => !c.parentId);
+  const repliesOf = (id: string) => (comments ?? []).filter((c) => c.parentId === id).sort((a, b) => a.at - b.at);
+  const likes = (c: Comment) => c.likes?.length ?? 0;
+  roots.sort(order === "top" ? (a, b) => likes(b) - likes(a) || b.at - a.at : (a, b) => b.at - a.at);
 
-  const post = async () => {
-    setBusy(true);
-    setError(null);
+  const send = async (text: string, parent?: Comment) => {
     const res = await fetch("/api/comments", {
       method: "POST",
       headers: { "content-type": "application/json", ...(x.idToken ? { "privy-id-token": x.idToken } : {}) },
-      body: JSON.stringify({ takeId: take.id, text, avatar: x.avatar }),
+      body: JSON.stringify({ takeId: take.id, text, avatar: x.avatar, parentId: parent?.id }),
     }).catch(() => null);
     const body = res ? await res.json().catch(() => ({})) : { error: "could not reach the server" };
-    if (res?.ok) {
-      setText("");
-      await reload();
-    } else setError(body.error ?? "could not post");
-    setBusy(false);
+    if (!res?.ok) return (body.error as string) ?? "could not post";
+    if (parent) setOpen((o) => new Set(o).add(parent.parentId ?? parent.id));
+    setReplyTo(null);
+    await reload();
+    return null;
+  };
+
+  const like = async (c: Comment) => {
+    if (!x.handle) return x.login();
+    await fetch(`/api/comments?id=${c.id}`, { method: "PATCH", headers: x.idToken ? { "privy-id-token": x.idToken } : {} });
+    await reload();
   };
 
   const remove = async (id: string) => {
@@ -333,92 +338,169 @@ function Discussion({ take, comments, activity, me, reload }: { take: Take; comm
     await reload();
   };
 
-  return (
-    <div className="py-2">
-      {!x.enabled ? (
-        <p className="py-2 text-sm text-paper-3">Comments need X login, which is not set up on this server.</p>
-      ) : x.handle ? (
-        <div className="flex gap-3">
-          {x.avatar ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={x.avatar} alt="" width={32} height={32} className="size-8 shrink-0 rounded-full" />
-          ) : (
-            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink-3 text-xs">{x.handle[0].toUpperCase()}</span>
+  const row = (c: Comment, nested = false) => (
+    <div key={c.id} className={`flex gap-3 ${nested ? "mt-4" : ""}`}>
+      <Avatar src={c.avatar} handle={c.handle} size={nested ? 32 : 40} />
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          <a href={`https://x.com/${c.handle}`} target="_blank" rel="noreferrer" className="text-[15px] font-semibold text-paper hover:underline">
+            {c.handle}
+          </a>
+          {c.handle.toLowerCase() === take.handle.toLowerCase() && <span className="rounded-[4px] bg-ink-3 px-1.5 py-0.5 text-[11px] text-paper-2">Creator</span>}
+          <span className="text-sm text-paper-3">{ago(c.at, now)}</span>
+          {admin && (
+            <button onClick={() => remove(c.id)} className="ml-auto text-xs text-paper-3 hover:text-fade">
+              Remove
+            </button>
           )}
-          <div className="min-w-0 flex-1">
-            <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              rows={2}
-              maxLength={500}
-              placeholder={`Is @${take.handle} right? Say why.`}
-              className="w-full rounded-[4px] border border-rule bg-ink px-3 py-2 text-sm outline-none focus:border-paper-3"
-            />
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <span className="text-xs text-paper-3">Posting as @{x.handle} · {500 - text.length} left</span>
-              <button disabled={busy || !text.trim()} onClick={post} className="rounded-[4px] bg-paper px-3 py-1.5 text-xs font-semibold text-ink disabled:opacity-40">
-                {busy ? "Posting…" : "Post"}
-              </button>
-            </div>
-            {error && <p className="mt-1 text-xs text-fade">{error}</p>}
-          </div>
-        </div>
-      ) : (
-        <p className="py-2 text-sm text-paper-2">
-          <button onClick={x.login} className="text-paper underline underline-offset-2">
-            Log in with X
-          </button>{" "}
-          to join the discussion. Every comment is tied to a real X account.
         </p>
+        {c.replyTo && <p className="mt-0.5 text-[15px] text-[#1d9bf0]">@{c.replyTo}</p>}
+        <p className="mt-0.5 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-paper">{c.text}</p>
+        <div className="mt-2 flex items-center gap-5 text-sm text-paper-2">
+          <button onClick={() => like(c)} className={`flex items-center gap-1.5 hover:text-paper ${x.handle && c.likes?.includes(x.handle) ? "text-down" : ""}`} aria-label="Like">
+            <Glyph d={HEART} filled={!!x.handle && !!c.likes?.includes(x.handle)} />
+            <span className="num">{likes(c)}</span>
+          </button>
+          <button onClick={() => (x.handle ? setReplyTo(replyTo?.id === c.id ? null : c) : x.login())} className="flex items-center gap-1.5 hover:text-paper">
+            <Glyph d={BUBBLE} />
+            Reply
+          </button>
+        </div>
+        {replyTo?.id === c.id && (
+          <div className="mt-3">
+            <Composer placeholder={`Reply to @${c.handle}`} onSend={(t) => send(t, c)} autoFocus />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="py-4">
+      {!x.enabled ? (
+        <p className="text-sm text-paper-3">Comments need X login, which is not set up on this server.</p>
+      ) : x.handle ? (
+        <Composer placeholder="Add a comment…" onSend={(t) => send(t)} />
+      ) : (
+        <button onClick={x.login} className="flex w-full items-center justify-between rounded-full border border-rule px-5 py-3 text-left text-[15px] text-paper-3 hover:border-paper-3">
+          Add a comment…
+          <span className="rounded-full bg-paper px-4 py-1.5 text-sm font-semibold text-ink">Log in with X</span>
+        </button>
       )}
 
-      <label className="label mt-4 flex items-center gap-2">
-        <input type="checkbox" checked={showTrades} onChange={(e) => setShowTrades(e.target.checked)} />
-        Show orders and trades
-      </label>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <select
+          value={order}
+          onChange={(e) => setOrder(e.target.value as "newest" | "top")}
+          className="bg-transparent text-[15px] text-paper outline-none"
+          aria-label="Sort comments"
+        >
+          <option value="newest">Newest</option>
+          <option value="top">Most liked</option>
+        </select>
+        <span className="flex items-center gap-2 rounded-full bg-ink-3 px-3 py-1.5 text-sm text-paper-2">
+          <Glyph d={SHIELD} />
+          Beware of external links.
+        </span>
+      </div>
 
       {!comments ? (
-        <p className="label py-4">Loading…</p>
-      ) : items.length === 0 ? (
-        <p className="py-4 text-sm text-paper-2">Quiet so far. Start it.</p>
+        <p className="label py-6">Loading…</p>
+      ) : roots.length === 0 ? (
+        <p className="py-8 text-center text-sm text-paper-2">No comments yet. Is @{take.handle} right? Say why.</p>
       ) : (
-        <ul className="mt-2 divide-y divide-rule">
-          {items.slice(0, 60).map((it, i) =>
-            it.comment ? (
-              <li key={it.comment.id} className="flex gap-3 py-3">
-                {it.comment.avatar ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={it.comment.avatar} alt="" width={32} height={32} className="size-8 shrink-0 rounded-full" />
-                ) : (
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink-3 text-xs">{it.comment.handle[0].toUpperCase()}</span>
+        <ul className="mt-6 space-y-7">
+          {roots.map((c) => {
+            const replies = repliesOf(c.id);
+            const shown = open.has(c.id);
+            return (
+              <li key={c.id}>
+                {row(c)}
+                {replies.length > 0 && (
+                  <div className="ml-[52px]">
+                    <button
+                      onClick={() => setOpen((o) => {
+                        const n = new Set(o);
+                        if (n.has(c.id)) n.delete(c.id);
+                        else n.add(c.id);
+                        return n;
+                      })}
+                      className="mt-3 flex items-center gap-1.5 text-sm text-paper-2 hover:text-paper"
+                    >
+                      {replies.length} {replies.length === 1 ? "Reply" : "Replies"}
+                      <span className={`inline-block transition-transform ${shown ? "rotate-180" : ""}`}>⌄</span>
+                    </button>
+                    {shown && replies.map((r) => row(r, true))}
+                  </div>
                 )}
-                <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
-                    <a href={`https://x.com/${it.comment.handle}`} target="_blank" rel="noreferrer" className="font-medium text-paper hover:underline">
-                      @{it.comment.handle}
-                    </a>
-                    {it.comment.handle.toLowerCase() === take.handle.toLowerCase() && <span className="label text-back">creator</span>}
-                    <span className="num text-xs text-paper-3">{ago(it.comment.at, now)}</span>
-                    {admin && (
-                      <button onClick={() => remove(it.comment!.id)} className="ml-auto text-xs text-fade hover:underline">
-                        Remove
-                      </button>
-                    )}
-                  </p>
-                  <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-paper-2">{it.comment.text}</p>
-                </div>
               </li>
-            ) : (
-              <li key={`${it.act!.sig}-${i}`} className="flex items-baseline justify-between gap-4 py-2 pl-11 text-xs text-paper-3">
-                <span className="min-w-0">
-                  {it.act!.wallet ? (it.act!.wallet === me ? "You" : <span className="num">{shortAddr(it.act!.wallet)}</span>) : <span className="label text-sky">Market</span>} {describe(it.act!, take)}
-                </span>
-                <span className="num shrink-0">{ago(it.act!.ts, now)}</span>
-              </li>
-            ),
-          )}
+            );
+          })}
         </ul>
       )}
     </div>
+  );
+}
+
+/** The comment box: one line that grows, with Post inside it. */
+function Composer({ placeholder, onSend, autoFocus = false }: { placeholder: string; onSend: (text: string) => Promise<string | null>; autoFocus?: boolean }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const post = async () => {
+    setBusy(true);
+    setError(null);
+    const err = await onSend(text.trim());
+    if (err) setError(err);
+    else setText("");
+    setBusy(false);
+  };
+  return (
+    <div>
+      <div className="flex items-end gap-2 rounded-[24px] border border-rule py-2 pl-5 pr-2 focus-within:border-paper-3">
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && text.trim() && !busy) {
+              e.preventDefault();
+              post();
+            }
+          }}
+          rows={Math.min(5, Math.max(1, text.split("\n").length))}
+          maxLength={500}
+          autoFocus={autoFocus}
+          placeholder={placeholder}
+          className="min-h-[36px] flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-relaxed outline-none placeholder:text-paper-3"
+        />
+        <button disabled={busy || !text.trim()} onClick={post} className="rounded-full bg-paper px-5 py-2 text-sm font-semibold text-ink disabled:opacity-40">
+          {busy ? "Posting…" : "Post"}
+        </button>
+      </div>
+      {error && <p className="mt-1 pl-5 text-xs text-fade">{error}</p>}
+    </div>
+  );
+}
+
+function Avatar({ src, handle, size }: { src: string | null; handle: string; size: number }) {
+  return src ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" width={size} height={size} className="shrink-0 rounded-full" style={{ width: size, height: size }} />
+  ) : (
+    <span className="grid shrink-0 place-items-center rounded-full bg-ink-3 text-sm text-paper-2" style={{ width: size, height: size }}>
+      {handle[0].toUpperCase()}
+    </span>
+  );
+}
+
+const HEART = "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z";
+const BUBBLE = "M4 12a8 8 0 1 1 3.5 6.6L4 20l1.2-3.6A8 8 0 0 1 4 12Z";
+const SHIELD = "M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3Z";
+
+function Glyph({ d, filled = false }: { d: string; filled?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width={18} height={18} fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.7} strokeLinejoin="round" aria-hidden>
+      <path d={d} />
+    </svg>
   );
 }
