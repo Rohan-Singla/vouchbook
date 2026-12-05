@@ -132,7 +132,7 @@ function describe(r: Activity, take: Take) {
       return (
         <>
           bought <span className="num text-paper">{n(r.shares)}</span> <Side action={r.action} /> shares for <span className="num">{n(r.usdc)}</span>
-          {r.shares > 0 && <span className="num text-paper-3"> at {Math.round((r.usdc / r.shares) * 100)}¢</span>}
+          {r.shares > 0 && <span className="num text-paper-3"> at ${(r.usdc / r.shares).toFixed(2)}</span>}
         </>
       );
     case "sell":

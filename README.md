@@ -49,12 +49,31 @@ funds".
 reviewer knows who asked for it. Then:
 
 1. Paste the post link. The post and its author are read through X's public embed data.
-2. Pick the token with CoinGecko's on-chain search. Only coins CoinGecko lists can be used (this
-   keeps out copycat tokens with the same ticker), and pools under $50k of liquidity are refused.
-3. Set the price line, whether the creator predicts above or below, the deadline, how long the
-   pre-market lasts and how long the resolution average is.
-4. An admin approves or rejects it at `/admin`, and the keeper opens approved markets on-chain
+2. Pick the market type (see below).
+3. Pick the token with CoinGecko's on-chain search. Only coins CoinGecko lists can be used (this
+   keeps out copycat tokens with the same ticker), and pools under $50k of liquidity are refused
+   ($500k for hit markets).
+4. Set the line, which side the creator takes, the deadline, how long the pre-market lasts and how
+   long the resolution average is.
+5. An admin approves or rejects it at `/admin`, and the keeper opens approved markets on-chain
    within a minute, so the curator key never leaves the keeper.
+
+#### Market types
+
+| Type | Yes when | Data |
+| -- | -- | -- |
+| Above / below | the mean of the last N one-minute closes is above the line (or below, if the creator says No) | pool OHLCV |
+| Up or down | an Above market whose line is the price when the request is made | pool OHLCV |
+| Price range | that mean lands strictly between two lines | pool OHLCV |
+| Hit price / Drop to | any one-minute high (low) from the end of the pre-market to the deadline goes past the line | pool OHLCV |
+| Outperforms | coin A's price change from the end of the pre-market to the deadline beats coin B's | `/coins/{id}/market_chart/range` |
+| Fear & Greed | CoinGecko's index for a UTC day is above a level (1 to 99); the deadline is 00:00 UTC after that day | `/global/fear_and_greed_chart` |
+
+The type is stored on chain as a comparator (`Above`, `Below`, `Between { upper }`) plus a price
+source (`CoinGeckoOnchainOhlcv`, `CoinGeckoOnchainHigh`, `CoinGeckoOnchainLow`,
+`CoinGeckoRelative`, `CoinGeckoFearGreed`), and both are part of the terms hash. Hit markets keep
+trading after the line is crossed (the result is known early); that is disclosed on the market.
+Outperforms waits five minutes after the deadline for CoinGecko's prices to settle.
 
 If the connected X account wrote the post, the request is marked as the creator's own, and the
 market shows **confirmed by the creator**. Anyone else's request is a community submission, which
@@ -91,16 +110,23 @@ the last 90 seconds.
 
 - **Chance** and **price** charts. The chance chart is the odds the creator is right over time:
   the order split during the pre-market, then each trade's price with the 2% fee taken out.
-- **Odds**: both sides as a price (62¢), a chance (62%) and decimal odds (1.61), and what 10 mUSDC
-  pays if right.
+  Fear & Greed markets show the index for the last 30 days; Outperforms shows each coin's move.
+- **Odds**: both sides as a price in dollars ($0.62, a winning share pays $1), a chance (62%) and a
+  decimal payout (1.61x, what every 1 staked returns if right), and what 10 mUSDC pays if right.
+  **Show odds as** sits here and on `/markets`.
+- **News**: CoinGecko headlines for the market's coin (both coins for Outperforms, general crypto
+  news for Fear & Greed), newest first, last three days only.
+- **Discussion**: comments from X-logged-in users, mixed with the market's orders and trades.
 - Tabs at the bottom: **Activity** (every order, trade, claim and refund, decoded from the
   market's pm-AMM transactions on chain), **Your position** (with **Sell** for live shares),
   **Your history**, and **Pre-market orders**.
 - **Related markets** on the same token or from the same creator.
 - A star to add it to your **watchlist**, and **Share** links: on the market, after every order or
   trade, after collecting winnings, and on the receipt. Approved requests get one on `/create`.
-- **Show odds as** (on `/markets`) switches every price on the site between cents, chance and
-  decimal odds. Watchlist and odds format are saved in your browser.
+- **Show odds as** switches every price on the site between dollars, chance and decimal payout.
+  Watchlist and odds format are saved in your browser.
+- `/markets` filters by status (open, pre-market, live, closed, resolved, watchlist) and by token,
+  and sorts by featured, trending, volume, newest or ending soon.
 
 ### Other pages
 

@@ -7,6 +7,8 @@ import { formatOdds, useOddsFormat } from "@/lib/prefs";
 import { backOdds, sideFor, type Take } from "@/lib/takes";
 import { useNow } from "@/lib/use-takes";
 import { PriceChart } from "./price-chart";
+import { FearGreedChart, RelativePanel } from "./kind-charts";
+import { OddsFormatPicker } from "./prefs-ui";
 
 const H = 220;
 const PAD = { l: 8, r: 44, t: 12, b: 24 };
@@ -20,7 +22,7 @@ export function MarketCharts({ take, activity }: { take: Take; activity: Activit
         {(
           [
             ["chance", "Chance"],
-            ["price", `${take.asset} price`],
+            ["price", take.kind === "fear-greed" ? "Fear & Greed" : take.kind === "outperform" ? "Race" : `${take.asset} price`],
           ] as const
         ).map(([k, label]) => (
           <button
@@ -34,7 +36,15 @@ export function MarketCharts({ take, activity }: { take: Take; activity: Activit
           </button>
         ))}
       </div>
-      {view === "chance" ? <ChanceChart take={take} activity={activity} /> : <PriceChart take={take} />}
+      {view === "chance" ? (
+        <ChanceChart take={take} activity={activity} />
+      ) : take.kind === "fear-greed" ? (
+        <FearGreedChart take={take} />
+      ) : take.kind === "outperform" ? (
+        <RelativePanel take={take} />
+      ) : (
+        <PriceChart take={take} />
+      )}
     </section>
   );
 }
@@ -186,18 +196,33 @@ export function OddsBreakdown({ take }: { take: Take }) {
 
   return (
     <section>
-      <h2 className="label flex justify-between border-b border-rule pb-3">
-        <span>Odds</span>
-        <span>{take.phase === "challenge" ? "from pre-market orders" : take.phase === "live" ? "from the live market" : "final odds before trading closed"}</span>
+      <h2 className="label flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
+        <span>Odds {take.phase === "challenge" ? "from pre-market orders" : "from the live market"}</span>
+        <OddsFormatPicker />
       </h2>
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        {rows.map((r) => (
+          <div key={r.a} className="rounded-[4px] border border-rule p-3">
+            <p className="label">{r.a === "back" ? "Back" : "Fade"} · {r.side === "yes" ? "Yes" : "No"}</p>
+            <p className={`num mt-1 text-2xl ${r.a === "back" ? "text-back" : "text-fade"}`}>{formatOdds(r.p, format)}</p>
+            <p className="mt-1 text-xs leading-snug text-paper-3">
+              {format === "decimal"
+                ? `Win and every 1 mUSDC becomes ${(1 / Math.min(0.99, Math.max(0.01, r.p))).toFixed(2)}: ${stakeIn} pays ${musdc(stakeIn / Math.min(0.99, Math.max(0.01, r.p)))}`
+                : format === "percent"
+                  ? `The market gives this side a ${Math.round(r.p * 100)}% chance`
+                  : `One share costs ${formatOdds(r.p, "price")} and pays $1 if right`}
+            </p>
+          </div>
+        ))}
+      </div>
       <div className="overflow-x-auto">
         <table className="num mt-2 w-full min-w-[520px] text-sm">
           <thead>
             <tr className="label text-left">
               <th className="py-2 font-normal">Side</th>
-              <th className={`py-2 text-right font-normal ${format === "price" ? "text-paper" : ""}`}>Price</th>
-              <th className={`py-2 text-right font-normal ${format === "percent" ? "text-paper" : ""}`}>Chance</th>
-              <th className={`py-2 text-right font-normal ${format === "decimal" ? "text-paper" : ""}`}>Decimal</th>
+              <th className={`py-2 text-right font-normal ${format === "price" ? "text-paper" : ""}`}>Price ($)</th>
+              <th className={`py-2 text-right font-normal ${format === "percent" ? "text-paper" : ""}`}>Chance (%)</th>
+              <th className={`py-2 text-right font-normal ${format === "decimal" ? "text-paper" : ""}`}>Payout (x)</th>
               <th className="py-2 text-right font-normal">{stakeIn} mUSDC pays if right</th>
             </tr>
           </thead>
@@ -222,7 +247,7 @@ export function OddsBreakdown({ take }: { take: Take }) {
         </table>
       </div>
       <p className="mt-2 text-xs leading-relaxed text-paper-3">
-        Price is what one share costs; a winning share pays 1 mUSDC. Decimal odds are what 1 returns, your stake included.{" "}
+        Price is what one share costs in dollars (mUSDC); a winning share pays $1. Payout is what every 1 staked returns if right, your stake included.{" "}
         {take.phase === "challenge"
           ? `Pre-market pool: ${musdc(take.backTotal)} backing, ${musdc(take.fadeTotal)} fading.`
           : take.phase === "live"

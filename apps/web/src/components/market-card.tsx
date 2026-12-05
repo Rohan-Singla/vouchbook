@@ -7,6 +7,7 @@ import { BookmarkButton } from "./prefs-ui";
 import { AssetBadge } from "./asset-badge";
 import { PhaseLine } from "./phase";
 import { PriceSpark } from "./sparkline";
+import { KIND_LABEL, usesPool } from "@backtake/shared";
 import { CreatorLine } from "./creator-chip";
 
 /** A market in the grid: question, creator, the odds the creator is right, price, pot, clock. */
@@ -54,7 +55,11 @@ export function MarketCard({ take, takes, featured = false }: { take: Take; take
 
       {take.quote && <p className="line-clamp-2 font-serif text-[17px] italic leading-snug text-paper-2">“{take.quote}”</p>}
 
-      <PriceSpark take={take} />
+      {usesPool(take.kind) ? (
+        <PriceSpark take={take} />
+      ) : (
+        <p className="label">{KIND_LABEL[take.kind]} · resolves on CoinGecko data</p>
+      )}
 
       {creatorRight === null && (take.phase === "challenge" || take.phase === "live") && (
         <div className="relative z-10 grid grid-cols-2 gap-2">

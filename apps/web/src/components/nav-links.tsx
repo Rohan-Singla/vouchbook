@@ -7,7 +7,6 @@ const LINKS = [
   ["/markets", "Markets"],
   ["/portfolio", "Portfolio"],
   ["/leaderboard", "Leaderboard"],
-  ["/news", "News"],
   ["/create", "Create market"],
 ] as const;
 

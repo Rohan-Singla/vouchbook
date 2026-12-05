@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { claimText, valueText } from "@/lib/market-text";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { fetchTake } from "@/lib/takes";
@@ -24,7 +25,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   ]);
   const take = await fetchTake(Number(id)).catch(() => null);
 
-  const quote = take ? take.quote || `${take.asset} above ${usd(take.threshold)}.` : "Vouchbook";
+  const quote = take ? take.quote || `${claimText(take)}.` : "Vouchbook";
   const right = take?.resolution ? take.resolution.outcome === take.creatorSide : null;
   const pot = take ? take.backTotal + take.fadeTotal : 0;
 
@@ -40,10 +41,10 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {take && (
               <span style={{ color: PAPER_3 }}>
-                {take.asset} above {usd(take.threshold)} · {utc(take.deadlineTs)}
+                {claimText(take)} · {utc(take.deadlineTs)}
               </span>
             )}
-            {take && <span>{right === null ? `${pot.toFixed(0)} mUSDC volume · back or fade` : `resolved at ${usdPair(take.threshold, take.resolution!.observed)[1]}`}</span>}
+            {take && <span>{right === null ? `${pot.toFixed(0)} mUSDC volume · back or fade` : `resolved at ${take.kind === "fear-greed" || take.kind === "outperform" ? valueText(take, take.resolution!.observed) : usdPair(take.threshold, take.resolution!.observed)[1]}`}</span>}
           </div>
           {right !== null && (
             <div style={{ display: "flex", border: `4px solid ${right ? BACK : FADE}`, color: right ? BACK : FADE, padding: "10px 22px", fontSize: 34, letterSpacing: 4, transform: "rotate(-3deg)" }}>

@@ -1,4 +1,5 @@
 "use client";
+import { sideText } from "@/lib/market-text";
 import { useMemo, useState } from "react";
 import { mapAnchorError, type SwapDirection } from "@pm-amm/sdk";
 import { explorer } from "@/lib/chain";
@@ -99,7 +100,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
             ))}
           </div>
           <p className="mt-2 text-xs text-paper-3">
-            {action === "back" ? "You agree" : "You disagree"}: {take.asset} ends {side === "yes" ? "above" : "at or below"} {usd(take.threshold)}.
+            {action === "back" ? "You agree" : "You disagree"}: {sideText(take, side)}.
           </p>
 
           <label className="mt-5 block">

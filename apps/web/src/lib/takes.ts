@@ -1,7 +1,7 @@
 import type { BN } from "@anchor-lang/core";
 import { PublicKey } from "@solana/web3.js";
 import type { BetVaultAccount, MarketAccount } from "@pm-amm/sdk";
-import type { Price } from "@backtake/shared";
+import { comparatorFromChain, kindOf, questionText, sourceFromChain, type Comparator, type MarketKind, type Price, type PriceSource } from "@backtake/shared";
 import { ammReader, registryReader } from "./chain";
 import { marketState, type MarketState } from "./pm-amm/pm-amm-helpers";
 
@@ -29,7 +29,13 @@ export interface Take {
   asset: string;
   network: string;
   pool: string;
+  /** Market type, derived from the price source and comparison on chain. */
+  kind: MarketKind;
+  comparator: Comparator;
+  priceSource: PriceSource;
   threshold: Price;
+  /** Upper line of a range market. */
+  upper: Price | null;
   windowSecs: number;
   commitEndTs: number;
   tradingEndTs: number;
@@ -118,6 +124,8 @@ async function hydrate(raw: RawTake[]): Promise<Take[]> {
     const yes = num(vault.yesTotal) / 1e6;
     const no = num(vault.noTotal) / 1e6;
     const tradingEnd = num(vault.marketEndTs);
+    const { comparator, upper } = comparatorFromChain(t.comparator);
+    const priceSource = sourceFromChain(t.priceSource);
     takes.push({
       id: num(t.id),
       pda: publicKey,
@@ -130,7 +138,11 @@ async function hydrate(raw: RawTake[]): Promise<Take[]> {
       asset: t.assetSymbol,
       network: t.network,
       pool: t.pool,
+      kind: kindOf(priceSource, comparator),
+      comparator,
+      priceSource,
       threshold: price(t.threshold),
+      upper,
       windowSecs: t.observationWindowSecs,
       commitEndTs: num(t.commitEndTs),
       tradingEndTs: tradingEnd,
@@ -181,9 +193,8 @@ export const atTime = (t: Take, now: number): Take => {
   return phase === t.phase ? t : { ...t, phase };
 };
 
-/** The market as a question, e.g. "SOL above $67 on Dec 4, 20:15 IST?" */
-export const questionOf = (t: Take, usd: (p: Price) => string, when: (ts: number) => string) =>
-  `Will ${t.asset} be above ${usd(t.threshold)} on ${when(t.deadlineTs)}?`;
+/** The market as a question, e.g. "Will SOL be above $67 on Dec 4, 8:15 PM IST?" */
+export const questionOf = (t: Take, usd: (p: Price) => string, when: (ts: number) => string) => questionText(t, usd, when);
 
 /** What the creator claimed, in plain words. */
 export const creatorClaim = (t: Take) => (t.creatorSide === "yes" ? "says Yes" : "says No");

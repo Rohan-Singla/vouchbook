@@ -1,5 +1,7 @@
 "use client";
-import { use } from "react";
+import { claimText, sourceText } from "@/lib/market-text";
+import { KIND_LABEL, usesPool, yesRule } from "@backtake/shared";
+import { use, useState } from "react";
 import Link from "next/link";
 import { bytesToHex } from "@noble/hashes/utils";
 import { termsHashHex, type Terms } from "@backtake/shared";
@@ -100,7 +102,7 @@ function TakeBody({ take, takes, refresh, initial }: { take: Take; takes: Take[]
 
           <figure className="border-l-2 border-back/60 pl-5">
             <blockquote className="font-serif text-[26px] italic leading-[1.2] md:text-[32px]">
-              “{take.quote || `${take.asset} above ${usd(take.threshold)}.`}”
+              “{take.quote || `${claimText(take)}.`}”
             </blockquote>
             <figcaption className="label mt-3 flex flex-wrap gap-x-3">
               <span>@{take.handle} on X</span>
@@ -161,7 +163,14 @@ function Timeline({ take }: { take: Take }) {
   const steps = [
     { label: "Pre-market", sub: "back or fade; early orders set the opening odds", until: take.commitEndTs },
     { label: "Live", sub: "buy or sell Yes and No shares", until: take.tradingEndTs },
-    { label: "Resolving", sub: `${Math.round(take.windowSecs / 60)}-minute average price`, until: take.deadlineTs },
+    { label: "Resolving", sub:
+        take.kind === "fear-greed"
+          ? "waiting for the day's index value"
+          : take.kind === "outperform"
+            ? "waiting for the final prices"
+            : take.kind === "hit-high" || take.kind === "hit-low"
+              ? "checking every candle"
+              : `${Math.round(take.windowSecs / 60)}-minute average price`, until: take.deadlineTs },
     { label: "Resolved", sub: "winners claim", until: Infinity },
   ];
   const STAGE: Record<Take["phase"], number> = {
@@ -195,22 +204,19 @@ function Timeline({ take }: { take: Take }) {
 
 /** The contract in plain sentences. The exact terms are in the details table and the hash. */
 function Rules({ take }: { take: Take }) {
-  const pool = usePool(take.network, take.pool);
-  const mins = Math.round(take.windowSecs / 60);
+  const pool = usePool(take.network, usesPool(take.kind) ? take.pool : "");
   const yes = take.creatorSide === "yes";
   return (
     <section>
       <h2 className="label border-b border-rule pb-3">Rules</h2>
       <ul className="mt-4 space-y-3 text-[15px] leading-relaxed text-paper-2">
         <li>
-          Resolves <span className="text-paper">Yes</span> if the average {take.asset} price over the {mins} minutes before{" "}
-          {shortTime(take.deadlineTs)} is strictly above <span className="num text-paper">{usd(take.threshold)}</span>. Otherwise{" "}
-          <span className="text-paper">No</span>. Exactly at the line counts as No.
+          Resolves <span className="text-paper">Yes</span> if {yesRule(take, usd, shortTime).replace(/^Yes if /, "")} Otherwise <span className="text-paper">No</span>.
         </li>
-        <li>
-          The price comes from CoinGecko&apos;s 1-minute candles for the {pool?.name ?? take.asset} pool
-          {pool?.dex ? ` on ${pool.dex}` : ""}. A minute with no trades keeps the previous close.
-        </li>
+        <li>{sourceText(take, pool?.name, pool?.dex)}</li>
+        {(take.kind === "hit-high" || take.kind === "hit-low") && (
+          <li>Once the price is hit the answer is known, but the market still runs to its close and resolves after the deadline.</li>
+        )}
         <li>
           <span className="text-back">Back</span> means you agree with @{take.handle} ({yes ? "Yes" : "No"}).{" "}
           <span className="text-fade">Fade</span> means you don&apos;t ({yes ? "No" : "Yes"}).
@@ -228,36 +234,55 @@ export function termsOf(t: Take): Terms {
     asset: t.asset,
     network: t.network,
     pool: t.pool,
-    comparator: "above",
+    comparator: t.comparator,
     threshold: t.threshold,
+    ...(t.upper ? { upper: t.upper } : {}),
     observationWindowSecs: t.windowSecs,
-    priceSource: "coingecko-onchain-ohlcv",
+    priceSource: t.priceSource,
     commitEndTs: t.commitEndTs,
     deadlineTs: t.deadlineTs,
   };
 }
 
 function ContractTable({ take }: { take: Take }) {
-  const pool = usePool(take.network, take.pool);
+  const pool = usePool(take.network, usesPool(take.kind) ? take.pool : "");
 
   const onChainHash = bytesToHex(take.termsHash);
   const hashOk = onChainHash === termsHashHex(termsOf(take));
   const mins = Math.round(take.windowSecs / 60);
 
   const rows: [string, React.ReactNode][] = [
-    ["Creator's side", take.creatorSide === "yes" ? `Yes: above ${usd(take.threshold)}` : `No: at or below ${usd(take.threshold)}`],
-    ["Settles on", `Mean of the ${mins} one-minute closes ending at the deadline`],
-    [
-      "Price source",
-      <span key="p">
-        CoinGecko on-chain OHLCV ·{" "}
-        <a href={`https://www.geckoterminal.com/${take.network}/pools/${take.pool}`} target="_blank" rel="noreferrer" className="underline decoration-rule underline-offset-2 hover:decoration-paper-3">
-          {pool?.name ?? shortAddr(take.pool)}
-        </a>
-        {pool?.dex ? ` on ${pool.dex}` : ""}
-      </span>,
-    ],
-    ["Pool liquidity", pool?.liquidityUsd ? `${usdNum(pool.liquidityUsd)} · 24h volume ${usdNum(pool.volume24hUsd ?? NaN)}` : "n/a"],
+    ["Creator's side", `${take.creatorSide === "yes" ? "Yes" : "No"}: ${claimText(take)}`],
+    ["Market type", KIND_LABEL[take.kind]],
+    ...(usesPool(take.kind)
+      ? ([
+          [
+            "Settles on",
+            take.kind === "hit-high" || take.kind === "hit-low"
+              ? "The highest high (or lowest low) of every one-minute candle from the end of the pre-market to the deadline"
+              : `Mean of the ${mins} one-minute closes ending at the deadline`,
+          ],
+          [
+            "Price source",
+            <span key="p">
+              CoinGecko on-chain OHLCV ·{" "}
+              <a href={`https://www.geckoterminal.com/${take.network}/pools/${take.pool}`} target="_blank" rel="noreferrer" className="underline decoration-rule underline-offset-2 hover:decoration-paper-3">
+                {pool?.name ?? shortAddr(take.pool)}
+              </a>
+              {pool?.dex ? ` on ${pool.dex}` : ""}
+            </span>,
+          ],
+          ["Pool liquidity", pool?.liquidityUsd ? `${usdNum(pool.liquidityUsd)} · 24h volume ${usdNum(pool.volume24hUsd ?? NaN)}` : "n/a"],
+        ] as [string, React.ReactNode][])
+      : ([
+          [
+            "Settles on",
+            take.kind === "fear-greed"
+              ? "The index value CoinGecko publishes for the day ending at the deadline"
+              : "Each coin's price change from the end of the pre-market to the deadline",
+          ],
+          ["Data source", sourceText(take)],
+        ] as [string, React.ReactNode][])),
     ["Pre-market ends", `${fullTime(take.commitEndTs)} · ${utc(take.commitEndTs)}`],
     ["Trading closes", `${fullTime(take.tradingEndTs)} · ${utc(take.tradingEndTs)} (when the resolution window opens)`],
     ["Deadline", `${fullTime(take.deadlineTs)} · ${utc(take.deadlineTs)}`],
@@ -331,17 +356,27 @@ function Related({ take, takes }: { take: Take; takes: Take[] }) {
 }
 
 function MarketNews({ take }: { take: Take }) {
-  const pool = usePool(take.network, take.pool);
-  // undefined until the pool loads; null means this token has no CoinGecko id, so skip the section.
-  const { rows, error } = useNews(pool === null ? undefined : pool.coinId ? pool.coinId : undefined);
-  if (!pool?.coinId) return null;
+  const pooled = usesPool(take.kind);
+  const pool = usePool(take.network, pooled ? take.pool : "");
+  const [more, setMore] = useState(false);
+  // undefined holds the fetch until the pool loads; "" is all crypto news.
+  const coin = take.kind === "outperform" ? take.pool : take.kind === "fear-greed" ? "" : pool?.coinId ?? undefined;
+  const { rows, error } = useNews(coin);
+  if (pooled && pool && !pool.coinId) return null;
+  if (pooled && !pool) return null;
+  const title = take.kind === "fear-greed" ? "Crypto news" : `${take.asset} news`;
   return (
     <section>
       <h2 className="label flex justify-between border-b border-rule pb-3">
-        <span>{take.asset} in the news</span>
-        <a href="/news" className="hover:text-paper-2">All news</a>
+        <span>{title}</span>
+        <span className="normal-case tracking-normal text-paper-3">last 3 days · CoinGecko</span>
       </h2>
-      <NewsList rows={rows} error={error} limit={5} compact />
+      <NewsList rows={rows} error={error} limit={more ? 20 : 5} compact />
+      {rows && rows.length > 5 && (
+        <button onClick={() => setMore(!more)} className="label mt-2 hover:text-paper-2">
+          {more ? "Show fewer" : `Show ${Math.min(20, rows.length) - 5} more`}
+        </button>
+      )}
     </section>
   );
 }

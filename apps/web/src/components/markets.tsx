@@ -22,6 +22,10 @@ const FILTERS: { key: string; label: string; phases: Take["phase"][] | null; hin
 
 const volume = (t: Take) => t.backTotal + t.fadeTotal;
 
+/** The tokens a market is about: one, both sides of a race, or the index for Fear & Greed. */
+const tokensOf = (t: Take): string[] =>
+  t.kind === "outperform" ? t.asset.split(/\s+vs\s+/i).map((s) => s.toUpperCase()) : t.kind === "fear-greed" ? ["Fear & Greed"] : [t.asset.toUpperCase()];
+
 const SORTS: { key: string; label: string; hint: string }[] = [
   { key: "featured", label: "Featured", hint: "picked by Vouchbook first, then open markets by nearest clock" },
   { key: "trending", label: "Trending", hint: "most money per hour since the market was listed" },
@@ -36,6 +40,7 @@ export function Markets({ limit, filterable = true }: { limit?: number; filterab
   const { hidden, featured } = useModeration();
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("featured");
+  const [token, setToken] = useState<string | null>(null);
   const f = FILTERS.find((x) => x.key === filter)!;
   // Hidden markets stay reachable by link and in your watchlist, but leave the listings.
   const matches = (x: (typeof FILTERS)[number], t: Take) =>
@@ -58,8 +63,14 @@ export function Markets({ limit, filterable = true }: { limit?: number; filterab
     ending: (a, b) => open(a) - open(b) || clock(a) - clock(b),
   };
 
+  const listed = (takes ?? []).filter((t) => !hidden.some((h) => h.takeId === t.id));
+  // Tokens with the most markets first.
+  const counts = new Map<string, number>();
+  for (const t of listed) for (const k of tokensOf(t)) counts.set(k, (counts.get(k) ?? 0) + 1);
+  const tokens = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
   const rows = (takes ?? [])
-    .filter((t) => matches(f, t))
+    .filter((t) => matches(f, t) && (!token || tokensOf(t).includes(token)))
     .sort(by[filterable ? sort : "featured"])
     .slice(0, limit);
 
@@ -80,10 +91,32 @@ export function Markets({ limit, filterable = true }: { limit?: number; filterab
                 }`}
               >
                 {x.key === "watch" && "★ "}
-                {x.label} <span className="num opacity-60">{takes ? takes.filter((t) => matches(x, t)).length : ""}</span>
+                {x.label} <span className="num opacity-60">{takes ? takes.filter((t) => matches(x, t) && (!token || tokensOf(t).includes(token))).length : ""}</span>
               </button>
             ))}
           </div>
+          {tokens.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="label mr-1">Token</span>
+              {tokens.map(([k, n]) => (
+                <button
+                  key={k}
+                  aria-pressed={token === k}
+                  onClick={() => setToken(token === k ? null : k)}
+                  className={`num rounded-[3px] border px-2 py-1 text-xs ${
+                    token === k ? "border-paper-2 bg-ink-3 text-paper" : "border-rule text-paper-2 hover:border-paper-3"
+                  }`}
+                >
+                  {k} <span className="opacity-60">{n}</span>
+                </button>
+              ))}
+              {token && (
+                <button onClick={() => setToken(null)} className="label ml-1 underline underline-offset-2 hover:text-paper-2">
+                  clear
+                </button>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="label flex items-center gap-2">
               <span>Sort by</span>

@@ -17,9 +17,9 @@ import { resolve } from "node:path";
 import { BN } from "@anchor-lang/core";
 import type { PublicKey } from "@solana/web3.js";
 import { betOddsBps, mapAnchorError, type BetVaultAccount, type MarketAccount } from "@pm-amm/sdk";
-import { formatPrice, priceFromNumber, MIN_LIVE_SECS_AT_LAUNCH } from "@backtake/shared";
+import { formatPrice, priceFromNumber, sourceFromChain, MIN_LIVE_SECS_AT_LAUNCH, type MarketKind } from "@backtake/shared";
 import { curator, pmAmm, registry, resolver } from "./env";
-import { observe, publicEvidenceUrl } from "./price-source";
+import { observe, observeExtreme, observeFearGreed, observeRelative, publicEvidenceUrl, type TakeObserveResult } from "./price-source";
 import { openTake } from "./open-take";
 import { allTakes, configPda, priceFromChain, priceToChain, takePda, variant } from "./registry";
 
@@ -126,9 +126,10 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, m
   if (now > deadline + 600 && now - (lastObserve.get(id) ?? 0) < 60) return;
   lastObserve.set(id, now);
   // A network or parse error counts as "no price yet", so it still reaches the void path below.
-  const obs = await observe(take.network, take.pool, deadline, take.observationWindowSecs).catch(
-    (e: unknown): { ok: false; reason: string } => ({ ok: false, reason: errMsg(e) }),
-  );
+  // CoinGecko's aggregated coin prices land a few minutes late; give them five.
+  const source = sourceFromChain(take.priceSource);
+  if (source === "coingecko-relative" && now < deadline + 300) return;
+  const obs = await observeTake(take, source).catch((e: unknown): { ok: false; reason: string } => ({ ok: false, reason: errMsg(e) }));
   if (!obs.ok) {
     if (now > deadline + MAX_WAIT_SECS) {
       await curatorRegistry.methods
@@ -147,13 +148,13 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, m
 
   // The program derives the outcome from `observed`; the vault is resolved from that next tick
   // (or right below), never from a second price read.
-  const observed = priceFromNumber(obs.obs.price);
+  const observed = priceFromNumber(obs.obs.value);
   await resolverRegistry.methods
     .recordResolution({
       observed: priceToChain(observed),
-      observedAt: new BN(obs.obs.observedAt),
+      observedAt: new BN(deadline),
       evidenceHash: Array.from(obs.obs.evidenceHash),
-      evidenceUri: publicEvidenceUrl(take.network, take.pool, deadline, take.observationWindowSecs),
+      evidenceUri: obs.obs.evidenceUrl,
     })
     .accounts({ config: configPda(), take: takePda(id), resolver: resolver.publicKey })
     .rpc();
@@ -161,6 +162,34 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, m
 
   const recorded = await resolverRegistry.account.take.fetch(takePda(id));
   await stepResolved(id, recorded, vault, await amm.fetchMarket(vault.market));
+}
+
+/** The value a take settles on, from the price source its terms name. */
+async function observeTake(take: TakeAccount, source: ReturnType<typeof sourceFromChain>): Promise<TakeObserveResult> {
+  const deadline = take.deadlineTs.toNumber();
+  const from = take.commitEndTs.toNumber();
+  switch (source) {
+    case "coingecko-fear-greed":
+      return observeFearGreed(deadline);
+    case "coingecko-relative":
+      return observeRelative(take.pool, from, deadline);
+    case "coingecko-onchain-high":
+    case "coingecko-onchain-low":
+      return observeExtreme(take.network, take.pool, from, deadline, source === "coingecko-onchain-high" ? "high" : "low");
+    default: {
+      const r = await observe(take.network, take.pool, deadline, take.observationWindowSecs);
+      if (!r.ok) return r;
+      return {
+        ok: true,
+        obs: {
+          value: r.obs.price,
+          evidenceUrl: publicEvidenceUrl(take.network, take.pool, deadline, take.observationWindowSecs),
+          evidenceHash: r.obs.evidenceHash,
+          rawBody: r.obs.rawBody,
+        },
+      };
+    }
+  }
 }
 
 async function stepResolved(id: number, take: TakeAccount, vault: BetVaultAccount, market: MarketAccount | null) {
@@ -198,7 +227,9 @@ interface QueuedSubmission {
   asset: string;
   network: string;
   pool: string;
+  kind?: MarketKind;
   above: string;
+  upper?: string;
   side: "yes" | "no";
   deadlineTs: number;
   challengeSecs: number;
@@ -238,7 +269,9 @@ async function openApproved() {
         asset: s.asset,
         network: s.network,
         pool: s.pool,
+        kind: s.kind,
         above: s.above,
+        upper: s.upper,
         deadlineTs: s.deadlineTs,
         challengeSecs: s.challengeSecs,
         windowSecs: s.windowSecs,

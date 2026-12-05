@@ -4,6 +4,8 @@ import Link from "next/link";
 import { ShareLink } from "./share-link";
 import { fullTime, shortTime, usdNum } from "@/lib/format";
 import { useWallet } from "@/lib/wallet";
+import { submissionQuestion } from "@/lib/submission-text";
+import { KIND_LABEL, type MarketKind } from "@backtake/shared";
 import { useXLogin } from "@/lib/x-login";
 
 interface Post {
@@ -34,6 +36,9 @@ const plain = (n: number) =>
 
 interface Submission {
   id: string;
+  kind?: MarketKind;
+  pool: string;
+  upper?: string;
   createdAt: number;
   status: "pending" | "approved" | "listed" | "rejected" | "failed";
   handle: string;
@@ -53,6 +58,21 @@ const CHALLENGE = [
   [4320, "3 days"],
 ] as const;
 const MIN_LIQUIDITY = 50_000;
+const MIN_LIQUIDITY_HIT = 500_000;
+
+/** Form types. "updown" is an Above market whose line is the price when you submit. */
+type FormKind = MarketKind | "updown";
+const TYPES: { kind: FormKind; label: string; hint: string; sides: [string, string] }[] = [
+  { kind: "above", label: "Above / below", hint: "Price at the deadline against a line", sides: ["Above", "Below"] },
+  { kind: "updown", label: "Up or down", hint: "Higher or lower than right now", sides: ["Up", "Down"] },
+  { kind: "range", label: "Price range", hint: "Ends between two prices", sides: ["In range", "Outside"] },
+  { kind: "hit-high", label: "Hit price", hint: "Trades at a price at any point", sides: ["Hits it", "Doesn't"] },
+  { kind: "hit-low", label: "Drop to", hint: "Falls to a price at any point", sides: ["Drops to it", "Doesn't"] },
+  { kind: "outperform", label: "Outperforms", hint: "One coin beats another", sides: ["First wins", "Second wins"] },
+  { kind: "fear-greed", label: "Fear & Greed", hint: "CoinGecko's sentiment index", sides: ["Above", "At or below"] },
+];
+const chainKind = (k: FormKind): MarketKind => (k === "updown" ? "above" : k);
+const pooled = (k: FormKind) => k !== "outperform" && k !== "fear-greed";
 
 /** A local datetime-input value ("2026-12-06T18:00") for a unix time, in the viewer's timezone. */
 const toInput = (ts: number) => {
@@ -69,9 +89,21 @@ export function SubmitForm() {
   const [postError, setPostError] = useState<string | null>(null);
   const [quote, setQuote] = useState("");
 
-  const [q, setQ] = useState("");
-  const [pools, setPools] = useState<PoolHit[] | null>(null);
   const [pool, setPool] = useState<PoolHit | null>(null);
+  const [rival, setRival] = useState<PoolHit | null>(null);
+  const [kind, setKind] = useState<FormKind>("above");
+  const [upper, setUpper] = useState("");
+  const [fngDay, setFngDay] = useState(() => new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10));
+  const [fngNow, setFngNow] = useState<[number, number, string] | null>(null);
+  useEffect(() => {
+    if (kind !== "fear-greed" || fngNow) return;
+    fetch("/api/fng")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => b?.points?.length && setFngNow(b.points[b.points.length - 1]))
+      .catch(() => {});
+  }, [kind, fngNow]);
+  const type = TYPES.find((t) => t.kind === kind)!;
+  const minLiq = kind === "hit-high" || kind === "hit-low" ? MIN_LIQUIDITY_HIT : MIN_LIQUIDITY;
 
   const [side, setSide] = useState<"yes" | "no">("yes");
   const [above, setAbove] = useState("");
@@ -99,17 +131,6 @@ export function SubmitForm() {
     return () => clearTimeout(t);
   }, [link]);
 
-  // Token search, debounced.
-  useEffect(() => {
-    setPools(null);
-    if (q.trim().length < 2) return;
-    const t = setTimeout(async () => {
-      const res = await fetch(`/api/tokens?q=${encodeURIComponent(q.trim())}`);
-      setPools(res.ok ? (await res.json()).pools : []);
-    }, 350);
-    return () => clearTimeout(t);
-  }, [q]);
-
   const loadMine = async () => {
     if (!publicKey) return;
     const res = await fetch(`/api/submissions?wallet=${publicKey.toBase58()}`);
@@ -121,8 +142,24 @@ export function SubmitForm() {
     return () => clearInterval(t);
   }, [publicKey?.toBase58()]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const deadlineTs = useMemo(() => Math.floor(new Date(deadline).getTime() / 60_000) * 60, [deadline]);
-  const ready = post && pool && Number(above) > 0 && Number.isFinite(deadlineTs);
+  // Fear & Greed: the market is about one UTC day and ends at 00:00 UTC after it.
+  const deadlineTs = useMemo(
+    () => (kind === "fear-greed" ? Date.parse(`${fngDay}T00:00:00Z`) / 1000 + 86400 : Math.floor(new Date(deadline).getTime() / 60_000) * 60),
+    [deadline, kind, fngDay],
+  );
+  const asset = kind === "outperform" ? (pool && rival ? `${pool.symbol} vs ${rival.symbol}` : "") : kind === "fear-greed" ? "FNG" : pool?.symbol ?? "";
+  const poolId = kind === "outperform" ? (pool?.coinId && rival?.coinId ? `${pool.coinId},${rival.coinId}` : "") : kind === "fear-greed" ? "fear-and-greed" : pool?.pool ?? "";
+  const line = kind === "outperform" ? "1" : kind === "updown" && pool ? plain(pool.priceUsd) : above.trim();
+  const ready =
+    post &&
+    asset &&
+    poolId &&
+    Number(line) > 0 &&
+    (kind !== "range" || Number(upper) > Number(line)) &&
+    (kind !== "fear-greed" || (/^\d{1,2}$/.test(line) && Number(line) >= 1)) &&
+    (kind !== "outperform" || pool?.coinId !== rival?.coinId) &&
+    Number.isFinite(deadlineTs);
+  const question = ready || (asset && Number(line) > 0) ? submissionQuestion({ kind: chainKind(kind), asset, pool: poolId, above: line, upper, deadlineTs }) : null;
 
   const submit = async () => {
     if (!ready) return;
@@ -134,9 +171,11 @@ export function SubmitForm() {
       body: JSON.stringify({
         post: link.trim(),
         quote,
-        asset: pool!.symbol,
-        pool: pool!.pool,
-        above: above.trim(),
+        kind: chainKind(kind),
+        asset,
+        pool: poolId,
+        above: line,
+        ...(kind === "range" ? { upper: upper.trim() } : {}),
         side,
         deadlineTs,
         challengeMins,
@@ -155,8 +194,9 @@ export function SubmitForm() {
       });
       setLink("");
       setPool(null);
-      setQ("");
+      setRival(null);
       setAbove("");
+      setUpper("");
       loadMine();
     } else setResult({ ok: false, msg: body.error });
   };
@@ -207,93 +247,137 @@ export function SubmitForm() {
           )}
         </Step>
 
-        <Step n={2} title="The token">
-          {pool ? (
-            <div className="card flex items-center justify-between gap-3 p-3">
-              <PoolLine p={pool} />
-              <button onClick={() => setPool(null)} className="text-xs text-paper-2 underline underline-offset-2">
-                change
+        <Step n={2} title="Market type">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {TYPES.map((t) => (
+              <button
+                key={t.kind}
+                onClick={() => {
+                  setKind(t.kind);
+                  setSide("yes");
+                }}
+                className={`rounded-[4px] border px-3 py-2 text-left ${kind === t.kind ? "border-paper bg-ink-3" : "border-rule hover:border-paper-3"}`}
+              >
+                <span className="block text-sm text-paper">{t.label}</span>
+                <span className="mt-0.5 block text-xs leading-snug text-paper-3">{t.hint}</span>
               </button>
-            </div>
+            ))}
+          </div>
+        </Step>
+
+        <Step n={3} title={kind === "outperform" ? "The two coins" : kind === "fear-greed" ? "The index" : "The token"}>
+          {kind === "fear-greed" ? (
+            <p className="text-sm leading-relaxed text-paper-2">
+              CoinGecko&apos;s Fear &amp; Greed index, one value per day from 1 (extreme fear) to 100 (extreme greed).
+              {fngNow && (
+                <>
+                  {" "}
+                  Latest: <span className="num text-paper">{fngNow[1]}</span> ({fngNow[2].replace(/_/g, " ")}).
+                </>
+              )}
+            </p>
           ) : (
             <>
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search a token: SOL, WIF, BONK…"
-                className="w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2.5 text-sm outline-none placeholder:text-paper-3 focus:border-paper-3"
+              <PoolPicker
+                value={pool}
+                onPick={(p) => {
+                  setPool(p);
+                  if (p && !above) setAbove(plain(p.priceUsd));
+                }}
+                minLiq={kind === "outperform" ? 0 : minLiq}
+                placeholder={kind === "outperform" ? "First coin: SOL, JUP, BONK…" : "Search a token: SOL, WIF, BONK…"}
               />
-              {pools && (
-                <ul className="card mt-2 divide-y divide-rule">
-                  {pools.length === 0 && <li className="p-3 text-sm text-paper-2">No Solana pools found.</li>}
-                  {pools.map((p) => {
-                    const thin = p.liquidityUsd < MIN_LIQUIDITY;
-                    const unlisted = !p.coinId;
-                    return (
-                      <li key={p.pool}>
-                        <button
-                          disabled={thin || unlisted}
-                          onClick={() => {
-                            setPool(p);
-                            if (!above) setAbove(plain(p.priceUsd));
-                          }}
-                          className="flex w-full items-center justify-between gap-3 p-3 text-left hover:bg-ink-3 disabled:opacity-50"
-                        >
-                          <PoolLine p={p} />
-                          {unlisted ? (
-                            <span className="shrink-0 text-xs text-fade">not a listed coin</span>
-                          ) : (
-                            thin && <span className="shrink-0 text-xs text-paper-3">too thin</span>
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+              {kind === "outperform" && (
+                <div className="mt-3">
+                  <PoolPicker value={rival} onPick={setRival} minLiq={0} placeholder="Second coin: ETH, BTC, WIF…" />
+                </div>
               )}
-              <p className="mt-2 text-xs text-paper-3">
-                Pools from CoinGecko&apos;s on-chain data, deepest first. Only coins CoinGecko lists can be used, which keeps out copycat
-                tokens with the same ticker, and pools under $50k of liquidity are refused so one trade cannot move the resolution price.
-              </p>
+              {kind === "outperform" ? (
+                <p className="mt-2 text-xs text-paper-3">Resolves on CoinGecko&apos;s aggregated USD price of each coin, not a single pool.</p>
+              ) : (
+                pooled(kind) && (
+                  <p className="mt-2 text-xs text-paper-3">
+                    Pools from CoinGecko&apos;s on-chain data, deepest first. Only coins CoinGecko lists can be used, which keeps out copycat
+                    tokens with the same ticker. Pools under {usdNum(minLiq)} of liquidity are refused so one trade cannot move the result
+                    {minLiq > MIN_LIQUIDITY ? "; a hit market is decided by a single candle, so it needs a deeper pool" : ""}.
+                  </p>
+                )
+              )}
             </>
           )}
         </Step>
 
-        <Step n={3} title="The call">
+        <Step n={4} title="The call">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="block">
-              <span className="label">The creator says {pool?.symbol ?? "it"} ends</span>
+              <span className="label">The creator says</span>
               <div className="mt-2 grid grid-cols-2 gap-px overflow-hidden rounded-[4px] border border-rule bg-rule">
-                {(["yes", "no"] as const).map((s) => (
+                {(["yes", "no"] as const).map((sd, k) => (
                   <button
-                    key={s}
-                    onClick={() => setSide(s)}
-                    className={`py-2 text-sm ${side === s ? "bg-paper text-ink" : "bg-ink-2 text-paper-2 hover:text-paper"}`}
+                    key={sd}
+                    onClick={() => setSide(sd)}
+                    className={`py-2 text-sm ${side === sd ? "bg-paper text-ink" : "bg-ink-2 text-paper-2 hover:text-paper"}`}
                   >
-                    {s === "yes" ? "Above" : "Below"}
+                    {kind === "outperform" && pool && rival ? `${[pool.symbol, rival.symbol][k]} wins` : type.sides[k]}
                   </button>
                 ))}
               </div>
             </label>
-            <label className="block">
-              <span className="label">Price level (USD)</span>
-              <input
-                inputMode="decimal"
-                value={above}
-                onChange={(e) => setAbove(e.target.value.replace(/[^\d.]/g, ""))}
-                placeholder="67.5"
-                className="num mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2 text-sm outline-none focus:border-paper-3"
-              />
-            </label>
-            <label className="block">
-              <span className="label">Deadline (your time)</span>
-              <input
-                type="datetime-local"
-                value={deadline}
-                onChange={(e) => setDeadline(e.target.value)}
-                className="num mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2 text-sm outline-none focus:border-paper-3 [color-scheme:inherit]"
-              />
-            </label>
+            {kind === "updown" ? (
+              <div>
+                <span className="label">Line</span>
+                <p className="num mt-2 py-2 text-sm text-paper">{pool ? `$${plain(pool.priceUsd)}, the price now` : "Pick a token"}</p>
+              </div>
+            ) : kind === "outperform" ? (
+              <div>
+                <span className="label">Race</span>
+                <p className="mt-2 py-2 text-sm text-paper-2">Price change from the end of the pre-market to the deadline</p>
+              </div>
+            ) : (
+              <label className="block">
+                <span className="label">{kind === "fear-greed" ? "Index level (1 to 99)" : kind === "range" ? "Lower line (USD)" : "Price level (USD)"}</span>
+                <input
+                  inputMode="decimal"
+                  value={above}
+                  onChange={(e) => setAbove(e.target.value.replace(kind === "fear-greed" ? /[^\d]/g : /[^\d.]/g, ""))}
+                  placeholder={kind === "fear-greed" ? "50" : "67.5"}
+                  className="num mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2 text-sm outline-none focus:border-paper-3"
+                />
+              </label>
+            )}
+            {kind === "range" && (
+              <label className="block">
+                <span className="label">Upper line (USD)</span>
+                <input
+                  inputMode="decimal"
+                  value={upper}
+                  onChange={(e) => setUpper(e.target.value.replace(/[^\d.]/g, ""))}
+                  placeholder="75"
+                  className="num mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2 text-sm outline-none focus:border-paper-3"
+                />
+              </label>
+            )}
+            {kind === "fear-greed" ? (
+              <label className="block">
+                <span className="label">The day (UTC)</span>
+                <input
+                  type="date"
+                  value={fngDay}
+                  onChange={(e) => setFngDay(e.target.value)}
+                  className="num mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2 text-sm outline-none focus:border-paper-3 [color-scheme:inherit]"
+                />
+              </label>
+            ) : (
+              <label className="block">
+                <span className="label">Deadline (your time)</span>
+                <input
+                  type="datetime-local"
+                  value={deadline}
+                  onChange={(e) => setDeadline(e.target.value)}
+                  className="num mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2 text-sm outline-none focus:border-paper-3 [color-scheme:inherit]"
+                />
+              </label>
+            )}
             <label className="block">
               <span className="label">Pre-market lasts</span>
               <select
@@ -306,18 +390,20 @@ export function SubmitForm() {
                 ))}
               </select>
             </label>
-            <label className="block">
-              <span className="label">Resolution price</span>
-              <select
-                value={windowMins}
-                onChange={(e) => setWindowMins(Number(e.target.value))}
-                className="mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2 text-sm outline-none focus:border-paper-3"
-              >
-                {[1, 5, 10, 15].map((m) => (
-                  <option key={m} value={m}>{m}-minute mean before the deadline</option>
-                ))}
-              </select>
-            </label>
+            {pooled(kind) && kind !== "hit-high" && kind !== "hit-low" && (
+              <label className="block">
+                <span className="label">Resolution price</span>
+                <select
+                  value={windowMins}
+                  onChange={(e) => setWindowMins(Number(e.target.value))}
+                  className="mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2 text-sm outline-none focus:border-paper-3"
+                >
+                  {[1, 5, 10, 15].map((m) => (
+                    <option key={m} value={m}>{m}-minute mean before the deadline</option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
         </Step>
       </div>
@@ -326,19 +412,30 @@ export function SubmitForm() {
         <div className="card p-5 lg:sticky lg:top-20">
           <p className="label">Your market</p>
           <p className="mt-3 text-lg leading-snug">
-            {pool && above ? (
+            {question ? (
               <>
-                {post ? `@${post.author.handle}` : "The creator"} says {pool.symbol} {side === "yes" ? "ends above" : "ends at or below"} ${above} at{" "}
-                {Number.isFinite(deadlineTs) ? shortTime(deadlineTs) : "…"}.
+                {question}{" "}
+                <span className="text-paper-2">
+                  {post ? `@${post.author.handle}` : "The creator"} says{" "}
+                  {kind === "outperform" && pool && rival ? `${side === "yes" ? pool.symbol : rival.symbol} wins` : type.sides[side === "yes" ? 0 : 1]}.
+                </span>
               </>
             ) : (
-              <span className="text-paper-3">Fill in the post, token and call.</span>
+              <span className="text-paper-3">Fill in the post, market type and call.</span>
             )}
           </p>
-          {pool && Number.isFinite(deadlineTs) && (
+          {question && Number.isFinite(deadlineTs) && (
             <p className="mt-3 text-xs leading-relaxed text-paper-2">
-              Resolves on the {windowMins}-minute average of {pool.name} on CoinGecko ending {fullTime(deadlineTs)}. The pre-market runs for{" "}
-              {CHALLENGE.find(([m]) => m === challengeMins)?.[1]} once it is listed, then it trades live.
+              {KIND_LABEL[chainKind(kind)]}
+              {kind === "updown" ? " (line is the price when you submit)" : ""}.{" "}
+              {kind === "fear-greed"
+                ? `Resolves on CoinGecko's index value for ${fngDay}, published the next morning.`
+                : kind === "outperform"
+                  ? `Resolves on CoinGecko's aggregated prices at ${fullTime(deadlineTs)}.`
+                  : kind === "hit-high" || kind === "hit-low"
+                    ? `Resolves on every one-minute candle of ${pool?.name} on CoinGecko until ${fullTime(deadlineTs)}.`
+                    : `Resolves on the ${windowMins}-minute average of ${pool?.name} on CoinGecko ending ${fullTime(deadlineTs)}.`}{" "}
+              The pre-market runs for {CHALLENGE.find(([m]) => m === challengeMins)?.[1]} once it is listed, then it trades live.
             </p>
           )}
           <button
@@ -368,7 +465,7 @@ export function SubmitForm() {
                 <li key={s.id} className="py-3 text-sm">
                   <div className="flex items-center justify-between gap-3">
                     <span>
-                      @{s.handle}: {s.asset} {s.side === "yes" ? "above" : "at or below"} ${s.above}
+                      @{s.handle}: {submissionQuestion(s)} {s.side === "yes" ? "Yes" : "No"}
                     </span>
                     <StatusChip s={s} />
                   </div>
@@ -382,7 +479,7 @@ export function SubmitForm() {
                       </Link>
                       <ShareLink
                         path={`/take/${s.takeId}`}
-                        text={`New market on Vouchbook: @${s.handle} says ${s.asset} ${s.side === "yes" ? "above" : "at or below"} $${s.above} by ${shortTime(s.deadlineTs)}. Back or fade:`}
+                        text={`New market on Vouchbook: ${submissionQuestion(s)} @${s.handle} says ${s.side === "yes" ? "Yes" : "No"}. Back or fade:`}
                       />
                     </span>
                   )}
@@ -405,6 +502,65 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
       </h2>
       <div className="mt-3">{children}</div>
     </section>
+  );
+}
+
+/** Token search over CoinGecko's on-chain pools. Coins CoinGecko does not list, and thin pools, cannot be picked. */
+function PoolPicker({ value, onPick, minLiq, placeholder }: { value: PoolHit | null; onPick: (p: PoolHit | null) => void; minLiq: number; placeholder: string }) {
+  const [q, setQ] = useState("");
+  const [pools, setPools] = useState<PoolHit[] | null>(null);
+  useEffect(() => {
+    setPools(null);
+    if (q.trim().length < 2) return;
+    const t = setTimeout(async () => {
+      const res = await fetch(`/api/tokens?q=${encodeURIComponent(q.trim())}`);
+      setPools(res.ok ? (await res.json()).pools : []);
+    }, 350);
+    return () => clearTimeout(t);
+  }, [q]);
+  if (value) {
+    return (
+      <div className="card flex items-center justify-between gap-3 p-3">
+        <PoolLine p={value} />
+        <button onClick={() => onPick(null)} className="text-xs text-paper-2 underline underline-offset-2">
+          change
+        </button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <input
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder={placeholder}
+        className="w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2.5 text-sm outline-none placeholder:text-paper-3 focus:border-paper-3"
+      />
+      {pools && (
+        <ul className="card mt-2 divide-y divide-rule">
+          {pools.length === 0 && <li className="p-3 text-sm text-paper-2">No Solana pools found.</li>}
+          {pools.map((p) => {
+            const thin = p.liquidityUsd < minLiq;
+            const unlisted = !p.coinId;
+            return (
+              <li key={p.pool}>
+                <button
+                  disabled={thin || unlisted}
+                  onClick={() => {
+                    onPick(p);
+                    setQ("");
+                  }}
+                  className="flex w-full items-center justify-between gap-3 p-3 text-left hover:bg-ink-3 disabled:opacity-50"
+                >
+                  <PoolLine p={p} />
+                  {unlisted ? <span className="shrink-0 text-xs text-fade">not a listed coin</span> : thin && <span className="shrink-0 text-xs text-paper-3">too thin</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
   );
 }
 

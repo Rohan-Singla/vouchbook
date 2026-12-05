@@ -11,9 +11,9 @@ const EVENT = "vouchbook-prefs";
 
 export type OddsFormat = "price" | "percent" | "decimal";
 export const ODDS_FORMATS: { key: OddsFormat; label: string; example: string }[] = [
-  { key: "price", label: "Price", example: "62¢" },
+  { key: "price", label: "Price in dollars", example: "$0.62" },
   { key: "percent", label: "Chance", example: "62%" },
-  { key: "decimal", label: "Decimal odds", example: "1.61" },
+  { key: "decimal", label: "Decimal payout", example: "1.61x" },
 ];
 
 function read(key: string): string | null {
@@ -46,12 +46,15 @@ export function useOddsFormat(): [OddsFormat, (f: OddsFormat) => void] {
   return [f, useCallback((next: OddsFormat) => write(FORMAT, next), [])];
 }
 
-/** A probability in the chosen format: 0.62 is "62¢", "62%" or "1.61" (what 1 returns, stake included). */
+/**
+ * A probability in the chosen format: 0.62 is "$0.62" (what one share costs; a winning share pays $1),
+ * "62%", or "1.61x" (what every 1 staked returns if right, stake included).
+ */
 export function formatOdds(p: number, f: OddsFormat): string {
   const c = Math.min(0.99, Math.max(0.01, p));
   if (f === "percent") return `${Math.round(c * 100)}%`;
-  if (f === "decimal") return (1 / c).toFixed(2);
-  return `${Math.round(c * 100)}¢`;
+  if (f === "decimal") return `${(1 / c).toFixed(2)}x`;
+  return `$${c.toFixed(2)}`;
 }
 
 export function useBookmarks(): { ids: Set<number>; toggle: (id: number) => void } {

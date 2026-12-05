@@ -1,6 +1,7 @@
 import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils";
 import { formatPrice, type Price } from "./price";
+import { kindOf, questionText, type Comparator, type PriceSource } from "./market";
 
 /**
  * The contract a take settles on. Fixed before the challenge opens; its sha256 is stored
@@ -11,10 +12,12 @@ export interface Terms {
   asset: string; // display symbol, e.g. "SOL"
   network: string; // CoinGecko on-chain network id, e.g. "solana"
   pool: string; // pool address whose candles settle the take
-  comparator: "above"; // strictly above
+  comparator: Comparator; // strict on every edge
   threshold: Price;
+  /** Upper line of a "between" market. Absent otherwise, so older terms hash exactly as before. */
+  upper?: Price;
   observationWindowSecs: number; // mean of 1m closes over this window, ending at the deadline
-  priceSource: "coingecko-onchain-ohlcv";
+  priceSource: PriceSource;
   commitEndTs: number;
   deadlineTs: number;
 }
@@ -28,6 +31,7 @@ export function canonicalTerms(t: Terms): string {
     pool: t.pool,
     comparator: t.comparator,
     threshold: formatPrice(t.threshold),
+    ...(t.comparator === "between" && t.upper ? { upper: formatPrice(t.upper) } : {}),
     observationWindowSecs: t.observationWindowSecs,
     priceSource: t.priceSource,
     commitEndTs: t.commitEndTs,
@@ -41,8 +45,12 @@ export function termsHash(t: Terms): Uint8Array {
 
 export const termsHashHex = (t: Terms) => bytesToHex(termsHash(t));
 
-/** "Will SOL/USD be strictly above $70 at 2026-12-06 00:00 UTC?" */
+/** "Will SOL be above $70 on 2026-12-06 00:00 UTC?" */
 export function termsQuestion(t: Terms): string {
-  const when = new Date(t.deadlineTs * 1000).toISOString().replace("T", " ").slice(0, 16);
-  return `Will ${t.asset} be strictly above $${formatPrice(t.threshold)} at ${when} UTC?`;
+  const when = (ts: number) => new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+  return questionText(
+    { kind: kindOf(t.priceSource, t.comparator), asset: t.asset, pool: t.pool, threshold: t.threshold, upper: t.upper ?? null, deadlineTs: t.deadlineTs },
+    (p) => `$${formatPrice(p)}`,
+    when,
+  );
 }

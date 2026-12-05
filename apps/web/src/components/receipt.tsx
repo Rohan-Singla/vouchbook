@@ -1,4 +1,5 @@
 "use client";
+import { claimText, valueText } from "@/lib/market-text";
 import { useState } from "react";
 import { bytesToHex } from "@noble/hashes/utils";
 import { fullTime, musdc, usdPair } from "@/lib/format";
@@ -9,11 +10,12 @@ export function Receipt({ take }: { take: Take }) {
   const r = take.resolution!;
   const right = r.outcome === take.creatorSide;
   // A near-tie must not read as "settled at $67.5 against $67.5".
-  const [threshold, observed] = usdPair(take.threshold, r.observed);
+  const priced = take.kind !== "fear-greed" && take.kind !== "outperform";
+  const shown = priced ? usdPair(take.threshold, r.observed)[1] : valueText(take, r.observed);
   const [copied, setCopied] = useState(false);
 
   const url = typeof window !== "undefined" ? `${window.location.origin}/take/${take.id}` : "";
-  const text = `@${take.handle} called ${take.asset} above ${threshold}. It resolved at ${observed}: ${
+  const text = `@${take.handle} called it: ${claimText(take)}. It resolved at ${shown}: ${
     right ? "called it" : "missed"
   }. Receipt:`;
 
@@ -26,11 +28,10 @@ export function Receipt({ take }: { take: Take }) {
       <div className="grid gap-6 px-5 py-6 sm:grid-cols-[1fr_auto]">
         <div>
           <p className="text-sm text-paper-2">
-            @{take.handle} said {take.asset} would {take.creatorSide === "yes" ? "end above" : "end at or below"}{" "}
-            <span className="num text-paper">{threshold}</span> at {fullTime(take.deadlineTs)}.
+            @{take.handle} said {claimText(take)}, at {fullTime(take.deadlineTs)}.
           </p>
-          <p className="num mt-4 text-4xl">{observed}</p>
-          <p className="label mt-1">resolution price · {Math.round(take.windowSecs / 60)}-minute mean</p>
+          <p className="num mt-4 text-4xl">{shown}</p>
+          <p className="label mt-1">{take.kind === "fear-greed" ? "index for the day" : take.kind === "outperform" ? "relative change since the pre-market ended" : take.kind === "hit-high" ? "highest price in the period" : take.kind === "hit-low" ? "lowest price in the period" : `resolution price · ${Math.round(take.windowSecs / 60)}-minute mean`}</p>
         </div>
         <div
           className={`w-fit self-start border-2 px-3 py-1.5 font-mono text-sm font-medium uppercase tracking-[0.12em] ${
@@ -47,7 +48,7 @@ export function Receipt({ take }: { take: Take }) {
           k="Evidence"
           v={
             <a href={r.evidenceUri} target="_blank" rel="noreferrer" className="underline decoration-rule underline-offset-2 hover:decoration-paper-3">
-              CoinGecko candles ↗
+              CoinGecko data ↗
             </a>
           }
         />

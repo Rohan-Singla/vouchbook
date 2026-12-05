@@ -109,3 +109,92 @@ export async function poolInfo(network: string, pool: string) {
     baseSymbol: base ? String(base.symbol) : null,
   };
 }
+
+// ---------- the other market types ----------
+
+const MAIN = "https://pro-api.coingecko.com/api/v3";
+const sha = (s: string) => new Uint8Array(createHash("sha256").update(s).digest());
+
+async function getMain(path: string) {
+  const key = process.env.COINGECKO_API_KEY;
+  if (!key) throw new Error("COINGECKO_API_KEY is needed for this market type");
+  const res = await fetch(MAIN + path, { headers: { accept: "application/json", "x-cg-pro-api-key": key } });
+  const raw = await res.text();
+  if (!res.ok) throw new Error(`HTTP ${res.status} from ${path.split("?")[0]}`);
+  return raw;
+}
+
+export interface TakeObservation {
+  value: number;
+  evidenceUrl: string;
+  evidenceHash: Uint8Array;
+  rawBody: string;
+}
+export type TakeObserveResult = { ok: true; obs: TakeObservation } | { ok: false; reason: string };
+
+/**
+ * Highest 1-minute high (or lowest low) of the pool from `fromTs` to `deadlineTs`, for "hits a
+ * price" markets. Pages back 1000 candles at a time. Every page's raw body goes into the evidence.
+ */
+export async function observeExtreme(network: string, pool: string, fromTs: number, deadlineTs: number, which: "high" | "low"): Promise<TakeObserveResult> {
+  const key = process.env.COINGECKO_API_KEY;
+  const bodies: string[] = [];
+  let extreme: number | null = null;
+  let before = deadlineTs;
+  let lastPath = "";
+  for (let page = 0; page < 20 && before > fromTs; page++) {
+    lastPath = `/networks/${network}/pools/${pool}/ohlcv/minute?aggregate=1&currency=usd&token=base&limit=1000&before_timestamp=${before}`;
+    const url = key ? `${MAIN}/onchain${lastPath}` : PUBLIC_BASE + lastPath;
+    const res = await fetch(url, { headers: key ? { "x-cg-pro-api-key": key } : {} });
+    const raw = await res.text();
+    if (!res.ok) return { ok: false, reason: `HTTP ${res.status} from price source` };
+    bodies.push(raw);
+    const rows: number[][] = JSON.parse(raw)?.data?.attributes?.ohlcv_list ?? [];
+    if (!rows.length) break;
+    for (const r of rows) {
+      if (r[0] < fromTs || r[0] >= deadlineTs) continue;
+      const v = which === "high" ? r[2] : r[3];
+      extreme = extreme === null ? v : which === "high" ? Math.max(extreme, v) : Math.min(extreme, v);
+    }
+    before = Math.min(...rows.map((r) => r[0]));
+  }
+  if (extreme === null) return { ok: false, reason: "no trades between the end of the pre-market and the deadline" };
+  const rawBody = bodies.join("\n");
+  return { ok: true, obs: { value: extreme, evidenceUrl: (PUBLIC_BASE + lastPath).slice(0, 200), evidenceHash: sha(rawBody), rawBody } };
+}
+
+/** CoinGecko's Fear and Greed index for the UTC day that ends at `deadlineTs`. Published the next morning. */
+export async function observeFearGreed(deadlineTs: number): Promise<TakeObserveResult> {
+  const path = `/global/fear_and_greed_chart?days=30`;
+  const raw = await getMain(path);
+  const day = (deadlineTs - 86400) * 1000;
+  const point = (JSON.parse(raw)?.fear_and_greed as [number, number, string][] | undefined)?.find((p) => p[0] === day);
+  if (!point) return { ok: false, reason: `the index for ${new Date(day).toISOString().slice(0, 10)} is not published yet` };
+  return { ok: true, obs: { value: point[1], evidenceUrl: MAIN + path, evidenceHash: sha(raw), rawBody: raw } };
+}
+
+/** A coin's USD price at `ts`: the last CoinGecko point at or before it, at most 15 minutes old. */
+async function coinPriceAt(id: string, ts: number) {
+  const path = `/coins/${id}/market_chart/range?vs_currency=usd&from=${ts - 3600}&to=${ts + 600}`;
+  const raw = await getMain(path);
+  const points = (JSON.parse(raw)?.prices as [number, number][] | undefined) ?? [];
+  const before = points.filter((p) => p[0] <= ts * 1000 && p[0] >= (ts - 900) * 1000).sort((a, b) => b[0] - a[0])[0];
+  return { price: before?.[1] ?? null, raw, path };
+}
+
+/**
+ * Relative performance: (A at the deadline / A at the start) / (B at the deadline / B at the
+ * start). Above 1 means A did better. Uses CoinGecko's aggregated coin prices, not one pool.
+ */
+export async function observeRelative(pair: string, fromTs: number, deadlineTs: number): Promise<TakeObserveResult> {
+  const [a, b] = pair.split(",");
+  const reads = await Promise.all([coinPriceAt(a, fromTs), coinPriceAt(a, deadlineTs), coinPriceAt(b, fromTs), coinPriceAt(b, deadlineTs)]);
+  const missing = reads.find((r) => r.price === null);
+  if (missing) return { ok: false, reason: `no CoinGecko price yet for ${missing.path.split("/")[2]} near the needed time` };
+  const [a0, a1, b0, b1] = reads.map((r) => r.price!);
+  const rawBody = reads.map((r) => r.raw).join("\n");
+  return {
+    ok: true,
+    obs: { value: a1 / a0 / (b1 / b0), evidenceUrl: `https://www.coingecko.com/en/coins/${a}`.slice(0, 200), evidenceHash: sha(rawBody), rawBody },
+  };
+}

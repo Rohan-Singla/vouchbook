@@ -1,4 +1,5 @@
 "use client";
+import { claimText, valueText } from "./market-text";
 import { pct, shortTime, usd } from "./format";
 import { backOdds, type Take } from "./takes";
 
@@ -8,14 +9,14 @@ export function xIntent(text: string, path: string): string {
   return `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
 }
 
-const call = (t: Take) => `${t.asset} ${t.creatorSide === "yes" ? "above" : "at or below"} ${usd(t.threshold)} by ${shortTime(t.deadlineTs)}`;
+const call = (t: Take) => `${claimText(t)} (${shortTime(t.deadlineTs)})`;
 
 /** The market itself: what was called and where the odds stand. */
 export function marketText(t: Take): string {
   const odds = backOdds(t);
   if (t.resolution) {
     const right = t.resolution.outcome === t.creatorSide;
-    return `@${t.handle} called ${call(t)}. It resolved at ${usd(t.resolution.observed)}: ${right ? "called it" : "missed"}.`;
+    return `@${t.handle} called ${call(t)}. It resolved at ${valueText(t, t.resolution.observed)}: ${right ? "called it" : "missed"}.`;
   }
   const where = odds === null ? "No orders yet." : `The market gives it ${pct(odds)}.`;
   return `@${t.handle} says ${call(t)}. ${where} Back or fade:`;

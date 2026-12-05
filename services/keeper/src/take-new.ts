@@ -9,6 +9,7 @@
 //   now ── challenge ──> commitEnd ── live trading ──> tradingEnd = deadline - window ── observation ──> deadline
 
 import { parseArgs } from "node:util";
+import type { MarketKind } from "@backtake/shared";
 import { openTake } from "./open-take";
 
 const { values: a } = parseArgs({
@@ -27,6 +28,9 @@ const { values: a } = parseArgs({
     "min-total": { type: "string", default: "2" },
     quote: { type: "string", default: "" },
     "min-liquidity": { type: "string", default: "50000" },
+    // above | below | range | hit-high | hit-low | outperform | fear-greed
+    kind: { type: "string", default: "above" },
+    upper: { type: "string" },
   },
 });
 
@@ -47,7 +51,9 @@ const t = await openTake({
   asset: a.asset!,
   network: a.network!,
   pool: a.pool!,
+  kind: a.kind as MarketKind,
   above: a.above!,
+  upper: a.upper,
   deadlineTs,
   challengeSecs: Number(a["challenge-mins"]) * 60,
   windowSecs: Number(a["window-secs"]),

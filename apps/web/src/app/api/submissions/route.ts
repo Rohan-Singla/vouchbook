@@ -1,12 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { PublicKey } from "@solana/web3.js";
-import { MIN_LIVE_SECS_AT_LAUNCH, parsePrice } from "@backtake/shared";
-import { cg, safeSegment } from "@/lib/coingecko";
+import { MIN_LIVE_SECS_AT_LAUNCH, parsePrice, usesPool, type MarketKind } from "@backtake/shared";
+import { cg, cgMain, safeSegment } from "@/lib/coingecko";
 import { addSubmission, listSubmissions } from "@/lib/submissions";
 import { fetchPost, postId } from "@/lib/x";
 import { verifiedXHandle, xLoginRequired } from "@/lib/x-auth";
 
 const MIN_LIQUIDITY = 50_000;
+// One wick decides a "hit" market, so its pool must be much deeper.
+const MIN_LIQUIDITY_HIT = 500_000;
+const KINDS: MarketKind[] = ["above", "below", "range", "hit-high", "hit-low", "outperform", "fear-greed"];
+// Markets without a pool stop trading an hour before the deadline.
+const NO_POOL_WINDOW_SECS = 3600;
 const hitsByIp = new Map<string, number[]>();
 
 /** Mine: ?wallet=<pubkey>. */
@@ -21,7 +26,9 @@ interface Body {
   quote?: string;
   asset?: string;
   pool?: string;
+  kind?: string;
   above?: string;
+  upper?: string;
   side?: string;
   deadlineTs?: number;
   challengeMins?: number;
@@ -56,49 +63,97 @@ export async function POST(req: NextRequest) {
   if (!post) return bad("could not read that post; it must be public");
   const url = `https://x.com/${post.author.handle}/status/${id}`;
 
-  const asset = (b.asset ?? "").replace(/^\$/, "").toUpperCase();
-  if (!/^[A-Z0-9]{1,16}$/.test(asset)) return bad("pick a token");
-  if (!safeSegment(b.pool ?? "")) return bad("pick a pool");
+  const kind = (b.kind ?? "above") as MarketKind;
+  if (!KINDS.includes(kind)) return bad("pick a market type");
+  const pooled = usesPool(kind);
   const side = b.side === "no" ? "no" : b.side === "yes" ? "yes" : null;
-  if (!side) return bad("say whether the creator predicts above or below");
+  if (!side) return bad("say which side the creator takes");
+
+  let asset: string;
+  let network = "solana";
+  let poolId = b.pool ?? "";
+  if (kind === "fear-greed") {
+    asset = "FNG";
+    network = "coingecko";
+    poolId = "fear-and-greed";
+  } else if (kind === "outperform") {
+    // pool is "coinA,coinB" (CoinGecko coin ids), asset "SOL vs ETH".
+    const ids = poolId.split(",");
+    if (ids.length !== 2 || ids[0] === ids[1] || !ids.every((x) => /^[a-z0-9-]{1,30}$/.test(x))) return bad("pick two different coins");
+    asset = (b.asset ?? "").toUpperCase().replace(/\s+VS\s+/, " vs ");
+    if (!/^[A-Z0-9]{1,6} vs [A-Z0-9]{1,6}$/.test(asset)) return bad("those tickers are too long for a race market; pick coins with tickers of 6 characters or fewer");
+  } else {
+    asset = (b.asset ?? "").replace(/^\$/, "").toUpperCase();
+    if (!/^[A-Z0-9]{1,16}$/.test(asset)) return bad("pick a token");
+    if (!safeSegment(poolId)) return bad("pick a pool");
+  }
 
   let threshold;
+  const aboveStr = kind === "outperform" ? "1" : String(b.above ?? "").trim();
   try {
-    threshold = parsePrice(String(b.above ?? ""));
+    threshold = parsePrice(aboveStr);
   } catch {
     return bad("the price level must be a plain positive number, like 67.5");
   }
   if (threshold.mantissa.toString().length > 8) return bad("use at most 8 significant digits for the price level");
+  if (kind === "fear-greed" && !(/^\d{1,2}$/.test(aboveStr) && Number(aboveStr) >= 1 && Number(aboveStr) <= 99)) return bad("the index level must be a whole number from 1 to 99");
+  let upperStr: string | undefined;
+  if (kind === "range") {
+    upperStr = String(b.upper ?? "").trim();
+    try {
+      if (parsePrice(upperStr).mantissa.toString().length > 8) return bad("use at most 8 significant digits for the upper line");
+    } catch {
+      return bad("the upper line must be a plain positive number");
+    }
+    if (!(Number(upperStr) > Number(aboveStr))) return bad("the upper line must be above the lower line");
+  }
 
   const challengeSecs = Math.round(Number(b.challengeMins) * 60);
-  const windowSecs = Math.round(Number(b.windowMins ?? 5) * 60);
+  const windowSecs = pooled ? Math.round(Number(b.windowMins ?? 5) * 60) : NO_POOL_WINDOW_SECS;
   const deadlineTs = Number(b.deadlineTs);
   if (!(challengeSecs >= 600 && challengeSecs <= 7 * 86400)) return bad("the pre-market must last between 10 minutes and 7 days");
-  if (![60, 300, 600, 900].includes(windowSecs)) return bad("the resolution average must be 1, 5, 10 or 15 minutes");
+  if (pooled && ![60, 300, 600, 900].includes(windowSecs)) return bad("the resolution average must be 1, 5, 10 or 15 minutes");
   if (!Number.isInteger(deadlineTs) || deadlineTs % 60 !== 0) return bad("the deadline must be on a whole minute");
+  if (kind === "fear-greed" && deadlineTs % 86400 !== 0) return bad("a Fear & Greed market ends at 00:00 UTC, the end of the day it is about");
   if (deadlineTs > now + 90 * 86400) return bad("the deadline must be within 90 days");
   // Review takes time, so leave a day of slack on top of the on-chain launch rule.
   const live = deadlineTs - windowSecs - (now + challengeSecs);
   if (live < MIN_LIVE_SECS_AT_LAUNCH + 3600) return bad("leave at least an hour of live trading between the pre-market and the deadline, plus time for review");
 
   let pool: { name: string; liquidity: number; base: string };
-  try {
-    const p = (await cg(`/networks/solana/pools/${b.pool}?include=base_token`)) as {
-      data?: { attributes?: Record<string, unknown> };
-      included?: { type?: string; attributes?: { symbol?: string; coingecko_coin_id?: string | null } }[];
-    };
-    const base = p.included?.find((x) => x.type === "token")?.attributes;
-    if (!base?.coingecko_coin_id) return bad("that pool's token is not a coin CoinGecko lists; pick the real token's pool");
-    pool = {
-      name: String(p.data?.attributes?.name ?? b.pool),
-      liquidity: Number(p.data?.attributes?.reserve_in_usd ?? 0),
-      base: (p.included?.find((x) => x.type === "token")?.attributes?.symbol ?? "").replace(/^\$/, "").toUpperCase(),
-    };
-  } catch {
-    return bad("could not read that pool from CoinGecko");
+  if (kind === "fear-greed") {
+    pool = { name: "CoinGecko Fear & Greed index", liquidity: 0, base: "FNG" };
+  } else if (kind === "outperform") {
+    try {
+      const prices = (await cgMain(`/simple/price?ids=${poolId}&vs_currencies=usd`)) as Record<string, { usd?: number }>;
+      const missing = poolId.split(",").find((id) => !prices[id]?.usd);
+      if (missing) return bad(`CoinGecko has no price for ${missing}`);
+    } catch {
+      return bad("could not check those coins on CoinGecko");
+    }
+    pool = { name: `CoinGecko prices: ${poolId.replace(",", " vs ")}`, liquidity: 0, base: asset };
+  } else {
+    try {
+      const p = (await cg(`/networks/solana/pools/${poolId}?include=base_token`)) as {
+        data?: { attributes?: Record<string, unknown> };
+        included?: { type?: string; attributes?: { symbol?: string; coingecko_coin_id?: string | null } }[];
+      };
+      const base = p.included?.find((x) => x.type === "token")?.attributes;
+      if (!base?.coingecko_coin_id) return bad("that pool's token is not a coin CoinGecko lists; pick the real token's pool");
+      pool = {
+        name: String(p.data?.attributes?.name ?? poolId),
+        liquidity: Number(p.data?.attributes?.reserve_in_usd ?? 0),
+        base: (p.included?.find((x) => x.type === "token")?.attributes?.symbol ?? "").replace(/^\$/, "").toUpperCase(),
+      };
+    } catch {
+      return bad("could not read that pool from CoinGecko");
+    }
+    if (pool.base !== asset) return bad(`${pool.name} prices ${pool.base || "another token"}, not ${asset}; pick a pool where ${asset} is the base`);
+    const min = kind === "hit-high" || kind === "hit-low" ? MIN_LIQUIDITY_HIT : MIN_LIQUIDITY;
+    if (pool.liquidity < min) {
+      return bad(`${pool.name} has $${Math.round(pool.liquidity).toLocaleString()} of liquidity; the minimum for this market type is $${min.toLocaleString()} so one trade cannot move the resolution price`);
+    }
   }
-  if (pool.base !== asset) return bad(`${pool.name} prices ${pool.base || "another token"}, not ${asset}; pick a pool where ${asset} is the base`);
-  if (pool.liquidity < MIN_LIQUIDITY) return bad(`${pool.name} has $${Math.round(pool.liquidity).toLocaleString()} of liquidity; the minimum is $50,000 so one trade cannot move the resolution price`);
 
   let submitter: string | null = null;
   if (b.submitter) {
@@ -121,11 +176,13 @@ export async function POST(req: NextRequest) {
       post: url,
       quote,
       asset,
-      network: "solana",
-      pool: b.pool!,
+      network,
+      pool: poolId,
       poolName: pool.name,
       liquidityUsd: pool.liquidity,
-      above: String(b.above),
+      kind,
+      above: aboveStr,
+      ...(upperStr ? { upper: upperStr } : {}),
       side,
       deadlineTs,
       challengeSecs,

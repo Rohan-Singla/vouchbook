@@ -102,8 +102,9 @@ database, since the web app reads markets from chain.
 
 - `Config` PDA: `curator` (may open markets), `resolver` (may record outcomes).
 - `Take` PDA (seed `["take", id]`): creator handle, post URL, quote, optional creator wallet,
-  mode (`Quoted` or `Confirmed`), terms (asset, network, pool, comparator `Above`, price line as
-  `mantissa × 10^expo`, resolution window, price source, commit end, deadline, `terms_hash`), the
+  mode (`Quoted` or `Confirmed`), terms (asset, network, pool, comparator (`Above`, `Below`,
+  `Between { upper }`), price line as `mantissa × 10^expo`, resolution window, price source
+  (pool OHLCV close, pool high, pool low, CoinGecko relative prices, Fear & Greed), commit end, deadline, `terms_hash`), the
   linked bet vault, the creator's side, and the resolution.
 - Instructions: `init_config` / `set_roles`, `register_take` (curator), `confirm_take` (creator
   wallet), `record_resolution` (resolver; the program derives the outcome from the price),

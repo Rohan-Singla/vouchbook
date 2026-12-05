@@ -1,4 +1,5 @@
 "use client";
+import { claimText, sideText } from "@/lib/market-text";
 import Link from "next/link";
 import type { Take } from "@/lib/takes";
 import { backOdds } from "@/lib/takes";
@@ -28,8 +29,7 @@ export function Attribution({ take }: { take: Take }) {
 export function Contract({ take }: { take: Take }) {
   return (
     <p className="num text-sm text-paper-2">
-      {take.asset} <span className="text-paper-3">strictly above</span> <span className="text-paper">{usd(take.threshold)}</span>{" "}
-      <span className="text-paper-3">at</span> {fullTime(take.deadlineTs)}
+      {sideText(take, "yes")} <span className="text-paper-3">at</span> {fullTime(take.deadlineTs)}
     </p>
   );
 }
@@ -45,7 +45,7 @@ export function TakeRow({ take }: { take: Take }) {
       <div className="min-w-0 md:col-span-8">
         <Attribution take={take} />
         <blockquote className="mt-3 font-serif text-[28px] italic leading-[1.15] text-paper group-hover:text-paper-2 md:text-[32px]">
-          “{take.quote || `${take.asset} above ${usd(take.threshold)}.`}”
+          “{take.quote || `${claimText(take)}.`}”
         </blockquote>
         <div className="mt-3">
           <Contract take={take} />

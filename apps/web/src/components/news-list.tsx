@@ -27,7 +27,7 @@ export function NewsList({ rows, error, limit, compact = false }: { rows: Articl
   const now = useNow();
   if (error) return <p className="py-4 text-sm text-paper-3">News is unavailable right now.</p>;
   if (!rows) return <p className="label py-4">Loading headlines…</p>;
-  if (!rows.length) return <p className="py-4 text-sm text-paper-2">No recent headlines.</p>;
+  if (!rows.length) return <p className="py-4 text-sm text-paper-2">No headlines in the last three days.</p>;
   const ts = (a: Article) => Math.floor(Date.parse(a.postedAt) / 1000);
   return (
     <ul className="divide-y divide-rule">

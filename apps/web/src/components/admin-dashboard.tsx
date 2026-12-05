@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PublicKey } from "@solana/web3.js";
-import { MIN_LIVE_SECS_AT_LAUNCH } from "@backtake/shared";
+import { KIND_LABEL, MIN_LIVE_SECS_AT_LAUNCH, usesPool, type MarketKind } from "@backtake/shared";
+import { submissionQuestion } from "@/lib/submission-text";
 import { connection, explorer, registryReader } from "@/lib/chain";
 import { ago, countdown, fullTime, musdc, shortAddr, shortTime, usd, usdNum } from "@/lib/format";
 import { questionOf, type Take } from "@/lib/takes";
@@ -26,7 +27,9 @@ interface Submission {
   pool: string;
   poolName: string;
   liquidityUsd: number;
+  kind?: MarketKind;
   above: string;
+  upper?: string;
   side: "yes" | "no";
   deadlineTs: number;
   challengeSecs: number;
@@ -485,6 +488,7 @@ function usePoolNow(network: string, pool: string): PoolNow | null | undefined {
   const [p, setP] = useState<PoolNow | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
+    if (!pool) return;
     fetch(`/api/pool?network=${network}&pool=${pool}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((b) => live && setP(b && Number.isFinite(b.priceUsd) ? b : null))
@@ -499,7 +503,7 @@ function usePoolNow(network: string, pool: string): PoolNow | null | undefined {
 const PRE_MARKET_CHOICES = [10, 30, 60, 180, 360, 1440];
 
 function Request({ s, act, now }: { s: Submission; act: (id: string, body: Record<string, unknown>) => Promise<boolean>; now: number }) {
-  const pool = usePoolNow(s.network ?? "solana", s.pool);
+  const pool = usePoolNow(s.network ?? "solana", usesPool(s.kind ?? "above") ? s.pool : "");
   const [editing, setEditing] = useState(false);
   const [quote, setQuote] = useState(s.quote);
   const [above, setAbove] = useState(s.above);
@@ -511,6 +515,7 @@ function Request({ s, act, now }: { s: Submission; act: (id: string, body: Recor
   const challengeSecs = editing ? mins * 60 : s.challengeSecs;
   const ok = fits(s, challengeSecs, now);
   const line = Number(editing ? above : s.above);
+  const minLiq = s.kind === "hit-high" || s.kind === "hit-low" ? 500_000 : 50_000;
   const gap = pool && line > 0 ? (line - pool.priceUsd) / pool.priceUsd : null;
   const choices = [...new Set([...PRE_MARKET_CHOICES, Math.round(s.challengeSecs / 60)])].sort((a, b) => a - b);
 
@@ -525,10 +530,10 @@ function Request({ s, act, now }: { s: Submission; act: (id: string, body: Recor
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-lg font-medium">
-            Will {s.asset} be above ${s.above} on {shortTime(s.deadlineTs)}?
+            {submissionQuestion(s)}
           </p>
           <p className="mt-1 text-sm text-paper-2">
-            @{s.handle} says <span className={s.side === "yes" ? "text-back" : "text-fade"}>{s.side === "yes" ? "Yes" : "No"}</span> · {s.poolName} ·{" "}
+            {KIND_LABEL[s.kind ?? "above"]} · @{s.handle} says <span className={s.side === "yes" ? "text-back" : "text-fade"}>{s.side === "yes" ? "Yes" : "No"}</span> · {s.poolName} ·{" "}
             {Math.round(s.challengeSecs / 60)} min pre-market · {s.windowSecs / 60} min resolution average
           </p>
           <p className="mt-2">
@@ -568,16 +573,22 @@ function Request({ s, act, now }: { s: Submission; act: (id: string, body: Recor
         <div className="text-sm">
           <p className="label">Checks</p>
           <ul className="mt-2 space-y-1.5">
-            <Check ok={pool ? pool.liquidityUsd >= 50_000 : null}>
-              Pool liquidity {pool ? usdNum(pool.liquidityUsd) : pool === null ? "unavailable" : "…"} (minimum $50,000)
-            </Check>
-            <Check ok={gap === null ? null : Math.abs(gap) <= 0.25}>
-              {gap === null
-                ? pool === null
-                  ? "Current price unavailable"
-                  : "Reading the current price…"
-                : `${s.asset} is ${usdNum(pool!.priceUsd)} now, the line is ${Math.abs(gap * 100).toFixed(1)}% ${gap >= 0 ? "above" : "below"} it`}
-            </Check>
+            {usesPool(s.kind ?? "above") ? (
+              <>
+                <Check ok={pool ? pool.liquidityUsd >= minLiq : null}>
+                  Pool liquidity {pool ? usdNum(pool.liquidityUsd) : pool === null ? "unavailable" : "…"} (minimum {usdNum(minLiq)})
+                </Check>
+                <Check ok={gap === null ? null : Math.abs(gap) <= 0.25}>
+                  {gap === null
+                    ? pool === null
+                      ? "Current price unavailable"
+                      : "Reading the current price…"
+                    : `${s.asset} is ${usdNum(pool!.priceUsd)} now, the line is ${Math.abs(gap * 100).toFixed(1)}% ${gap >= 0 ? "above" : "below"} it`}
+                </Check>
+              </>
+            ) : (
+              <Check ok={null}>Resolves on CoinGecko {s.kind === "fear-greed" ? "Fear & Greed index" : "aggregated coin prices"}; no pool to check</Check>
+            )}
             <Check ok={ok}>
               {ok
                 ? `Approved now, the pre-market ends about ${shortTime(now + 60 + challengeSecs)}`
@@ -785,7 +796,7 @@ function DecidedTable({ rows }: { rows: Submission[] }) {
         <li key={s.id} className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm">
           <div className="min-w-0">
             <p>
-              {s.asset} above ${s.above} · @{s.handle} says {s.side === "yes" ? "Yes" : "No"}
+              {submissionQuestion(s)} · @{s.handle} says {s.side === "yes" ? "Yes" : "No"}
             </p>
             <p className="mt-0.5 text-xs text-paper-3">
               {s.reviewedBy ? `${s.reviewedBy === "token" ? "review token" : s.reviewedBy}` : "reviewer not recorded"}

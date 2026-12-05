@@ -6,7 +6,7 @@
 
 import { BN } from "@anchor-lang/core";
 import { PublicKey } from "@solana/web3.js";
-import { MIN_LIVE_SECS_AT_LAUNCH, parsePrice, termsHash, termsQuestion, type Terms } from "@backtake/shared";
+import { MIN_LIVE_SECS_AT_LAUNCH, parsePrice, partsOf, sourceToChain, termsHash, termsQuestion, usesPool, type MarketKind, type Price, type Terms } from "@backtake/shared";
 import { curator, fetchVault, pmAmm, registry, resolver } from "./env";
 import { configPda, priceToChain, takePda } from "./registry";
 import { poolInfo, publicEvidenceUrl } from "./price-source";
@@ -18,8 +18,12 @@ export interface OpenTakeInput {
   asset: string;
   network: string;
   pool: string;
-  /** Plain decimal threshold, e.g. "67.5". */
+  /** Market type; "above" when absent (every market before types existed). */
+  kind?: MarketKind;
+  /** Plain decimal threshold, e.g. "67.5": the line, the lower edge of a range, or the index level. */
   above: string;
+  /** Upper edge of a "range" market. */
+  upper?: string;
   deadlineTs: number;
   challengeSecs: number;
   windowSecs: number;
@@ -45,6 +49,7 @@ export interface OpenedTake {
  * Returns the normalised handle and the parsed threshold.
  */
 export function validateTake(i: OpenTakeInput, now = Math.floor(Date.now() / 1000)) {
+  const kind = i.kind ?? "above";
   const int = (name: string, n: number) => {
     if (!Number.isInteger(n) || n <= 0) throw new Error(`${name} must be a positive whole number, got "${n}"`);
   };
@@ -70,10 +75,25 @@ export function validateTake(i: OpenTakeInput, now = Math.floor(Date.now() / 100
   for (const [name, value, max] of limits) {
     if (Buffer.byteLength(value) > max) throw new Error(`${name} is ${Buffer.byteLength(value)} bytes; the registry allows ${max}`);
   }
-  const evidenceUrl = publicEvidenceUrl(i.network, i.pool, i.deadlineTs, i.windowSecs);
-  if (evidenceUrl.length > 200) throw new Error(`evidence URL would be ${evidenceUrl.length} bytes; the registry allows 200`);
+  if (usesPool(kind)) {
+    const evidenceUrl = publicEvidenceUrl(i.network, i.pool, i.deadlineTs, i.windowSecs);
+    if (evidenceUrl.length > 200) throw new Error(`evidence URL would be ${evidenceUrl.length} bytes; the registry allows 200`);
+  }
+  if (kind === "fear-greed") {
+    // The index is one value per UTC day, so the market ends when a day does.
+    if (i.deadlineTs % 86400 !== 0) throw new Error("a Fear & Greed market's deadline must be 00:00 UTC (the end of the day it is about)");
+    if (!/^\d{1,2}$/.test(i.above) || Number(i.above) < 1 || Number(i.above) > 99) throw new Error("the index level must be a whole number from 1 to 99");
+  }
+  if (kind === "outperform" && !/^[a-z0-9-]+,[a-z0-9-]+$/.test(i.pool)) throw new Error('an outperform market needs two CoinGecko coin ids, like "solana,ethereum"');
 
   const threshold = parsePrice(i.above);
+  let upper: Price | undefined;
+  if (kind === "range") {
+    if (!i.upper) throw new Error("a range market needs an upper line");
+    upper = parsePrice(i.upper);
+    if (upper.mantissa.toString().length > 8) throw new Error(`upper line ${i.upper} has more than 8 significant digits`);
+    if (!(Number(i.upper) > Number(i.above))) throw new Error("the upper line must be above the lower line");
+  }
   // The resolver records the observed mean to 10 significant digits, so a threshold with more digits
   // than that would be decided by rounding rather than by the price.
   if (threshold.mantissa.toString().length > 8) throw new Error(`threshold ${i.above} has more than 8 significant digits`);
@@ -83,11 +103,11 @@ export function validateTake(i: OpenTakeInput, now = Math.floor(Date.now() / 100
   if (liveSecs < MIN_LIVE_SECS_AT_LAUNCH + 60) {
     throw new Error(`live trading would last ${liveSecs}s; need at least ${MIN_LIVE_SECS_AT_LAUNCH + 60}s. Move the deadline or shorten the challenge.`);
   }
-  return { handle, threshold };
+  return { handle, threshold, upper, kind };
 }
 
 /** Pool checks against CoinGecko: enough liquidity, and the asset is the pool's base token. */
-export async function checkPool(i: Pick<OpenTakeInput, "network" | "pool" | "asset" | "minLiquidity">) {
+export async function checkPool(i: Pick<OpenTakeInput, "network" | "pool" | "asset" | "minLiquidity" | "kind">) {
   // A thin pool can be pushed across the threshold at the deadline by someone holding a side.
   const pool = await poolInfo(i.network, i.pool);
   if (pool.liquidityUsd < i.minLiquidity) {
@@ -102,8 +122,10 @@ export async function checkPool(i: Pick<OpenTakeInput, "network" | "pool" | "ass
 }
 
 export async function openTake(i: OpenTakeInput): Promise<OpenedTake> {
-  const { handle, threshold } = validateTake(i);
-  await checkPool(i);
+  const { handle, threshold, upper, kind } = validateTake(i);
+  // A single wick decides a "hit" market, so it needs a much deeper pool.
+  if (usesPool(kind)) await checkPool({ ...i, minLiquidity: kind === "hit-high" || kind === "hit-low" ? Math.max(i.minLiquidity, 500_000) : i.minLiquidity });
+  const { source, comparator } = partsOf(kind);
 
   const tradingEndTarget = i.deadlineTs - i.windowSecs;
   const deadlineLabel = new Date(i.deadlineTs * 1000).toISOString().slice(5, 16).replace("T", " ");
@@ -140,10 +162,11 @@ export async function openTake(i: OpenTakeInput): Promise<OpenedTake> {
     asset: i.asset,
     network: i.network,
     pool: i.pool,
-    comparator: "above",
+    comparator,
     threshold,
+    ...(upper ? { upper } : {}),
     observationWindowSecs: i.windowSecs,
-    priceSource: "coingecko-onchain-ohlcv",
+    priceSource: source,
     commitEndTs,
     deadlineTs: i.deadlineTs,
   };
@@ -159,10 +182,10 @@ export async function openTake(i: OpenTakeInput): Promise<OpenedTake> {
       assetSymbol: terms.asset,
       network: terms.network,
       pool: terms.pool,
-      comparator: { above: {} },
+      comparator: comparator === "between" ? { between: { upper: priceToChain(upper!) } } : comparator === "below" ? { below: {} } : { above: {} },
       threshold: priceToChain(threshold),
       observationWindowSecs: i.windowSecs,
-      priceSource: { coinGeckoOnchainOhlcv: {} },
+      priceSource: sourceToChain(source) as never,
       commitEndTs: new BN(commitEndTs),
       deadlineTs: new BN(i.deadlineTs),
       termsHash: Array.from(termsHash(terms)),

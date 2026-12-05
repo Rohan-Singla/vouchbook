@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import type { MarketKind } from "@backtake/shared";
 import type { XPost } from "./x";
 
 export type SubmissionStatus = "pending" | "approved" | "listed" | "rejected" | "failed";
@@ -24,7 +25,11 @@ export interface Submission {
   pool: string;
   poolName: string;
   liquidityUsd: number;
+  /** Market type; "above" when absent (submissions from before types existed). */
+  kind?: MarketKind;
   above: string;
+  /** Upper line of a range market. */
+  upper?: string;
   side: "yes" | "no";
   deadlineTs: number;
   challengeSecs: number;
