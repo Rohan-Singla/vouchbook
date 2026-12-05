@@ -39,9 +39,11 @@ const EVIDENCE_DIR = resolve(import.meta.dirname, "../evidence");
 // Identifies this process in keeper_jobs leases, so several keepers can run side by side, even on one
 // host. A restart frees what its dead predecessor on this host held (releaseDeadLeases). Where
 // hostnames or pids repeat across machines (containers that are all pid 1, cloned VMs), set a unique
-// KEEPER_ID per keeper; the pid-based release is then skipped.
+// KEEPER_ID per keeper. Its owners carry an "id:" prefix so they can never look like a hostname, and
+// nothing releases them early: liveness cannot be checked across machines, so a restart under a
+// KEEPER_ID waits out LEASE_SECS rather than risk two processes stepping one market.
 const KEEPER_ID = process.env.KEEPER_ID;
-const OWNER = `${KEEPER_ID ?? hostname()}:${process.pid}`;
+const OWNER = KEEPER_ID ? `id:${KEEPER_ID}:${process.pid}` : `${hostname()}:${process.pid}`;
 // A lease is renewed only when the sequential tick reaches its market again, which can take a whole
 // tick of devnet transactions plus TICK_MS, so it needs a wide margin.
 const LEASE_SECS = 120;
@@ -360,20 +362,12 @@ async function openApproved() {
 }
 
 /**
- * Leases held by this keeper's earlier processes (a restart): released, so it does not wait out
- * LEASE_SECS on its own markets. With KEEPER_ID, which names one keeper, any other pid under that
- * id is a predecessor. Without it, same-host owners whose pid is gone are. Other keepers' leases
- * are never touched.
+ * Leases held by keepers on this host whose process is gone (a restart): released, so this keeper
+ * does not wait out LEASE_SECS on its own markets. Only same-host pids can be checked for life, so
+ * KEEPER_ID keepers release nothing (see OWNER). Other keepers' leases are never touched.
  */
 async function releaseDeadLeases() {
-  if (KEEPER_ID) {
-    const released = await pg()`
-      UPDATE keeper_jobs SET lease_until = NULL
-      WHERE lease_until > now() AND starts_with(lease_owner, ${`${KEEPER_ID}:`}) AND lease_owner <> ${OWNER}
-      RETURNING take_id`;
-    if (released.length) out(`released ${released.length} leases of earlier ${KEEPER_ID} processes`);
-    return;
-  }
+  if (KEEPER_ID) return;
   const host = `${hostname()}:`;
   const rows = await pg()`
     SELECT DISTINCT lease_owner FROM keeper_jobs
