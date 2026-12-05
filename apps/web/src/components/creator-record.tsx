@@ -1,7 +1,7 @@
 "use client";
 import { use, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { payout } from "@/lib/portfolio";
+import { useLeaderboard } from "@/lib/leaderboard";
 import type { Take } from "@/lib/takes";
 import { useTakes } from "@/lib/use-takes";
 import { signed } from "@/lib/format";
@@ -45,6 +45,8 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
   }, [ids]);
 
   const s = useMemo(() => (mine ? stats(mine) : null), [mine]);
+  const { data: board } = useLeaderboard(handle);
+  const score = board?.creator ?? null;
   const { profile: x, loaded: xLoaded } = useProfile(handle);
   const profile = x ?? posts?.find((p) => p.author.handle.toLowerCase() === handle.toLowerCase())?.author ?? null;
   const reach = posts && posts.length
@@ -83,7 +85,7 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
 
       <section className="mt-8">
         <h2 className="label">Track record on Vouchbook</h2>
-        <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule md:grid-cols-4">
+        <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule md:grid-cols-5">
           <Tile k="Calls listed" v={s ? String(s.listed) : "…"} hint={s ? `${s.open} open now` : undefined} />
           <Tile
             k="Hit rate"
@@ -92,14 +94,20 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
           />
           <Tile
             k="Market confidence"
-            v={s?.avgConfidence !== null && s ? `${Math.round(s.avgConfidence! * 100)}%` : "n/a"}
-            hint="average odds the market gave them at launch"
+            v={score?.avgConfidence != null ? `${Math.round(score.avgConfidence * 100)}%` : score ? "n/a" : "…"}
+            hint="average chance the market gave them when trading opened"
           />
           <Tile
-            k="Backing them returned"
-            v={s && s.settledWithStakes ? signed(s.backersNet) : "n/a"}
-            hint="mUSDC to everyone who backed them, resolved calls"
-            tone={s && s.settledWithStakes ? (s.backersNet >= 0 ? "up" : "down") : undefined}
+            k="Backers won"
+            v={score ? (score.backers.spent ? signed(score.backers.net) : "n/a") : "…"}
+            hint={score?.backers.spent ? `${score.backers.wallets} wallets paid in ${Math.round(score.backers.spent)} mUSDC` : "finished markets, orders and trades"}
+            tone={score?.backers.spent ? (score.backers.net >= 0 ? "up" : "down") : undefined}
+          />
+          <Tile
+            k="Faders won"
+            v={score ? (score.faders.spent ? signed(score.faders.net) : "n/a") : "…"}
+            hint={score?.faders.spent ? `${score.faders.wallets} wallets bet against them` : "the other side of the same markets"}
+            tone={score?.faders.spent ? (score.faders.net >= 0 ? "up" : "down") : undefined}
           />
         </dl>
       </section>
@@ -178,20 +186,6 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
 function stats(takes: Take[]) {
   const settled = takes.filter((t) => t.resolution);
   const called = settled.filter((t) => t.resolution!.outcome === t.creatorSide).length;
-  // The launch price is the stake-implied YES odds; turn it into "creator right".
-  const launched = takes.filter((t) => t.vault.launched);
-  const avgConfidence = launched.length
-    ? launched.reduce((n, t) => {
-        const yes = t.vault.priceBps / 10_000;
-        return n + (t.creatorSide === "yes" ? yes : 1 - yes);
-      }, 0) / launched.length
-    : null;
-  // What backing the creator returned: settled stakes paid out under the vault's rule.
-  const withStakes = settled.filter((t) => t.vault.settled && t.backTotal > 0);
-  const backersNet = withStakes.reduce((n, t) => {
-    const right = t.resolution!.outcome === t.creatorSide;
-    return n + (right ? payout(t.vault.payoutPool.toNumber() / 1e6, t.backTotal, t.backTotal) : 0) - t.backTotal;
-  }, 0);
 
   const by = new Map<string, { asset: string; calls: number; settled: number; called: number; staked: number }>();
   for (const t of takes) {
@@ -209,9 +203,6 @@ function stats(takes: Take[]) {
     open: takes.filter((t) => ["challenge", "launching", "live", "observing", "resolving"].includes(t.phase)).length,
     settled: settled.length,
     called,
-    avgConfidence,
-    settledWithStakes: withStakes.length,
-    backersNet,
     byAsset: [...by.values()].sort((a, b) => b.calls - a.calls),
   };
 }

@@ -16,6 +16,7 @@ const routes: Record<string, () => Promise<RouteModule>> = {
   "/api/flows": () => import("./routes/flows"),
   "/api/fng": () => import("./routes/fng"),
   "/api/fund": () => import("./routes/fund"),
+  "/api/leaderboard": () => import("./routes/leaderboard"),
   "/api/majors": () => import("./routes/majors"),
   "/api/markets": () => import("./routes/markets"),
   "/api/moderation": () => import("./routes/moderation"),

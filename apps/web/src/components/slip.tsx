@@ -1,4 +1,5 @@
 "use client";
+import { useConnectWallet } from "./connect-wallet";
 import { sideText } from "@/lib/market-text";
 import { useMemo, useState } from "react";
 import { mapAnchorError, type SwapDirection } from "@pm-amm/sdk";
@@ -18,6 +19,7 @@ const CHIPS = [5, 10, 25, 50];
 
 export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onDone: () => void; initialAction?: Action }) {
   const wallet = useWallet();
+  const connectWallet = useConnectWallet();
   const { pos, refresh: refreshPos } = usePosition(take, wallet.publicKey);
   const [action, setAction] = useState<Action>(initialAction);
   const [amount, setAmount] = useState("10");
@@ -138,11 +140,10 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
 
           {wallet.status === "none" ? (
             <button
-              onClick={wallet.canLogin ? wallet.login : undefined}
-              disabled={!wallet.canLogin}
-              className="mt-5 w-full rounded-[2px] bg-paper py-3 text-sm font-semibold text-ink disabled:opacity-40"
+              onClick={connectWallet}
+              className="mt-5 w-full rounded-[2px] bg-paper py-3 text-sm font-semibold text-ink"
             >
-              {wallet.canLogin ? "Log in to trade" : "Connect a wallet to trade"}
+              Connect wallet to trade
             </button>
           ) : (
             <button

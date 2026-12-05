@@ -1,4 +1,5 @@
 "use client";
+import { useConnectWallet } from "./connect-wallet";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { mapAnchorError } from "@pm-amm/sdk";
 import type { Activity } from "@/lib/activity";
@@ -507,16 +508,11 @@ function Glyph({ d, filled = false }: { d: string; filled?: boolean }) {
 
 function NoWallet() {
   const wallet = useWallet();
+  const connectWallet = useConnectWallet();
   if (wallet.status !== "none") return <p className="py-4 text-sm text-paper-2">Your wallet is still loading.</p>;
   return (
     <p className="py-4 text-sm text-paper-2">
-      {wallet.canLogin ? (
-        <>
-          <button onClick={wallet.login} className="underline underline-offset-2">Log in</button> or connect a wallet to trade and see your position.
-        </>
-      ) : (
-        "Connect a wallet to trade and see your position."
-      )}
+      <button onClick={connectWallet} className="underline underline-offset-2">Connect a wallet</button> to trade and see your position.
     </p>
   );
 }

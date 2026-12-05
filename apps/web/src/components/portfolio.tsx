@@ -1,4 +1,5 @@
 "use client";
+import { useConnectWallet } from "./connect-wallet";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useTakes } from "@/lib/use-takes";
@@ -27,6 +28,7 @@ const OPEN = ["challenge", "launching", "live", "observing", "resolving"];
 export function Portfolio() {
   const { takes } = useTakes();
   const wallet = useWallet();
+  const connectWallet = useConnectWallet();
   const { publicKey } = wallet;
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -75,15 +77,11 @@ export function Portfolio() {
     return (
       <div className="max-w-xl">
         <p className="text-sm leading-relaxed text-paper-2">
-          {wallet.canLogin
-            ? "Log in with X to get a devnet wallet with test mUSDC, or connect your own wallet from the menu at the top. Your positions show up here."
-            : "Connect a browser wallet from the menu at the top to see your positions here."}
+          Connect a wallet to see your positions here. No wallet? You can create one with your X account.
         </p>
-        {wallet.canLogin && (
-          <button onClick={wallet.login} className="mt-4 rounded-[4px] bg-paper px-4 py-2 text-sm font-semibold text-ink">
-            Log in to trade
-          </button>
-        )}
+        <button onClick={connectWallet} className="mt-4 rounded-[4px] bg-paper px-4 py-2 text-sm font-semibold text-ink">
+          Connect wallet
+        </button>
       </div>
     );
   }

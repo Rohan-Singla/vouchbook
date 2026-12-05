@@ -2,10 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useWallet } from "@/lib/wallet";
 import { shortAddr } from "@/lib/format";
+import { useConnectWallet } from "./connect-wallet";
 
-/** Header wallet: balance and address, with a menu to log in for the built-in wallet or connect a browser wallet. */
+/** Header wallet: "Connect wallet" until one is connected, then balance and address with a menu. */
 export function WalletChip() {
   const w = useWallet();
+  const connect = useConnectWallet();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -21,7 +23,7 @@ export function WalletChip() {
   const addr = w.publicKey?.toBase58();
   const label =
     w.status === "none" ? (
-      <span className="text-paper">{w.canLogin ? "Log in to trade" : "Connect a wallet"}</span>
+      <span className="text-paper">Connect wallet</span>
     ) : w.status === "error" ? (
       <span className="text-fade">wallet error</span>
     ) : !addr || w.status !== "ready" ? (
@@ -37,7 +39,7 @@ export function WalletChip() {
   return (
     <div ref={ref} className="relative">
       <button
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => (w.status === "none" ? connect() : setOpen((o) => !o))}
         aria-expanded={open}
         className="num flex items-center gap-2.5 rounded-[3px] border border-rule px-2.5 py-1.5 text-xs text-paper-2 hover:border-paper-3"
       >
