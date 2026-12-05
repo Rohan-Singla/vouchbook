@@ -84,7 +84,12 @@ const toInput = (ts: number) => {
 export function SubmitForm() {
   const { publicKey } = useWallet();
   const x = useXLogin();
+  // "Make it a market" links from the landing page pass the post along.
   const [link, setLink] = useState("");
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search).get("post");
+    if (p) setLink(p);
+  }, []);
   const [post, setPost] = useState<Post | null>(null);
   const [postError, setPostError] = useState<string | null>(null);
   const [quote, setQuote] = useState("");

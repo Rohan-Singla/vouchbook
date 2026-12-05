@@ -21,6 +21,7 @@ import { BookmarkButton } from "./prefs-ui";
 import { ShareLink } from "./share-link";
 import { ResolutionCard } from "./resolution-card";
 import { NewsList, useNews } from "./news-list";
+import { XPostCard } from "./x-post";
 import { marketText } from "@/lib/share";
 import { Receipt } from "./receipt";
 import { CreatorPanel } from "./creator-chip";
@@ -97,20 +98,14 @@ function TakeBody({ take, takes, refresh, initial }: { take: Take; takes: Take[]
         <div className="min-w-0 space-y-8 lg:col-span-8">
           {take.resolution && <Receipt take={take} />}
 
+          <section>
+            <h2 className="label mb-3">The call this market is on</h2>
+            <XPostCard url={take.postUrl} fallback={{ handle: take.handle, text: take.quote || `${claimText(take)}.` }} />
+          </section>
+
           <MarketCharts take={take} activity={activity} />
           <OddsBreakdown take={take} />
 
-          <figure className="border-l-2 border-back/60 pl-5">
-            <blockquote className="font-serif text-[26px] italic leading-[1.2] md:text-[32px]">
-              “{take.quote || `${claimText(take)}.`}”
-            </blockquote>
-            <figcaption className="label mt-3 flex flex-wrap gap-x-3">
-              <span>@{take.handle} on X</span>
-              <a href={take.postUrl} target="_blank" rel="noreferrer" className="hover:text-paper-2">
-                View the post ↗
-              </a>
-            </figcaption>
-          </figure>
 
           <Timeline take={take} />
           <Rules take={take} />

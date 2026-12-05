@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { FeaturedMarket, LandingStats } from "@/components/landing-live";
 import { Markets } from "@/components/markets";
+import { CallsWall } from "@/components/calls-wall";
 
 // Rendered client-side from chain data; see app/layout.tsx.
 export const instant = false;
@@ -58,7 +59,23 @@ export default function Landing() {
 
       <LandingStats />
 
-      <section id="how" className="scroll-mt-8 py-20">
+      <section className="py-20">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-semibold tracking-tight">Calls on X, every day</h2>
+            <p className="mt-2 max-w-xl text-sm text-paper-2">
+              People post price targets all the time and rarely answer for them. Any of these can become a market with a deadline,
+              settled by CoinGecko data.
+            </p>
+          </div>
+          <Link href="/create" className="text-sm text-paper-2 hover:text-paper">
+            Paste your own →
+          </Link>
+        </div>
+        <CallsWall />
+      </section>
+
+      <section id="how" className="scroll-mt-8 border-t border-rule py-20">
         <h2 className="text-2xl font-semibold tracking-tight">How it works</h2>
         <ol className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(([t, d], i) => (
