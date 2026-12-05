@@ -1,5 +1,5 @@
 // Dev helper: stake on a take's bet vault from a local test wallet.
-//   pnpm dev:commit <takeId> <wallet-name> <yes|no> <amount>
+//   bun run dev:commit <takeId> <wallet-name> <yes|no> <amount>
 import { loadKeypair, pmAmm, registry } from "./env";
 import { takePda } from "./registry";
 
