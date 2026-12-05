@@ -9,7 +9,7 @@ services:
       POSTGRES_USER: vouch
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vouch-local}
       POSTGRES_DB: vouchbook
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     volumes: [pg:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "vouch", "-d", "vouchbook"]
@@ -23,7 +23,7 @@ services:
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-vouch-local}
       CLICKHOUSE_DB: vouchbook
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
-    ports: ["8123:8123"]
+    ports: ["127.0.0.1:8123:8123"]
     volumes: [ch:/var/lib/clickhouse]
     ulimits:
       nofile: { soft: 262144, hard: 262144 }
@@ -35,7 +35,7 @@ services:
   valkey:
     image: valkey/valkey:8
     command: ["valkey-server", "--appendonly", "yes"]
-    ports: ["6379:6379"]
+    ports: ["127.0.0.1:6379:6379"]
     volumes: [valkey:/data]
 
   redpanda:
@@ -47,7 +47,7 @@ services:
       - --memory 1G
       - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
       - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
-    ports: ["19092:19092", "9644:9644"]
+    ports: ["127.0.0.1:19092:19092", "127.0.0.1:9644:9644"]
     volumes: [redpanda:/var/lib/redpanda/data]
     healthcheck:
       test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy"]

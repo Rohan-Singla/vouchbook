@@ -237,6 +237,8 @@ infra/                    docker-compose for the local data stack
 spikes/bet-vault/         the first end-to-end devnet run of a bet vault (exploration code)
 ARCHITECTURE.md           programs, market lifecycle, and the decisions behind them
 docs/SYSTEM_DESIGN.md     backend design: what lives on chain, in Postgres, ClickHouse, Valkey and Redpanda
+docs/TESTING.md           hands-on test guide with what to expect at each step
+docs/DEPLOY.md            deploying for $0: Vercel for the web and docs, one Oracle free VM for the rest
 brand.md                  design brief: palette, type, do and don't
 ```
 
