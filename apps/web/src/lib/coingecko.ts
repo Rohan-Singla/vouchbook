@@ -12,4 +12,14 @@ export async function cg(path: string): Promise<unknown> {
   return res.json();
 }
 
+/** CoinGecko's main API (news, global data, coin prices). These need the paid key. */
+export async function cgMain(path: string): Promise<unknown> {
+  if (!KEY) throw new Error("this needs a CoinGecko API key");
+  const res = await fetch(`https://pro-api.coingecko.com/api/v3${path}`, {
+    headers: { accept: "application/json", "x-cg-pro-api-key": KEY },
+  });
+  if (!res.ok) throw new Error(`CoinGecko ${res.status}`);
+  return res.json();
+}
+
 export const safeSegment = (s: string) => /^[A-Za-z0-9_-]{1,64}$/.test(s);

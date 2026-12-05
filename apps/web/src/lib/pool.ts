@@ -9,6 +9,8 @@ export interface PoolInfo {
   volume24hUsd?: number;
   change24h?: number;
   imageUrl?: string | null;
+  /** CoinGecko coin id of the pool's base token, e.g. "solana". */
+  coinId?: string | null;
 }
 
 // Many cards share a pool: one request per pool per page load.

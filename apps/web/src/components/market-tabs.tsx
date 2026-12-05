@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { mapAnchorError } from "@pm-amm/sdk";
 import type { Activity } from "@/lib/activity";
 import { explorer } from "@/lib/chain";
@@ -10,18 +10,40 @@ import { fetchChallengers, usePosition } from "@/lib/position";
 import { sideFor, type Take } from "@/lib/takes";
 import { useNow } from "@/lib/use-takes";
 import { useWallet } from "@/lib/wallet";
+import { adminHeaders, useIsAdmin } from "@/lib/use-admin";
+import { useXLogin } from "@/lib/x-login";
 
-type Tab = "activity" | "position" | "history" | "orders";
+type Tab = "discussion" | "activity" | "position" | "history" | "orders";
+
+interface Comment {
+  id: string;
+  takeId: number;
+  at: number;
+  handle: string;
+  avatar: string | null;
+  text: string;
+}
 
 /** The bottom of a market page: what everyone did, what you hold, what you did, who took a side. */
 export function MarketTabs({ take, activity, onDone }: { take: Take; activity: Activity[] | null; onDone: () => void }) {
   const wallet = useWallet();
   const me = wallet.publicKey?.toBase58() ?? null;
   const mine = useMemo(() => (activity && me ? activity.filter((r) => r.wallet === me) : null), [activity, me]);
-  const [tab, setTab] = useState<Tab>("activity");
+  const [tab, setTab] = useState<Tab>("discussion");
+  const [comments, setComments] = useState<Comment[] | null>(null);
+  const loadComments = useCallback(async () => {
+    const r = await fetch(`/api/comments?takeId=${take.id}`).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (r) setComments(r.comments);
+  }, [take.id]);
+  useEffect(() => {
+    loadComments();
+    const t = setInterval(() => document.visibilityState === "visible" && loadComments(), 20_000);
+    return () => clearInterval(t);
+  }, [loadComments]);
   const trades = activity?.filter((r) => r.wallet).length ?? null;
 
   const tabs: [Tab, string, number | null][] = [
+    ["discussion", "Discussion", comments?.length ?? null],
     ["activity", "Activity", trades],
     ["position", "Your position", null],
     ["history", "Your history", mine?.length ?? null],
@@ -45,6 +67,7 @@ export function MarketTabs({ take, activity, onDone }: { take: Take; activity: A
         ))}
       </div>
       <div className="mt-2">
+        {tab === "discussion" && <Discussion take={take} comments={comments} activity={activity} me={me} reload={loadComments} />}
         {tab === "activity" && <Feed take={take} rows={activity} me={me} empty="No orders or trades yet." />}
         {tab === "position" && <YourPosition take={take} history={mine} onDone={onDone} />}
         {tab === "history" && (me ? <Feed take={take} rows={mine} me={me} empty="You have not traded this market from this wallet." /> : <p className="py-4 text-sm text-paper-2">Your wallet is still loading.</p>)}
@@ -269,5 +292,133 @@ function Orders({ take, me }: { take: Take; me: string | null }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Comments from X-verified accounts, with the market's orders and trades woven in by time. */
+function Discussion({ take, comments, activity, me, reload }: { take: Take; comments: Comment[] | null; activity: Activity[] | null; me: string | null; reload: () => Promise<void> }) {
+  const x = useXLogin();
+  const admin = useIsAdmin();
+  const now = useNow();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showTrades, setShowTrades] = useState(true);
+
+  type Item = { at: number; comment?: Comment; act?: Activity };
+  const items: Item[] = [
+    ...(comments ?? []).map((c) => ({ at: c.at, comment: c })),
+    ...(showTrades ? (activity ?? []).filter((a) => a.kind === "order" || a.kind === "buy" || a.kind === "sell" || a.kind === "launch" || a.kind === "resolve") : []).map((a) => ({ at: a.ts, act: a })),
+  ].sort((a, b) => b.at - a.at);
+
+  const post = async () => {
+    setBusy(true);
+    setError(null);
+    const res = await fetch("/api/comments", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(x.idToken ? { "privy-id-token": x.idToken } : {}) },
+      body: JSON.stringify({ takeId: take.id, text, avatar: x.avatar }),
+    }).catch(() => null);
+    const body = res ? await res.json().catch(() => ({})) : { error: "could not reach the server" };
+    if (res?.ok) {
+      setText("");
+      await reload();
+    } else setError(body.error ?? "could not post");
+    setBusy(false);
+  };
+
+  const remove = async (id: string) => {
+    if (!window.confirm("Remove this comment for everyone?")) return;
+    await fetch(`/api/comments?id=${id}`, { method: "DELETE", headers: adminHeaders(x.idToken) });
+    await reload();
+  };
+
+  return (
+    <div className="py-2">
+      {!x.enabled ? (
+        <p className="py-2 text-sm text-paper-3">Comments need X login, which is not set up on this server.</p>
+      ) : x.handle ? (
+        <div className="flex gap-3">
+          {x.avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={x.avatar} alt="" width={32} height={32} className="size-8 shrink-0 rounded-full" />
+          ) : (
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink-3 text-xs">{x.handle[0].toUpperCase()}</span>
+          )}
+          <div className="min-w-0 flex-1">
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              rows={2}
+              maxLength={500}
+              placeholder={`Is @${take.handle} right? Say why.`}
+              className="w-full rounded-[4px] border border-rule bg-ink px-3 py-2 text-sm outline-none focus:border-paper-3"
+            />
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <span className="text-xs text-paper-3">Posting as @{x.handle} · {500 - text.length} left</span>
+              <button disabled={busy || !text.trim()} onClick={post} className="rounded-[4px] bg-paper px-3 py-1.5 text-xs font-semibold text-ink disabled:opacity-40">
+                {busy ? "Posting…" : "Post"}
+              </button>
+            </div>
+            {error && <p className="mt-1 text-xs text-fade">{error}</p>}
+          </div>
+        </div>
+      ) : (
+        <p className="py-2 text-sm text-paper-2">
+          <button onClick={x.login} className="text-paper underline underline-offset-2">
+            Log in with X
+          </button>{" "}
+          to join the discussion. Every comment is tied to a real X account.
+        </p>
+      )}
+
+      <label className="label mt-4 flex items-center gap-2">
+        <input type="checkbox" checked={showTrades} onChange={(e) => setShowTrades(e.target.checked)} />
+        Show orders and trades
+      </label>
+
+      {!comments ? (
+        <p className="label py-4">Loading…</p>
+      ) : items.length === 0 ? (
+        <p className="py-4 text-sm text-paper-2">Quiet so far. Start it.</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-rule">
+          {items.slice(0, 60).map((it, i) =>
+            it.comment ? (
+              <li key={it.comment.id} className="flex gap-3 py-3">
+                {it.comment.avatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={it.comment.avatar} alt="" width={32} height={32} className="size-8 shrink-0 rounded-full" />
+                ) : (
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink-3 text-xs">{it.comment.handle[0].toUpperCase()}</span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
+                    <a href={`https://x.com/${it.comment.handle}`} target="_blank" rel="noreferrer" className="font-medium text-paper hover:underline">
+                      @{it.comment.handle}
+                    </a>
+                    {it.comment.handle.toLowerCase() === take.handle.toLowerCase() && <span className="label text-back">creator</span>}
+                    <span className="num text-xs text-paper-3">{ago(it.comment.at, now)}</span>
+                    {admin && (
+                      <button onClick={() => remove(it.comment!.id)} className="ml-auto text-xs text-fade hover:underline">
+                        Remove
+                      </button>
+                    )}
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-paper-2">{it.comment.text}</p>
+                </div>
+              </li>
+            ) : (
+              <li key={`${it.act!.sig}-${i}`} className="flex items-baseline justify-between gap-4 py-2 pl-11 text-xs text-paper-3">
+                <span className="min-w-0">
+                  {it.act!.wallet ? (it.act!.wallet === me ? "You" : <span className="num">{shortAddr(it.act!.wallet)}</span>) : <span className="label text-sky">Market</span>} {describe(it.act!, take)}
+                </span>
+                <span className="num shrink-0">{ago(it.act!.ts, now)}</span>
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+    </div>
   );
 }

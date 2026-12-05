@@ -9,9 +9,10 @@ export async function GET(req: NextRequest) {
   try {
     const body = (await cg(`/networks/${network}/pools/${pool}?include=dex,base_token`)) as {
       data?: { attributes?: Record<string, unknown>; relationships?: { dex?: { data?: { id?: string } } } };
-      included?: { type?: string; attributes?: { image_url?: string } }[];
+      included?: { type?: string; attributes?: { image_url?: string; coingecko_coin_id?: string | null } }[];
     };
-    const image = body.included?.find((x) => x.type === "token")?.attributes?.image_url;
+    const token = body.included?.find((x) => x.type === "token")?.attributes;
+    const image = token?.image_url;
     const a = body.data?.attributes ?? {};
     return NextResponse.json(
       {
@@ -21,6 +22,7 @@ export async function GET(req: NextRequest) {
         liquidityUsd: Number(a.reserve_in_usd),
         volume24hUsd: Number((a.volume_usd as Record<string, string> | undefined)?.h24),
         change24h: Number((a.price_change_percentage as Record<string, string> | undefined)?.h24),
+        coinId: token?.coingecko_coin_id ?? null,
         imageUrl: image && image !== "missing.png" && image.startsWith("https://") ? image : null,
       },
       { headers: { "cache-control": "public, max-age=300" } },

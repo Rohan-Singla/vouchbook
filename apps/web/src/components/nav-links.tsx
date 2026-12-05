@@ -1,40 +1,15 @@
 "use client";
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useXLogin } from "@/lib/x-login";
+import { useIsAdmin } from "@/lib/use-admin";
 
 const LINKS = [
   ["/markets", "Markets"],
   ["/portfolio", "Portfolio"],
   ["/leaderboard", "Leaderboard"],
+  ["/news", "News"],
   ["/create", "Create market"],
 ] as const;
-
-/** Shows the Admin link only to an allowlisted X login or a browser holding the review token. */
-function useIsAdmin(): boolean {
-  const { idToken } = useXLogin();
-  const [admin, setAdmin] = useState(false);
-  useEffect(() => {
-    let token: string | null = null;
-    try {
-      token = localStorage.getItem("vouchbook-review-token");
-    } catch {}
-    if (!idToken && !token) return setAdmin(false);
-    const headers: Record<string, string> = {};
-    if (idToken) headers["privy-id-token"] = idToken;
-    if (token) headers.authorization = `Bearer ${token}`;
-    let live = true;
-    fetch("/api/admin/me", { headers })
-      .then((r) => r.json())
-      .then((b) => live && setAdmin(!!b.admin))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [idToken]);
-  return admin;
-}
 
 export function NavLinks({ mobile = false }: { mobile?: boolean }) {
   const path = usePathname();

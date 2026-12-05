@@ -18,6 +18,7 @@ import { MarketCard } from "./market-card";
 import { BookmarkButton } from "./prefs-ui";
 import { ShareLink } from "./share-link";
 import { ResolutionCard } from "./resolution-card";
+import { NewsList, useNews } from "./news-list";
 import { marketText } from "@/lib/share";
 import { Receipt } from "./receipt";
 import { CreatorPanel } from "./creator-chip";
@@ -112,6 +113,7 @@ function TakeBody({ take, takes, refresh, initial }: { take: Take; takes: Take[]
           <Timeline take={take} />
           <Rules take={take} />
           <MarketTabs take={take} activity={activity} onDone={refresh} />
+          <MarketNews take={take} />
 
           <details className="group border-t border-rule pt-4">
             <summary className="label flex cursor-pointer list-none items-center justify-between hover:text-paper-2">
@@ -324,6 +326,22 @@ function Related({ take, takes }: { take: Take; takes: Take[] }) {
           <MarketCard key={t.id} take={t} takes={takes} />
         ))}
       </div>
+    </section>
+  );
+}
+
+function MarketNews({ take }: { take: Take }) {
+  const pool = usePool(take.network, take.pool);
+  // undefined until the pool loads; null means this token has no CoinGecko id, so skip the section.
+  const { rows, error } = useNews(pool === null ? undefined : pool.coinId ? pool.coinId : undefined);
+  if (!pool?.coinId) return null;
+  return (
+    <section>
+      <h2 className="label flex justify-between border-b border-rule pb-3">
+        <span>{take.asset} in the news</span>
+        <a href="/news" className="hover:text-paper-2">All news</a>
+      </h2>
+      <NewsList rows={rows} error={error} limit={5} compact />
     </section>
   );
 }
