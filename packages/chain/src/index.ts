@@ -58,10 +58,10 @@ export async function takeCount(): Promise<number> {
 
 /** Raw accounts plus the slot they were read at; getMultipleAccounts caps at 100 keys per call. */
 async function readMany(keys: PublicKey[]) {
-  const out: { data: Buffer | null; slot: number }[] = [];
+  const out: { data: Buffer | null; owner: PublicKey | null; slot: number }[] = [];
   for (let i = 0; i < keys.length; i += 100) {
     const { context, value } = await connection().getMultipleAccountsInfoAndContext(keys.slice(i, i + 100));
-    for (const info of value) out.push({ data: info?.data ?? null, slot: context.slot });
+    for (const info of value) out.push({ data: info?.data ?? null, owner: info?.owner ?? null, slot: context.slot });
   }
   return out;
 }
@@ -80,10 +80,16 @@ export async function fetchTakes(ids?: number[]): Promise<ChainTake[]> {
 
   const pdas = list.map(takePda);
   const takeRaw = await readMany(pdas);
-  const found = takeRaw.flatMap((r, i) => (r.data ? [{ id: list[i], pda: pdas[i], take: regCoder.decode("take", r.data) as TakeAccount, slot: r.slot }] : []));
+  let found = takeRaw.flatMap((r, i) => (r.data ? [{ id: list[i], pda: pdas[i], take: regCoder.decode("take", r.data) as TakeAccount, slot: r.slot }] : []));
   if (found.length === 0) return [];
 
-  const vaultRaw = await readMany(found.map((f) => f.take.betVault));
+  // The registry also accepts markets of the order-book exchange (branch `orderbook`); this
+  // version only runs pm-AMM markets, so those takes are left out.
+  const allVaultRaw = await readMany(found.map((f) => f.take.betVault));
+  const keep = allVaultRaw.map((r) => !r.owner || r.owner.equals(PM_AMM_PROGRAM_ID));
+  found = found.filter((_, i) => keep[i]);
+  const vaultRaw = allVaultRaw.filter((_, i) => keep[i]);
+  if (found.length === 0) return [];
   const vaults = vaultRaw.map((r) => (r.data ? (ammCoder.decode("betVault", r.data) as BetVaultAccount) : null));
   const marketKeys = vaults.map((v) => (v?.launched ? v.market : null));
   const launched = marketKeys.filter((k): k is PublicKey => k !== null);

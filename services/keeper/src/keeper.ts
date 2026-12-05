@@ -19,8 +19,8 @@ import { BN } from "@anchor-lang/core";
 import type { PublicKey } from "@solana/web3.js";
 import { betOddsBps, mapAnchorError, type BetVaultAccount, type MarketAccount } from "@pm-amm/sdk";
 import { pg } from "@backtake/db";
-import { formatPrice, priceFromNumber, sourceFromChain, MIN_LIVE_SECS_AT_LAUNCH, type MarketKind } from "@backtake/shared";
-import { curator, pmAmm, registry, resolver } from "./env";
+import { formatPrice, priceFromNumber, sourceFromChain, MIN_LIVE_SECS_AT_LAUNCH, PM_AMM_PROGRAM_ID, type MarketKind } from "@backtake/shared";
+import { connection, curator, pmAmm, registry, resolver } from "./env";
 import { forgetPages, observe, observeExtreme, observeFearGreed, observeRelative, publicEvidenceUrl, type TakeObserveResult } from "./price-source";
 import { openTake } from "./open-take";
 import { allTakes, configPda, priceFromChain, priceToChain, takePda, variant } from "./registry";
@@ -77,7 +77,11 @@ async function tick() {
   if (takes.length === 0) return;
 
   // Two batched reads per tick, however many takes there are.
-  const vaults = (await amm.program.account.betVault.fetchMultiple(takes.map((t) => t.account.betVault))) as (BetVaultAccount | null)[];
+  // A take on the order-book exchange (branch `orderbook`) has no bet vault; this keeper skips it.
+  const vaultInfos = await connection.getMultipleAccountsInfo(takes.map((t) => t.account.betVault));
+  const vaults = vaultInfos.map((info) =>
+    info?.owner.equals(PM_AMM_PROGRAM_ID) ? (amm.program.coder.accounts.decode("betVault", info.data) as BetVaultAccount) : null,
+  );
   const launched = vaults.filter((v): v is BetVaultAccount => !!v?.launched).map((v) => v.market);
   const markets = launched.length ? ((await amm.program.account.market.fetchMultiple(launched)) as (MarketAccount | null)[]) : [];
   const marketBy = new Map(launched.map((k, i) => [k.toBase58(), markets[i]]));
