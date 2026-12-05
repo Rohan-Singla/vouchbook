@@ -416,8 +416,8 @@ export function SubmitForm() {
                 ))}
               </select>
               <span className="mt-1.5 block text-xs leading-relaxed text-paper-3">
-                Backers and faders fill the market during the pre-market; that money becomes its liquidity. A short one opens sooner but
-                collects less, and if one side gets no orders, everyone is refunded.
+                Backers and faders place orders during the pre-market, and an opening auction fills them at one price when it ends. A
+                short one opens sooner but collects fewer orders.
               </span>
             </label>
             <label className="block">
@@ -428,12 +428,12 @@ export function SubmitForm() {
                 className="mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2 text-sm outline-none focus:border-paper-3"
               >
                 {MIN_TOTALS.map((m) => (
-                  <option key={m} value={m}>{m} mUSDC of pre-market orders</option>
+                  <option key={m} value={m}>{m} mUSDC matched in the opening auction</option>
                 ))}
               </select>
               <span className="mt-1.5 block text-xs leading-relaxed text-paper-3">
-                The market opens only if the pre-market collects at least this much across both sides. Otherwise everyone is refunded,
-                so a thin market cannot be pushed around with a few dollars.
+                The market opens only if the opening auction fills at least this many pairs. Otherwise no order is filled and no money
+                moves, so a thin market cannot be pushed around with a few dollars.
               </span>
             </label>
             {pooled(kind) && kind !== "hit-high" && kind !== "hit-low" && (

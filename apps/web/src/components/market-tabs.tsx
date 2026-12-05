@@ -170,7 +170,7 @@ function describe(r: Activity, take: Take) {
         </>
       );
     case "void":
-      return <>was voided: no usable price, so orders are refunded pro-rata</>;
+      return <>was voided: no usable price, so every share pays 0.5 mUSDC</>;
   }
 }
 

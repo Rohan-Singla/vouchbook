@@ -83,7 +83,7 @@ export function MarketCard({ take, featured = false }: { take: Take; takes?: Tak
           </div>
         ) : (
           <p className="rounded-[8px] bg-ink-3 px-3 py-2.5 text-sm text-paper-2">
-            {take.phase === "refunded" || take.phase === "cancelled" ? "Refunded: every order gets its money back" : take.phase === "void" ? "Voided: no usable price" : "Trading closed, result soon"}
+            {take.phase === "refunded" || take.phase === "cancelled" ? "Did not open: no order was filled" : take.phase === "void" ? "Voided: no usable price" : "Trading closed, result soon"}
           </p>
         )}
       </div>

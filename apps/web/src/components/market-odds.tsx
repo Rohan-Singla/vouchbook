@@ -33,9 +33,9 @@ export function OddsBreakdown({ take }: { take: Take }) {
       pays = stakeIn / (p * 1.02);
       note = "shares at 1 mUSDC each, after the 2% taker fee";
     } else if (take.phase === "challenge") {
-      const mine = a === "back" ? take.backTotal : take.fadeTotal;
-      pays = (stakeIn / (mine + stakeIn)) * (take.backTotal + take.fadeTotal + stakeIn);
-      note = "your share of the pre-market pool if no one else joins";
+      // The opening auction fills at one price and charges no fee.
+      pays = stakeIn / p;
+      note = "shares at 1 mUSDC each if the auction clears at this price; no fee in the pre-market";
     }
     return { a, side, p, pays, note };
   });
@@ -95,9 +95,9 @@ export function OddsBreakdown({ take }: { take: Take }) {
       <p className="mt-2 text-xs leading-relaxed text-paper-3">
         Price is what one share costs in dollars (mUSDC); a winning share pays $1. Payout is what every 1 staked returns if right, your stake included.{" "}
         {take.phase === "challenge"
-          ? `Pre-market pool: ${musdc(take.backTotal)} backing, ${musdc(take.fadeTotal)} fading.`
+          ? `Pre-market orders so far: ${musdc(take.backTotal)} backing, ${musdc(take.fadeTotal)} fading. Everyone who fills pays the one price the opening auction sets.`
           : take.phase === "live"
-            ? "Bigger orders move the price, so the last share costs more than the first."
+            ? "Live prices are the order book's; a big order can fill partly at worse prices further down the book."
             : ""}
       </p>
     </section>

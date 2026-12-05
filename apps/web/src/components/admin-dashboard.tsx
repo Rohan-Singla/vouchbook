@@ -159,7 +159,7 @@ export function AdminDashboard() {
         ? ""
         : window.prompt(
             action === "cancel"
-              ? `Cancel market #${takeId}? Every pre-market order is refunded in full when the pre-market ends. This cannot be undone. Reason shown on the market:`
+              ? `Cancel market #${takeId}? Its pre-market orders are cancelled and none is filled. This cannot be undone. Reason shown on the market:`
               : `Hide market #${takeId} from listings? It stays on chain and still resolves. Reason shown on the market:`,
           );
     if (reason === null) return;
@@ -308,11 +308,11 @@ function alertsFor(rows: Submission[], takes: Take[], keeperSeen: number | null,
   for (const c of mod.cancels.filter((x) => x.status === "failed"))
     out.push({ tone: "fade", text: `Cancelling #${c.takeId} failed on chain: ${c.error}. Hide it instead if it must come down.`, tab: "markets" });
   if (!keeperSeen || now - keeperSeen > KEEPER_STALE_SECS)
-    out.push({ tone: "fade", text: keeperSeen ? `The keeper last checked in ${ago(keeperSeen, now)}. Approved markets will not open, launch or resolve until it is back.` : "The keeper has not checked in since this server started. Approved markets will not open until it does." });
+    out.push({ tone: "fade", text: keeperSeen ? `The keeper last checked in ${ago(keeperSeen, now)}. Approved markets will not open or resolve until it is back.` : "The keeper has not checked in since this server started. Approved markets will not open until it does." });
   if (wallets && wallets.curatorSol < LOW_SOL) out.push({ tone: "gold", text: `The curator wallet has ${wallets.curatorSol.toFixed(2)} SOL. Opening a market costs rent; top it up.` });
   for (const t of takes) {
     if (t.phase === "launching" && now - t.commitEndTs > 120)
-      out.push({ tone: "fade", text: `#${t.id} ${t.asset}: pre-market ended ${ago(t.commitEndTs, now)} and it has not opened. It must launch before ${shortTime(t.tradingEndTs - MIN_LIVE_SECS_AT_LAUNCH)} or it can only be refunded.`, href: `/take/${t.id}` });
+      out.push({ tone: "fade", text: `#${t.id} ${t.asset}: pre-market ended ${ago(t.commitEndTs, now)} and its opening auction has not settled. Check the matcher.`, href: `/take/${t.id}` });
     if (t.phase === "resolving" && now - t.deadlineTs > 600)
       out.push({ tone: "fade", text: `#${t.id} ${t.asset}: deadline passed ${ago(t.deadlineTs, now)} and it is not resolved yet.`, href: `/take/${t.id}` });
   }

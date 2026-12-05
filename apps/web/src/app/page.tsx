@@ -8,9 +8,9 @@ export const instant = false;
 
 const STEPS = [
   ["A creator makes a call", "A price call from X, like “SOL above $70 by Friday”, is listed as a Yes/No market with a price line, a deadline and the exact pool that resolves it. The creator's words and the terms are written on-chain."],
-  ["Back them or fade them", "In the pre-market, buy Back if you think the creator is right or Fade if not. Early orders set the opening odds. If they miss the creator's minimum or one side gets no orders, everyone is refunded."],
+  ["Back them or fade them", "In the pre-market, buy Back if you think the creator is right or Fade if not. When it ends, an opening auction fills every crossing order at one price, which sets the opening odds. If that fills less than the creator's minimum, no order is filled and no money moves."],
   ["It becomes a live market", "When the pre-market ends, an opening auction sets one price for every early order, and an order book opens. Anyone can buy or sell Yes and No shares until trading ends, and the odds are the last traded price."],
-  ["CoinGecko resolves it", "At the deadline, CoinGecko data decides Yes or No: the average of the pool's 1-minute closes for most markets, or the high or low, two coins' moves, or the Fear & Greed index, depending on the type. The price and the evidence are recorded on-chain, and winners claim."],
+  ["CoinGecko resolves it", "At the deadline, CoinGecko data decides Yes or No: the average of the pool's 1-minute closes for most markets, or the high or low, two coins' moves, or the Fear & Greed index, depending on the type. The price and the evidence are recorded on chain, and each winning share pays 1 mUSDC."],
 ];
 
 // The steps walk through the phase colours: listing, challenge, live market, settlement.
@@ -25,18 +25,19 @@ const STEP_TONE = [
 const LIMITS = [
   ["Devnet and play money", "Nothing is audited and mUSDC has no value."],
   ["A trusted resolver", "A disclosed key reports the CoinGecko price. The program derives the outcome and the evidence is public, but no oracle checks the price on chain."],
+  ["A trusted matcher", "Our matcher can only settle orders you signed, at your price or better, but it could delay or skip them. You can always cancel on chain and withdraw."],
   ["Manual review", "An admin approves every market before it opens."],
-  ["Thin markets", "A market is only as deep as its pre-market, and one wallet can meet the minimum alone."],
-  ["Creator identity", "Creators can trade their own markets, but their wallet is not linked to their X account, so nobody can see which trades are theirs."],
+  ["Thin markets", "Liquidity is the pre-market plus a house market maker on devnet, and one wallet can meet the minimum alone."],
+  ["Creator identity", "The wallet that lists a market takes the creator's fee, but other wallets a creator owns are not linked, so a creator could fade their own call unseen."],
   ["Six market types", "Above, below, range, hit, outperform and Fear & Greed. Free-form calls are not supported."],
 ];
 
 const NEXT = [
-  ["Mainnet", "Real USDC after an audit of the registry program."],
+  ["Mainnet", "Real USDC after an audit of the exchange and registry programs."],
   ["Trust-minimised resolution", "Verify the price on chain instead of trusting one key."],
-  ["Creators paid for being right", "0.5% of live trading volume to the creator, only when the call comes true; pre-market winners get the other half, or all of it when the creator is wrong. Shown on devnet, paid on mainnet."],
+  ["Batched settlement", "Several matches per transaction, so one busy market settles faster."],
   ["Sybil resistance", "A minimum number of distinct wallets before a market goes live."],
-  ["Instant markets", "Seeded by market makers, so a call trades the moment it is posted."],
+  ["Instant markets", "Seeded by outside market makers, so a call trades the moment it is posted."],
   ["Any call", "Turn a free-form post into terms, with alerts when a market goes live or resolves."],
 ];
 

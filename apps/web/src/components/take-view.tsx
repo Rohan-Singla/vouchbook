@@ -75,8 +75,8 @@ function TakeBody({ take, takes, refresh, initial }: { take: Take; takes: Take[]
       {(take.phase === "cancelled" || moderation.cancelling.includes(take.id)) && (
         <p className="mt-5 rounded-[6px] border border-gold/50 bg-gold/10 px-4 py-3 text-sm text-paper-2">
           <span className="text-gold">{take.phase === "cancelled" ? "Cancelled." : "Being cancelled."}</span> Vouchbook pulled this market during its
-          pre-market. Every pre-market order is refunded in full once the pre-market ends ({shortTime(take.commitEndTs)}); the built-in wallet
-          collects it on its own.
+          pre-market. Its pre-market orders are cancelled and none of them is filled, so no money moved; your exchange balance is
+          untouched.
         </p>
       )}
       {hidden && take.phase !== "cancelled" && (
@@ -217,8 +217,8 @@ function Rules({ take }: { take: Take }) {
           <span className="text-back">Back</span> means you agree with @{take.handle} ({yes ? "Yes" : "No"}).{" "}
           <span className="text-fade">Fade</span> means you don&apos;t ({yes ? "No" : "Yes"}).
         </li>
-        <li>If the pre-market misses the creator&apos;s minimum to go live, or one side has no orders, every pre-market order is refunded.</li>
-        <li>If no usable price exists at the deadline, the market is voided and pre-market orders are refunded pro-rata.</li>
+        <li>When the pre-market ends, an opening auction fills every crossing order at one price. If that fills less than the creator&apos;s minimum to go live, no order is filled and no money moves.</li>
+        <li>If no usable price exists at the deadline, the market is voided and every share, Yes or No, pays 0.5 mUSDC.</li>
         <li>
           <CreatorFee take={take} />
         </li>
