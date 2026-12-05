@@ -6,6 +6,7 @@
 //   open, no valid price for MAX_WAIT_SECS -> registry Void
 //   resolved in registry                   -> resolveBetVault with the registry's outcome, then settle
 //   void in registry, vault grace passed   -> voidBetVault (permissionless), so claim_bet refunds stakes
+//   cancelled by an admin (review queue)   -> registry Cancelled during the pre-market; never launched
 //
 // The registry is written before the vault is resolved, and the vault is resolved from the
 // registry's recorded outcome. So the two can never disagree, and a retry never re-reads prices
@@ -209,7 +210,24 @@ async function openApproved() {
   const headers = { authorization: `Bearer ${REVIEW_TOKEN}`, "content-type": "application/json" };
   const res = await fetch(`${QUEUE_URL}/api/review/queue`, { headers });
   if (!res.ok) throw new Error(`review queue HTTP ${res.status}`);
-  const { submissions } = (await res.json()) as { submissions: QueuedSubmission[] };
+  const { submissions, cancels = [] } = (await res.json()) as { submissions: QueuedSubmission[]; cancels?: number[] };
+  for (const id of cancels) {
+    // An admin pulled this market during its pre-market. The registry only allows Cancelled
+    // before the pre-market ends; tick() then skips it, the vault never launches, and every
+    // pre-market order can be refunded 1:1 once the pre-market is over.
+    let error: string | undefined;
+    try {
+      await curatorRegistry.methods
+        .closeWithoutOutcome({ cancelled: {} })
+        .accounts({ take: takePda(id), curator: curator.publicKey })
+        .rpc();
+      log(id, "cancelled by an admin; pre-market orders are refunded when the pre-market ends");
+    } catch (e) {
+      error = errMsg(e);
+      log(id, `cancel failed: ${error}`);
+    }
+    await fetch(`${QUEUE_URL}/api/review/result`, { method: "POST", headers, body: JSON.stringify({ cancelled: id, error }) });
+  }
   for (const s of submissions) {
     let result: { takeId: number } | { error: string };
     try {

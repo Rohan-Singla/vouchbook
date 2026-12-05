@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTakes } from "@/lib/use-takes";
 import type { Take } from "@/lib/takes";
 import { useBookmarks } from "@/lib/prefs";
+import { useModeration } from "@/lib/use-moderation";
 import { MarketCard } from "./market-card";
 import { OddsFormatPicker } from "./prefs-ui";
 
@@ -20,9 +21,12 @@ const rank = (t: Take) => (["challenge", "launching", "live", "observing", "reso
 export function Markets({ limit, filterable = true }: { limit?: number; filterable?: boolean }) {
   const { takes, error } = useTakes();
   const { ids: saved } = useBookmarks();
+  const { hidden } = useModeration();
   const [filter, setFilter] = useState("all");
   const f = FILTERS.find((x) => x.key === filter)!;
-  const matches = (x: (typeof FILTERS)[number], t: Take) => (x.key === "watch" ? saved.has(t.id) : !x.phases || x.phases.includes(t.phase));
+  // Hidden markets stay reachable by link and in your watchlist, but leave the listings.
+  const matches = (x: (typeof FILTERS)[number], t: Take) =>
+    x.key === "watch" ? saved.has(t.id) : !hidden.some((h) => h.takeId === t.id) && (!x.phases || x.phases.includes(t.phase));
 
   if (error && !takes) return <p className="num py-10 text-sm text-fade">Could not reach devnet: {error}</p>;
 

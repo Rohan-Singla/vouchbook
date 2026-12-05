@@ -8,6 +8,7 @@ import { ago, countdown, fullTime, musdc, shortAddr, shortTime, usd, usdNum } fr
 import { questionOf, type Take } from "@/lib/takes";
 import { useNow, useTakes } from "@/lib/use-takes";
 import { useXLogin } from "@/lib/x-login";
+import { refreshModeration } from "@/lib/use-moderation";
 import { PHASE_LABEL, PHASE_TONE } from "./phase";
 
 interface Submission {
@@ -39,6 +40,12 @@ interface Submission {
   error?: string;
 }
 
+interface Moderation {
+  hidden: { takeId: number; reason: string; by: string; at: number }[];
+  cancels: { takeId: number; reason: string; requestedBy: string; requestedAt: number; status: "pending" | "done" | "failed"; error?: string }[];
+}
+type Moderate = (takeId: number, action: "hide" | "unhide" | "cancel") => Promise<void>;
+
 type Tab = "overview" | "queue" | "markets" | "decided";
 const KEY = "vouchbook-review-token";
 const KEEPER_STALE_SECS = 90;
@@ -66,6 +73,7 @@ export function AdminDashboard() {
   const [me, setMe] = useState<string | null | undefined>(undefined);
   const [rows, setRows] = useState<Submission[] | null>(null);
   const [keeperSeen, setKeeperSeen] = useState<number | null>(null);
+  const [mod, setMod] = useState<Moderation>({ hidden: [], cancels: [] });
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
 
@@ -95,6 +103,8 @@ export function AdminDashboard() {
       setRows(body.submissions);
       setKeeperSeen(body.keeperSeenAt);
       setError(null);
+      const m = await fetch("/api/review/moderate", { headers: headers() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (m) setMod(m);
     } else {
       setMe(null);
       if (res.status === 401 && token) {
@@ -120,6 +130,27 @@ export function AdminDashboard() {
     setError(res.ok ? null : out.error);
     await load();
     return res.ok;
+  };
+
+  const moderate: Moderate = async (takeId, action) => {
+    const reason =
+      action === "unhide"
+        ? ""
+        : window.prompt(
+            action === "cancel"
+              ? `Cancel market #${takeId}? Every pre-market order is refunded in full when the pre-market ends. This cannot be undone. Reason shown on the market:`
+              : `Hide market #${takeId} from listings? It stays on chain and still resolves. Reason shown on the market:`,
+          );
+    if (reason === null) return;
+    const res = await fetch("/api/review/moderate", {
+      method: "POST",
+      headers: headers({ "content-type": "application/json" }),
+      body: JSON.stringify({ takeId, action, reason }),
+    });
+    const out = await res.json();
+    setError(res.ok ? null : out.error);
+    if (res.ok) setMod(out);
+    refreshModeration();
   };
 
   if (me === undefined) return <p className="label">Checking access…</p>;
@@ -148,6 +179,8 @@ export function AdminDashboard() {
       tab={tab}
       setTab={setTab}
       act={act}
+      mod={mod}
+      moderate={moderate}
       signOut={() => {
         try {
           localStorage.removeItem(KEY);
@@ -242,8 +275,10 @@ interface Alert {
   tab?: Tab;
 }
 
-function alertsFor(rows: Submission[], takes: Take[], keeperSeen: number | null, wallets: Wallets | null, now: number): Alert[] {
+function alertsFor(rows: Submission[], takes: Take[], keeperSeen: number | null, wallets: Wallets | null, now: number, mod: Moderation): Alert[] {
   const out: Alert[] = [];
+  for (const c of mod.cancels.filter((x) => x.status === "failed"))
+    out.push({ tone: "fade", text: `Cancelling #${c.takeId} failed on chain: ${c.error}. Hide it instead if it must come down.`, tab: "markets" });
   if (!keeperSeen || now - keeperSeen > KEEPER_STALE_SECS)
     out.push({ tone: "fade", text: keeperSeen ? `The keeper last checked in ${ago(keeperSeen, now)}. Approved markets will not open, launch or resolve until it is back.` : "The keeper has not checked in since this server started. Approved markets will not open until it does." });
   if (wallets && wallets.curatorSol < LOW_SOL) out.push({ tone: "gold", text: `The curator wallet has ${wallets.curatorSol.toFixed(2)} SOL. Opening a market costs rent; top it up.` });
@@ -269,6 +304,8 @@ function Dashboard({
   tab,
   setTab,
   act,
+  mod,
+  moderate,
   signOut,
 }: {
   me: string;
@@ -278,6 +315,8 @@ function Dashboard({
   tab: Tab;
   setTab: (t: Tab) => void;
   act: (id: string, body: Record<string, unknown>) => Promise<boolean>;
+  mod: Moderation;
+  moderate: Moderate;
   signOut: () => void;
 }) {
   const now = useNow();
@@ -286,7 +325,7 @@ function Dashboard({
   const all = rows ?? [];
   const queue = all.filter((r) => r.status === "pending" || r.status === "failed");
   const decided = all.filter((r) => r.status !== "pending" && r.status !== "failed");
-  const alerts = useMemo(() => alertsFor(all, takes ?? [], keeperSeen, wallets, now), [all, takes, keeperSeen, wallets, now]);
+  const alerts = useMemo(() => alertsFor(all, takes ?? [], keeperSeen, wallets, now, mod), [all, takes, keeperSeen, wallets, now, mod]);
   const keeperOk = !!keeperSeen && now - keeperSeen <= KEEPER_STALE_SECS;
 
   const tabs: [Tab, string, number | null][] = [
@@ -341,7 +380,7 @@ function Dashboard({
               ))}
             </ul>
           ))}
-        {tab === "markets" && <MarketsTable takes={takes} now={now} />}
+        {tab === "markets" && <MarketsTable takes={takes} now={now} mod={mod} moderate={moderate} />}
         {tab === "decided" && <DecidedTable rows={decided} />}
       </div>
     </div>
@@ -617,12 +656,12 @@ function Request({ s, act, now }: { s: Submission; act: (id: string, body: Recor
   );
 }
 
-function MarketsTable({ takes, now }: { takes: Take[] | null; now: number }) {
+function MarketsTable({ takes, now, mod, moderate }: { takes: Take[] | null; now: number; mod: Moderation; moderate: Moderate }) {
   if (!takes) return <p className="label">Loading markets from chain…</p>;
   if (!takes.length) return <p className="text-sm text-paper-2">No markets on chain yet.</p>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px] text-sm">
+      <table className="w-full min-w-[860px] text-sm">
         <thead>
           <tr className="label text-left">
             <th className="py-2 pr-3 font-normal">#</th>
@@ -631,6 +670,7 @@ function MarketsTable({ takes, now }: { takes: Take[] | null; now: number }) {
             <th className="py-2 text-right font-normal">Pre-market</th>
             <th className="py-2 text-right font-normal">Deadline</th>
             <th className="py-2 text-right font-normal">Result</th>
+            <th className="py-2 pl-4 text-right font-normal">Actions</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-rule">
@@ -662,10 +702,40 @@ function MarketsTable({ takes, now }: { takes: Take[] | null; now: number }) {
                   <span className="text-paper-3">n/a</span>
                 )}
               </td>
+              <td className="py-3 pl-4 text-right">
+                <MarketActions take={t} now={now} mod={mod} moderate={moderate} />
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function MarketActions({ take, now, mod, moderate }: { take: Take; now: number; mod: Moderation; moderate: Moderate }) {
+  const hidden = mod.hidden.find((h) => h.takeId === take.id);
+  const cancel = mod.cancels.find((c) => c.takeId === take.id && c.status !== "failed");
+  // Mirrors the server's rule: the registry only accepts Cancelled during the pre-market.
+  const cancellable = take.phase === "challenge" && now < take.commitEndTs - 60 && !cancel;
+  const btn = "rounded-[3px] border px-2 py-1 text-xs";
+  return (
+    <div className="flex flex-wrap justify-end gap-1.5">
+      {cancel?.status === "pending" && <span className="label text-gold">cancelling…</span>}
+      {cancellable && (
+        <button onClick={() => moderate(take.id, "cancel")} className={`${btn} border-fade/60 text-fade hover:bg-fade/10`}>
+          Cancel
+        </button>
+      )}
+      {hidden ? (
+        <button onClick={() => moderate(take.id, "unhide")} title={`Hidden by ${hidden.by}: ${hidden.reason}`} className={`${btn} border-gold/60 text-gold`}>
+          Unhide
+        </button>
+      ) : (
+        <button onClick={() => moderate(take.id, "hide")} className={`${btn} border-rule text-paper-2 hover:border-paper-3`}>
+          Hide
+        </button>
+      )}
     </div>
   );
 }

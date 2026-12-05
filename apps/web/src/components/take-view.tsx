@@ -5,6 +5,7 @@ import { bytesToHex } from "@noble/hashes/utils";
 import { termsHashHex, type Terms } from "@backtake/shared";
 import { explorer } from "@/lib/chain";
 import { useActivity } from "@/lib/activity";
+import { useModeration } from "@/lib/use-moderation";
 import { countdown, fullTime, musdc, pct, shortAddr, shortTime, usd, usdNum, utc } from "@/lib/format";
 import { usePool } from "@/lib/pool";
 import { backOdds, questionOf, type Take } from "@/lib/takes";
@@ -35,6 +36,8 @@ export function TakeView({ params, searchParams }: { params: Promise<{ id: strin
 
 function TakeBody({ take, takes, refresh, initial }: { take: Take; takes: Take[]; refresh: () => void; initial: "back" | "fade" }) {
   const { rows: activity } = useActivity(take);
+  const moderation = useModeration();
+  const hidden = moderation.hidden.find((h) => h.takeId === take.id);
   const odds = backOdds(take);
   const clock = nextClock(take);
   return (
@@ -59,6 +62,19 @@ function TakeBody({ take, takes, refresh, initial }: { take: Take; takes: Take[]
           </div>
         </div>
       </header>
+
+      {(take.phase === "cancelled" || moderation.cancelling.includes(take.id)) && (
+        <p className="mt-5 rounded-[6px] border border-gold/50 bg-gold/10 px-4 py-3 text-sm text-paper-2">
+          <span className="text-gold">{take.phase === "cancelled" ? "Cancelled." : "Being cancelled."}</span> Vouchbook pulled this market during its
+          pre-market. Every pre-market order is refunded in full once the pre-market ends ({shortTime(take.commitEndTs)}); the built-in wallet
+          collects it on its own.
+        </p>
+      )}
+      {hidden && take.phase !== "cancelled" && (
+        <p className="mt-5 rounded-[6px] border border-rule bg-ink-2 px-4 py-3 text-sm text-paper-2">
+          <span className="text-paper">Removed from listings:</span> {hidden.reason}. The market itself is on chain and still resolves by its rules.
+        </p>
+      )}
 
       <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule sm:grid-cols-4">
         <Stat
@@ -282,8 +298,9 @@ const OPEN: Take["phase"][] = ["challenge", "launching", "live", "observing", "r
 /** Other markets on the same token or from the same creator: open ones first, nearest deadline first. */
 function Related({ take, takes }: { take: Take; takes: Take[] }) {
   const score = (t: Take) => (t.asset === take.asset ? 2 : 0) + (t.handle.toLowerCase() === take.handle.toLowerCase() ? 1 : 0);
+  const { hidden } = useModeration();
   const rows = takes
-    .filter((t) => t.id !== take.id && score(t) > 0)
+    .filter((t) => t.id !== take.id && score(t) > 0 && !hidden.some((h) => h.takeId === t.id))
     .sort(
       (a, b) =>
         Number(OPEN.includes(b.phase)) - Number(OPEN.includes(a.phase)) ||

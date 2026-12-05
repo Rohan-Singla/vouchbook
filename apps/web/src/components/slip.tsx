@@ -172,11 +172,12 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
 
       {(take.phase === "refunded" || take.phase === "cancelled") && pos?.hasBetPosition && (
         <button
-          disabled={!ready || busy}
+          disabled={!ready || busy || Date.now() / 1000 < take.commitEndTs}
           onClick={() => run("Refunded", () => client!.send.refundBet(take.betVault))}
           className="mt-6 w-full rounded-[2px] border border-paper-3 py-3 text-sm font-semibold disabled:opacity-40"
         >
-          Reclaim {musdc(pos.backStake + pos.fadeStake)}
+          {/* pm-AMM refunds only once the pre-market is over, so a cancelled market waits for it. */}
+          {Date.now() / 1000 < take.commitEndTs ? `Refund opens ${fullTime(take.commitEndTs)}` : `Reclaim ${musdc(pos.backStake + pos.fadeStake)}`}
         </button>
       )}
 
