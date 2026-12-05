@@ -7,7 +7,8 @@
     "init-config": "bun src/init-config.ts",
     "take:new": "bun src/take-new.ts",
     "dev:commit": "bun src/dev-commit.ts",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "dev": "bun src/keeper.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.2",

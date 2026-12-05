@@ -8,13 +8,16 @@ type Handler = (req: Request) => Response | Promise<Response>;
 type RouteModule = Partial<Record<"GET" | "POST" | "PATCH" | "DELETE", Handler>>;
 
 const routes: Record<string, () => Promise<RouteModule>> = {
+  "/api/activity": () => import("./routes/activity"),
   "/api/admin/me": () => import("./routes/admin-me"),
   "/api/candles": () => import("./routes/candles"),
   "/api/comments": () => import("./routes/comments"),
   "/api/feedback": () => import("./routes/feedback"),
+  "/api/flows": () => import("./routes/flows"),
   "/api/fng": () => import("./routes/fng"),
   "/api/fund": () => import("./routes/fund"),
   "/api/majors": () => import("./routes/majors"),
+  "/api/markets": () => import("./routes/markets"),
   "/api/moderation": () => import("./routes/moderation"),
   "/api/news": () => import("./routes/news"),
   "/api/pool": () => import("./routes/pool"),
@@ -75,15 +78,17 @@ const server = Bun.serve<{ topics: Set<string> }>({
   },
 });
 
-// The projector publishes every market update on MARKETS_CHANNEL with its takeId inside.
+// The projector publishes every market update on MARKETS_CHANNEL with its takeId inside. Each
+// copy sent to a browser names its topic, so a page on both topics handles each copy once.
 await redisSubscriber().subscribe(MARKETS_CHANNEL, (message) => {
-  server.publish(MARKETS_CHANNEL, message);
+  let update: { takeId?: number };
   try {
-    const { takeId } = JSON.parse(message) as { takeId?: number };
-    if (Number.isInteger(takeId)) server.publish(`market:${takeId}`, message);
+    update = JSON.parse(message);
   } catch {
-    // A malformed update reaches the markets topic only.
+    return;
   }
+  server.publish(MARKETS_CHANNEL, JSON.stringify({ ...update, topic: MARKETS_CHANNEL }));
+  if (Number.isInteger(update.takeId)) server.publish(`market:${update.takeId}`, JSON.stringify({ ...update, topic: `market:${update.takeId}` }));
 });
 
 console.log(`api on :${server.port}`);

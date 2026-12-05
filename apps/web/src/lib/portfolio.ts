@@ -1,13 +1,10 @@
 "use client";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import type { ParsedTransactionWithMeta, PublicKey } from "@solana/web3.js";
+import type { PublicKey } from "@solana/web3.js";
 import { betPayout } from "@pm-amm/sdk";
 
 /** betPayout works in raw 6-decimal units (it floors its inputs); these are mUSDC. */
 export const payout = (pool: number, stake: number, basis: number) =>
   betPayout(Math.round(pool * 1e6), Math.round(stake * 1e6), Math.round(basis * 1e6)) / 1e6;
-import { USDC_MINT } from "@backtake/shared";
-import { connection } from "./chain";
 import type { Position } from "./position";
 import { backOdds, type Take } from "./takes";
 
@@ -21,44 +18,14 @@ export interface Flow {
 }
 
 /**
- * Cash flows per take from the wallet's own mUSDC history: every transaction touching its mUSDC
- * account, attributed to the take whose bet vault or market it references. Faucet top-ups touch
- * neither, so they are ignored. Read from chain, so it is the same in any browser or wallet.
+ * Cash flows per take from the wallet's full history: every order, trade, claim and refund the
+ * indexer recorded for it. Faucet top-ups touch no market, so they are not in it.
  */
-export async function fetchFlows(takes: Take[], owner: PublicKey): Promise<Map<number, Flow>> {
-  const conn = connection();
-  const ata = getAssociatedTokenAddressSync(USDC_MINT, owner);
-  const sigs = await conn.getSignaturesForAddress(ata, { limit: 300 });
-  const byKey = new Map<string, number>();
-  for (const t of takes) {
-    byKey.set(t.betVault.toBase58(), t.id);
-    if (t.vault.launched) byKey.set(t.vault.market.toBase58(), t.id);
-  }
-
-  const txs: (ParsedTransactionWithMeta | null)[] = [];
-  const ok = sigs.filter((s) => !s.err).map((s) => s.signature);
-  for (let i = 0; i < ok.length; i += 20) {
-    txs.push(...(await conn.getParsedTransactions(ok.slice(i, i + 20), { maxSupportedTransactionVersion: 0 })));
-  }
-
-  const flows = new Map<number, Flow>();
-  const me = owner.toBase58();
-  const mint = USDC_MINT.toBase58();
-  for (const tx of txs) {
-    if (!tx?.meta) continue;
-    const id = tx.transaction.message.accountKeys.map((k) => byKey.get(k.pubkey.toBase58())).find((x) => x !== undefined);
-    if (id === undefined) continue;
-    const amount = (list: typeof tx.meta.preTokenBalances) =>
-      Number(list?.find((b) => b.owner === me && b.mint === mint)?.uiTokenAmount.uiAmount ?? 0);
-    const delta = amount(tx.meta.postTokenBalances) - amount(tx.meta.preTokenBalances);
-    const f = flows.get(id) ?? { spent: 0, received: 0, txs: 0, lastTs: 0 };
-    f.lastTs = Math.max(f.lastTs, tx.blockTime ?? 0);
-    if (delta < 0) f.spent += -delta;
-    else f.received += delta;
-    f.txs += 1;
-    flows.set(id, f);
-  }
-  return flows;
+export async function fetchFlows(_takes: Take[], owner: PublicKey): Promise<Map<number, Flow>> {
+  const res = await fetch(`/api/flows?wallet=${owner.toBase58()}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`flows HTTP ${res.status}`);
+  const { flows } = (await res.json()) as { flows: (Flow & { takeId: number })[] };
+  return new Map(flows.map(({ takeId, ...f }) => [takeId, f]));
 }
 
 /**

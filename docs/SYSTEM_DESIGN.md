@@ -1,6 +1,6 @@
 # Vouchbook: backend system design
 
-Status: proposal, 2026-12-05. Companion to `ARCHITECTURE.md` (which covers the programs and the
+Status: built locally, 2026-12-05 (devnet; see section 10 for what is still open). Companion to `ARCHITECTURE.md` (which covers the programs and the
 market lifecycle). This document covers where data lives, how it moves, and how the backend is
 split from the web app so the system holds up under a lot of trading.
 
@@ -111,15 +111,14 @@ Large, immutable, queried by time range and aggregated.
 
 | Table | Holds | Feeds |
 |---|---|---|
-| `trades` | Every swap: signature, slot, time, market, wallet, side, direction, collateral in/out, shares, price after, fee | Activity tab, per-market volume, user history |
-| `premarket_orders` | Every bet commit | Activity, pre-market depth |
-| `claims_refunds` | Claims, refunds, voids | Portfolio history |
-| `market_price_ticks` | Market Yes price after each trade (from `trades`) | chance history, sparklines |
-| `asset_candles` | CoinGecko candles we have fetched | price chart without refetching |
-| Materialized views | volume per market per minute and day, P&L per wallet, creator hit rate, leaderboard | leaderboards, creator pages, sorting by volume |
+| `market_events` | Every order, buy, sell, claim, refund, launch, resolve and void: signature, slot, time, market, wallet, side, back/fade, mUSDC, shares, Yes price after | Activity tab (`/api/activity`), per-wallet cash flows (`/api/flows`), volume |
+| `asset_candles` | CoinGecko candles we have fetched (table ready, not yet written) | price chart without refetching |
 
-Tables use `ReplacingMergeTree` keyed on `(signature, ix_index)` so a replayed event cannot double
-count.
+`market_events` is filled by ClickHouse itself: a Kafka engine table reads `chain.events` and a
+materialized view copies rows in, so no code of ours sits between Redpanda and ClickHouse. It is a
+`ReplacingMergeTree` ordered by `(take_id, slot, id)` with `id = signature:ix_index`, and reads use
+`FINAL`, so a replayed event cannot double count. Aggregate views (leaderboard, creator hit rate)
+are a later step.
 
 ### Valkey (Redis-compatible): cache, limits, live fan-out
 
@@ -179,10 +178,13 @@ balances.
 
 ### Keeper
 
-Jobs live in `keeper_jobs`. Each instance claims due jobs with
-`SELECT ... FOR UPDATE SKIP LOCKED` and a lease, so two keepers never act on the same market and a
-crashed keeper's jobs are picked up when the lease expires. Attempts, last error and backoff are
-columns, so `lastObserve` and friends survive restarts. Candle page cache moves to Valkey.
+Each tick the keeper takes a lease on a market's `keeper_jobs` row before acting on it (an upsert
+that only succeeds when no other keeper holds an unexpired lease), so two keepers never act on the
+same market and a crashed keeper's markets are picked up when its lease expires. Attempts, last
+error and the observe backoff are columns, so they survive restarts. Approved submissions are
+claimed with `UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP LOCKED)`, which moves the row out
+of `approved` in the same statement, so a submission can never be opened twice. Candle pages and
+the Fear & Greed read are cached in Valkey.
 
 ## 6. Keys and secrets
 
@@ -219,8 +221,10 @@ services/api        Bun + Hono
 services/indexer    Bun
 services/projector  Bun
 services/keeper     Bun
-packages/shared     IDL, types, price math, event schemas (zod), shared by all
-packages/db         Postgres schema and migrations (Drizzle), ClickHouse DDL
+packages/shared     IDL, types, price math, the ChainEvent contract, API response types
+packages/db         Postgres and ClickHouse migrations (plain SQL), clients for Postgres (Bun SQL),
+                    ClickHouse, Valkey (Bun Redis) and Redpanda (kafkajs), cache and rate-limit helpers
+packages/chain      read-only chain access shared by indexer and projector
 infra/              docker-compose.yml for OrbStack: postgres, clickhouse, valkey, redpanda
 programs/           unchanged
 ```
@@ -251,3 +255,20 @@ Local: `docker compose -f infra/docker-compose.yml up -d` under OrbStack, then
    them (also removes the 200-signature cap).
 5. Valkey caches, rate limits and WebSocket live prices.
 6. Keeper jobs on Postgres.
+
+## 10. What is built, and what is still open
+
+Built and running locally (all against devnet): `infra/` stack on OrbStack, `services/api`,
+`services/indexer`, `services/projector`, `services/keeper` on Postgres and Valkey, Privy embedded
+wallets, web pages reading markets, activity and cash flows from the API with WebSocket updates.
+
+Open:
+- Rotate the Alchemy key (it shipped in the browser bundle before the split).
+- The Privy embedded wallet signing path is untested (needs a real X login).
+- A fresh trade arriving while the indexer polls has not been observed end to end.
+- Yes price after an older trade is unknown (pm-AMM keeps no reserve history), so chance history
+  before the indexer ran is partial.
+- Not decoded: Yes-to-No swaps, `redeem_pair`, pm-AMM called through another program, plain SPL
+  transfers of shares.
+- Not built: dead-letter topic, finalized-only accounting, ClickHouse aggregate views, candle store.
+- `next build` fails on `/create` (a Suspense boundary issue that predates this work); `next dev` works.

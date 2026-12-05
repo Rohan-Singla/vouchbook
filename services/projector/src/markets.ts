@@ -30,10 +30,12 @@ async function upsert(t: ChainTake): Promise<Record<string, unknown> | null> {
   const { comparator } = comparatorFromChain(take.comparator);
   const kind = kindOf(sourceFromChain(take.priceSource), comparator);
   const yesPrice = market ? marketYesPrice(market) : vaultYesPrice(vault);
-  const terms = JSON.stringify(toJson(take));
-  const vaultJson = JSON.stringify(toJson(vault));
-  const marketJson = market ? JSON.stringify(toJson(market)) : null;
-  const resolution = take.resolution ? JSON.stringify(toJson(take.resolution)) : null;
+  // Objects, not JSON strings: Bun's driver encodes an object as jsonb, while a string would be
+  // stored as one jsonb string value.
+  const terms = toJson(take) as object;
+  const vaultJson = toJson(vault) as object;
+  const marketJson = market ? (toJson(market) as object) : null;
+  const resolution = take.resolution ? (toJson(take.resolution) as object) : null;
 
   const rows = await pg()`
     INSERT INTO markets (take_id, take_pda, bet_vault, market_pda, kind, status, creator_handle, creator_side, asset,

@@ -8,7 +8,10 @@
     "web": "bun --filter @backtake/web dev",
     "keeper": "bun --filter @backtake/keeper start",
     "indexer": "bun --filter @backtake/indexer start",
-    "projector": "bun --filter @backtake/projector start"
+    "projector": "bun --filter @backtake/projector start",
+    "api": "bun --filter @backtake/api start",
+    "migrate": "bun --filter @backtake/db migrate",
+    "dev": "bun run --filter '@backtake/api' --filter '@backtake/indexer' --filter '@backtake/projector' --filter '@backtake/keeper' --filter '@backtake/web' --elide-lines 0 dev"
   },
   "workspaces": [
     "apps/*",

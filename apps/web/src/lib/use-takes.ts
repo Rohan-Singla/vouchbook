@@ -1,10 +1,12 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLive } from "./live";
 import { atTime, fetchTakes, type Take } from "./takes";
 
-const POLL_MS = 15_000;
+// Live updates come over the WebSocket; the poll is only a safety net for a dropped socket.
+const POLL_MS = 60_000;
 
-/** All takes, refreshed every 15s while the tab is visible (public devnet RPC rate-limits hard). */
+/** All takes, refreshed when the projector reports a change, and every minute regardless. */
 export function useTakes() {
   const [takes, setTakes] = useState<Take[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -23,6 +25,15 @@ export function useTakes() {
     const t = setInterval(() => document.visibilityState === "visible" && refresh(), POLL_MS);
     return () => clearInterval(t);
   }, [refresh]);
+
+  // A burst of trades sends a burst of updates; one refetch per half second is enough.
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useLive("markets", () => {
+    pending.current ??= setTimeout(() => {
+      pending.current = null;
+      refresh();
+    }, 500);
+  });
 
   // Phases move on the clock (challenge closes, trading closes) between chain refreshes.
   const now = useNow();

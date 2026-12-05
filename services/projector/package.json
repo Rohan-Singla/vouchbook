@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "start": "bun src/main.ts",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "dev": "bun --watch src/main.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.2",

@@ -1,9 +1,9 @@
-import type { BN } from "@anchor-lang/core";
+import { BN } from "@anchor-lang/core";
 import { canonicalToken } from "./palette";
 import { PublicKey } from "@solana/web3.js";
 import type { BetVaultAccount, MarketAccount } from "@pm-amm/sdk";
 import { comparatorFromChain, kindOf, questionText, sourceFromChain, type Comparator, type MarketKind, type Price, type PriceSource } from "@backtake/shared";
-import { ammReader, registryReader } from "./chain";
+import type { registryReader } from "./chain";
 import { marketState, type MarketState } from "./pm-amm/pm-amm-helpers";
 
 export type Phase =
@@ -83,98 +83,114 @@ const takeAddress = (programId: PublicKey, id: number) => {
   return PublicKey.findProgramAddressSync([new TextEncoder().encode("take"), seed], programId)[0];
 };
 
+/** Where the API is: same-origin in the browser (Next rewrites /api), direct on the server. */
+const apiBase = () => (typeof window !== "undefined" ? "" : (process.env.API_URL ?? "http://localhost:4000"));
+
 /**
- * All takes with their vault and market, in 4 RPC calls. Takes sit at sequential PDAs and the
- * config holds the count, so this needs no getProgramAccounts (which free RPC tiers block).
+ * All takes with their vault and market, from the API (the projector keeps them in step with the
+ * chain), so a page view costs no RPC calls however many people are looking.
  */
 export async function fetchTakes(): Promise<Take[]> {
-  const reg = registryReader();
-  const [configPda] = PublicKey.findProgramAddressSync([new TextEncoder().encode("config")], reg.programId);
-  const count = (await reg.account.config.fetch(configPda)).takeCount.toNumber();
-  const pdas = Array.from({ length: count }, (_, i) => takeAddress(reg.programId, i));
-  const accounts = pdas.length ? await reg.account.take.fetchMultiple(pdas) : [];
-  return hydrate(
-    accounts.flatMap((account, i) => (account ? [{ publicKey: pdas[i], account }] : [])),
-  );
+  const res = await fetch(`${apiBase()}/api/markets`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`markets HTTP ${res.status}`);
+  const { markets } = (await res.json()) as { markets: ApiMarket[] };
+  const now = Math.floor(Date.now() / 1000);
+  return markets.flatMap((m) => fromApi(m, now)).sort((a, b) => b.createdAt - a.createdAt);
 }
 
 /** One take by id, or null. Used server-side for share images. */
 export async function fetchTake(id: number): Promise<Take | null> {
-  const reg = registryReader();
-  const pda = takeAddress(reg.programId, id);
-  const account = await reg.account.take.fetchNullable(pda);
-  return account ? ((await hydrate([{ publicKey: pda, account }]))[0] ?? null) : null;
+  const res = await fetch(`${apiBase()}/api/markets?id=${id}`, { cache: "no-store" });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`market HTTP ${res.status}`);
+  const { market } = (await res.json()) as { market: ApiMarket };
+  return fromApi(market, Math.floor(Date.now() / 1000))[0] ?? null;
+}
+
+/** A market as /api/markets serves it: the decoded accounts with big integers as strings and keys as base58. */
+interface ApiMarket {
+  id: number;
+  pda: string;
+  take: Record<string, unknown>;
+  vault: Record<string, unknown> | null;
+  market: Record<string, unknown> | null;
+}
+
+// Text fields that can look numeric (a handle or quote of digits) and must stay strings.
+const TEXT = new Set(["creatorHandle", "postUrl", "quote", "assetSymbol", "network", "pool", "evidenceUri"]);
+const KEYS = new Set(["creatorWallet", "betVault", "authority", "resolver", "collateralMint", "market", "allowlist", "yesMint", "noMint", "vault", "group"]);
+
+/** Turns the API's JSON back into what Anchor decodes: BN for big integers, PublicKey for addresses. */
+function revive(v: unknown, key = ""): unknown {
+  if (v === null || typeof v !== "object") {
+    if (typeof v !== "string" || TEXT.has(key)) return v;
+    if (KEYS.has(key)) return new PublicKey(v);
+    return /^-?\d+$/.test(v) ? new BN(v) : v;
+  }
+  if (Array.isArray(v)) return v.map((x) => revive(x, key));
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, revive(x, k)]));
+}
+
+function fromApi(m: ApiMarket, now: number): Take[] {
+  if (!m.vault) return [];
+  const take = revive(m.take) as RawTake["account"];
+  const vault = revive(m.vault) as BetVaultAccount;
+  const market = m.market ? (revive(m.market) as MarketAccount) : null;
+  return [buildTake(new PublicKey(m.pda), take, vault, vault.launched ? market : null, now)];
 }
 
 type RawTake = { publicKey: PublicKey; account: NonNullable<Awaited<ReturnType<ReturnType<typeof registryReader>["account"]["take"]["fetch"]>>> };
 
-async function hydrate(raw: RawTake[]): Promise<Take[]> {
-  const amm = ammReader();
-  if (raw.length === 0) return [];
-
-  const vaults = (await amm.program.account.betVault.fetchMultiple(raw.map((r) => r.account.betVault))) as (BetVaultAccount | null)[];
-  const marketKeys = vaults.map((v) => (v?.launched ? v.market : null));
-  const launched = marketKeys.filter((k): k is PublicKey => k !== null);
-  const markets = launched.length ? ((await amm.program.account.market.fetchMultiple(launched)) as (MarketAccount | null)[]) : [];
-  const marketBy = new Map(launched.map((k, i) => [k.toBase58(), markets[i]]));
-
-  const now = Math.floor(Date.now() / 1000);
-  const takes: Take[] = [];
-  raw.forEach(({ publicKey, account: t }, i) => {
-    const vault = vaults[i];
-    if (!vault) return;
-    const market = vault.launched ? (marketBy.get(vault.market.toBase58()) ?? null) : null;
-    const creatorSide = variant(t.creatorSide) as "yes" | "no";
-    const yes = num(vault.yesTotal) / 1e6;
-    const no = num(vault.noTotal) / 1e6;
-    const tradingEnd = num(vault.marketEndTs);
-    const { comparator, upper } = comparatorFromChain(t.comparator);
-    const priceSource = sourceFromChain(t.priceSource);
-    takes.push({
-      id: num(t.id),
-      pda: publicKey,
-      handle: t.creatorHandle,
-      quote: t.quote,
-      postUrl: t.postUrl,
-      confirmed: variant(t.mode) === "confirmed",
-      creatorWallet: t.creatorWallet,
-      creatorSide,
-      asset: canonicalToken(t.assetSymbol),
-      assetRaw: t.assetSymbol,
-      network: t.network,
-      pool: t.pool,
-      kind: kindOf(priceSource, comparator),
-      comparator,
-      priceSource,
-      threshold: price(t.threshold),
-      upper,
-      windowSecs: t.observationWindowSecs,
-      commitEndTs: num(t.commitEndTs),
-      tradingEndTs: tradingEnd,
-      deadlineTs: num(t.deadlineTs),
-      createdAt: num(t.createdAt),
-      betVault: t.betVault,
-      termsHash: Uint8Array.from(t.termsHash),
-      resolution: t.resolution
-        ? {
-            observed: price(t.resolution.observed),
-            outcome: variant(t.resolution.outcome) as "yes" | "no",
-            evidenceUri: t.resolution.evidenceUri,
-            evidenceHash: Uint8Array.from(t.resolution.evidenceHash),
-            resolvedAt: num(t.resolution.resolvedAt),
-          }
-        : null,
-      vault,
-      market,
-      marketState: market ? marketState(market, now) : null,
-      // "Back" is always the creator's side, whichever of YES/NO that is.
-      backTotal: creatorSide === "yes" ? yes : no,
-      fadeTotal: creatorSide === "yes" ? no : yes,
-      status: variant(t.status),
-      phase: phaseOf(variant(t.status), vault, num(t.commitEndTs), tradingEnd, num(t.deadlineTs), now),
-    });
-  });
-  return takes.sort((a, b) => b.createdAt - a.createdAt);
+function buildTake(publicKey: PublicKey, t: RawTake["account"], vault: BetVaultAccount, market: MarketAccount | null, now: number): Take {
+  const creatorSide = variant(t.creatorSide) as "yes" | "no";
+  const yes = num(vault.yesTotal) / 1e6;
+  const no = num(vault.noTotal) / 1e6;
+  const tradingEnd = num(vault.marketEndTs);
+  const { comparator, upper } = comparatorFromChain(t.comparator);
+  const priceSource = sourceFromChain(t.priceSource);
+  return {
+    id: num(t.id),
+    pda: publicKey,
+    handle: t.creatorHandle,
+    quote: t.quote,
+    postUrl: t.postUrl,
+    confirmed: variant(t.mode) === "confirmed",
+    creatorWallet: t.creatorWallet,
+    creatorSide,
+    asset: canonicalToken(t.assetSymbol),
+    assetRaw: t.assetSymbol,
+    network: t.network,
+    pool: t.pool,
+    kind: kindOf(priceSource, comparator),
+    comparator,
+    priceSource,
+    threshold: price(t.threshold),
+    upper,
+    windowSecs: t.observationWindowSecs,
+    commitEndTs: num(t.commitEndTs),
+    tradingEndTs: tradingEnd,
+    deadlineTs: num(t.deadlineTs),
+    createdAt: num(t.createdAt),
+    betVault: t.betVault,
+    termsHash: Uint8Array.from(t.termsHash),
+    resolution: t.resolution
+      ? {
+          observed: price(t.resolution.observed),
+          outcome: variant(t.resolution.outcome) as "yes" | "no",
+          evidenceUri: t.resolution.evidenceUri,
+          evidenceHash: Uint8Array.from(t.resolution.evidenceHash),
+          resolvedAt: num(t.resolution.resolvedAt),
+        }
+      : null,
+    vault,
+    market,
+    marketState: market ? marketState(market, now) : null,
+    // "Back" is always the creator's side, whichever of YES/NO that is.
+    backTotal: creatorSide === "yes" ? yes : no,
+    fadeTotal: creatorSide === "yes" ? no : yes,
+    status: variant(t.status),
+    phase: phaseOf(variant(t.status), vault, num(t.commitEndTs), tradingEnd, num(t.deadlineTs), now),
+  };
 }
 
 /** pm-AMM side for an action on a take. Back = the creator's side. */
