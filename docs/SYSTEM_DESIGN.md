@@ -252,6 +252,14 @@ Local: `docker compose -f infra/docker-compose.yml up -d` under OrbStack, then
   Considered and not chosen: Archer-style per-maker order books (they help market makers, not
   takers, and we have no market makers), and netting matched Yes and No orders in front of the AMM
   (a possible middle step before Option B).
+- **Liquidity comes from the pre-market, so nobody has to make markets.** Backers' and faders'
+  orders fill the bet vault, and up to half becomes the AMM's liquidity at launch. **Decision
+  (2026-12-05):** keep the pre-market for every market, with lengths from 10 minutes to 7 days.
+  Instant markets (pm-AMM `createMarket` with a chosen starting price and a first deposit) are left
+  for after the hackathon: someone, the creator or a house seed, must put up the liquidity and can
+  lose part of it, and a plain market has no void refund. Later options, cheapest first: a small
+  house seed per market via `depositLiquidity`, open liquidity provision with rewards on busy
+  markets, and professional market makers once volume justifies them.
 - **RPC**: indexing at mainnet scale needs a streaming provider (Yellowstone gRPC, Helius
   webhooks); public RPC websockets drop messages. The indexer backfills from its cursor on every
   start, so a dropped message is recovered, only late.
