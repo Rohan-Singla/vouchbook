@@ -1,4 +1,5 @@
 import type { RedisClient } from "bun";
+import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { MARKETS_CHANNEL } from "@backtake/shared";
@@ -64,7 +65,21 @@ app.onError((err, c) => {
  * the one the edge appended, earlier entries come from the client.
  */
 const PROXY_HEADER = process.env.TRUST_PROXY_HEADER?.toLowerCase();
+/**
+ * The web app forwards /api and /rpc, so behind it every caller has the app host's address. Its
+ * proxy (apps/web/src/proxy.ts) sends the visitor's IP in x-client-ip with PROXY_SECRET, and only
+ * a request carrying that secret may name its IP that way.
+ */
+const PROXY_SECRET = process.env.PROXY_SECRET ? Buffer.from(process.env.PROXY_SECRET) : null;
+const fromApp = (req: Request) => {
+  const sent = Buffer.from(req.headers.get("x-proxy-secret") ?? "");
+  return PROXY_SECRET && sent.length === PROXY_SECRET.length && timingSafeEqual(sent, PROXY_SECRET);
+};
 function clientIpOf(req: Request, srv: Bun.Server<unknown>): string {
+  if (fromApp(req)) {
+    const ip = req.headers.get("x-client-ip")?.trim();
+    if (ip) return ip;
+  }
   const fromEdge = PROXY_HEADER ? req.headers.get(PROXY_HEADER)?.split(",").pop()?.trim() : undefined;
   return fromEdge || srv.requestIP(req)?.address || "unknown";
 }
@@ -79,6 +94,7 @@ const server = Bun.serve<{ topics: Set<string> }>({
     }
     const headers = new Headers(req.headers);
     headers.set(IP_HEADER, clientIpOf(req, srv));
+    headers.delete("x-proxy-secret");
     return app.fetch(new Request(req, { headers }));
   },
   websocket: {

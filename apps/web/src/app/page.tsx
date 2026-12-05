@@ -27,7 +27,7 @@ const LIMITS = [
   ["A trusted resolver", "A disclosed key reports the CoinGecko price. The program derives the outcome and the evidence is public, but no oracle checks the price on chain."],
   ["Manual review", "An admin approves every market before it opens."],
   ["Thin markets", "A market is only as deep as its pre-market, and one wallet can meet the minimum alone."],
-  ["Creator identity", "The X sign-in proves who listed a call, but their wallet is not tied to their X account on chain, and creators earn no fee yet."],
+  ["Creator identity", "Creators can trade their own markets, but their wallet is not linked to their X account, so nobody can see which trades are theirs. Creators earn no fee yet."],
   ["Six market types", "Above, below, range, hit, outperform and Fear & Greed. Free-form calls are not supported."],
 ];
 

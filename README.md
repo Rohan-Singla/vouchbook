@@ -96,8 +96,9 @@ for $0.
 - **Reviews are manual.** An admin approves every market, which keeps quality up but does not scale.
 - **Thin markets.** A market is only as deep as its pre-market, and nothing checks how many
   different wallets filled it, so one wallet can meet the minimum alone.
-- **The creator's wallet is not bound to their X account on chain.** "Confirmed by the creator"
-  comes from the X sign-in, and a creator can trade on their own market, even against their call.
+- **The creator's wallet is not linked to their X account.** Creators can and should trade on their
+  own markets, but because their wallet is not tied to their X identity, nobody can see which
+  trades are theirs, so a creator could quietly fade their own call.
 - **Creators earn nothing yet.** pm-AMM's creator share of the trading fee goes to the vault.
 - **Six fixed market types.** Free-form calls are not supported.
 - **X data comes from unofficial public embed endpoints** and can stop working without notice.

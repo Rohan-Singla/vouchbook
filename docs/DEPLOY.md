@@ -118,11 +118,18 @@ Caddy gets the certificate on the first request and proxies the `/ws` WebSocket 
 | Variable | Value | Why |
 | -- | -- | -- |
 | `TRUST_PROXY_HEADER` | `x-forwarded-for` | Behind Caddy every request comes from `127.0.0.1`. Without this setting all users share one rate-limit bucket. |
+| `PROXY_SECRET` | a long random string, e.g. `openssl rand -hex 24` | Must match the web project's value. It lets the web app pass each visitor's IP, so rate limits apply per visitor |
 | `ADMIN_X_IDS` | your numeric X id | Optional. Handles can be renamed; ids cannot. |
 
 `DATABASE_URL`, `CLICKHOUSE_URL`, `REDIS_URL` and `KAFKA_BROKERS` keep their localhost values, because the data stack runs on the same machine.
 
-**Known limit:** the web app reaches the API through Vercel (its `/api` and `/rpc` rewrites). The API therefore sees Vercel's address as the caller, not the user's, so per-IP limits are shared by everyone who comes through the same Vercel edge. Those limits are submissions (10 an hour), feedback (5 an hour) and `/rpc` (600 a minute). This is fine for a demo. The fix is for the web app to pass the real client IP with a shared secret that the API checks; that is not built yet.
+**Per-visitor rate limits:** the web app reaches the API through its `/api` and `/rpc` rewrites, so the API would otherwise see Vercel's address for everyone. The app's proxy (`apps/web/src/proxy.ts`) passes the visitor's IP, which Vercel sets and clients cannot spoof, in `x-client-ip` together with `PROXY_SECRET`. The API trusts that header only when the secret matches. Without the secret, requests fall back to `TRUST_PROXY_HEADER` and then the socket address.
+
+This was tested locally through the Next dev server. It is unverified on Vercel until the first deploy. To check, send 6 empty feedback posts through the Vercel URL: the 6th should get a 429. Then send one from another network (for example a phone on mobile data): it should get a 400, not a 429.
+
+```bash
+for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w "%{http_code} " -X POST https://<app>.vercel.app/api/feedback -H 'content-type: application/json' -d '{}'; done
+```
 
 ## 4. Vercel
 
@@ -136,6 +143,7 @@ Import the GitHub repo **twice** at vercel.com/new. Leave the build settings at 
 | `NEXT_PUBLIC_API_WS_URL` | `wss://api.140-238-1-2.sslip.io/ws` |
 | `NEXT_PUBLIC_PRIVY_APP_ID` | same as local |
 | `NEXT_PUBLIC_DOCS_URL` | `https://<docs project>.vercel.app/docs` |
+| `PROXY_SECRET` | the same value as the API's |
 
 **Project 2: `vouchbook-docs`.** Root Directory `apps/docs`. It needs no env variables.
 
