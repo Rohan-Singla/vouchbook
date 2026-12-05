@@ -1,7 +1,7 @@
 import { allow } from "@backtake/db";
 import { bad, clientIp, query } from "../lib/http";
 import { PublicKey } from "@solana/web3.js";
-import { MIN_LIVE_SECS_AT_LAUNCH, parsePrice, usesPool, type MarketKind } from "@backtake/shared";
+import { DEFAULT_MIN_TOTAL, MIN_LIVE_SECS_AT_LAUNCH, MIN_TOTALS, parsePrice, usesPool, type MarketKind } from "@backtake/shared";
 import { cg, cgMain, safeSegment } from "../lib/coingecko";
 import { addSubmission, listSubmissions } from "../lib/submissions";
 import { fetchPost, postId } from "../lib/x";
@@ -13,10 +13,6 @@ const MIN_LIQUIDITY_HIT = 500_000;
 const KINDS: MarketKind[] = ["above", "below", "range", "hit-high", "hit-low", "outperform", "fear-greed"];
 // Markets without a pool stop trading an hour before the deadline.
 const NO_POOL_WINDOW_SECS = 3600;
-
-/** Minimum pre-market totals a creator can pick, in mUSDC (pm-AMM's bet vault `min_total`). */
-const MIN_TOTALS = [10, 50, 100, 500];
-const DEFAULT_MIN_TOTAL = 50;
 
 /** Mine: ?wallet=<pubkey>. */
 export async function GET(req: Request) {
@@ -124,7 +120,7 @@ export async function POST(req: Request) {
   if (!(challengeSecs >= 600 && challengeSecs <= 7 * 86400)) return bad("the pre-market must last between 10 minutes and 7 days");
   if (pooled && ![60, 300, 600, 900].includes(windowSecs)) return bad("the resolution average must be 1, 5, 10 or 15 minutes");
   const minTotal = Number(b.minTotal ?? DEFAULT_MIN_TOTAL);
-  if (!MIN_TOTALS.includes(minTotal)) return bad(`the minimum to go live must be one of ${MIN_TOTALS.join(", ")} mUSDC`);
+  if (!(MIN_TOTALS as readonly number[]).includes(minTotal)) return bad(`the minimum to go live must be one of ${MIN_TOTALS.join(", ")} mUSDC`);
   if (!Number.isInteger(deadlineTs) || deadlineTs % 60 !== 0) return bad("the deadline must be on a whole minute");
   if (kind === "fear-greed" && deadlineTs % 86400 !== 0) return bad("a Fear & Greed market ends at 00:00 UTC, the end of the day it is about");
   if (deadlineTs > now + 90 * 86400) return bad("the deadline must be within 90 days");

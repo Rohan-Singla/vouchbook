@@ -294,7 +294,7 @@ interface QueuedSubmission {
   deadline_ts: string;
   challenge_secs: number;
   window_secs: number;
-  min_total: number | null;
+  min_total: number;
 }
 
 const INTERRUPTED = "the keeper stopped while opening this; check the markets list before approving it again";
@@ -351,7 +351,7 @@ async function openApproved() {
         windowSecs: s.window_secs,
         side: s.side,
         // The creator's minimum; below it the vault cannot launch and everyone is refunded.
-        minTotal: s.min_total ?? 2,
+        minTotal: s.min_total,
         minLiquidity: 50_000,
       });
       out(`submission ${s.id} listed as take #${t.id}: ${t.question}`);

@@ -5,7 +5,7 @@ import { ShareLink } from "./share-link";
 import { fullTime, shortTime, usdNum } from "@/lib/format";
 import { useWallet } from "@/lib/wallet";
 import { submissionQuestion } from "@/lib/submission-text";
-import { KIND_LABEL, type MarketKind } from "@backtake/shared";
+import { DEFAULT_MIN_TOTAL, KIND_LABEL, MIN_TOTALS, type MarketKind } from "@backtake/shared";
 import { useXLogin } from "@/lib/x-login";
 
 interface Post {
@@ -63,8 +63,6 @@ const CHALLENGE = [
   [4320, "3 days"],
   [10080, "7 days"],
 ] as const;
-/** Minimum pre-market totals a creator can pick, in mUSDC. The API accepts exactly these. */
-const MIN_TOTALS = [10, 50, 100, 500] as const;
 const MIN_LIQUIDITY = 50_000;
 const MIN_LIQUIDITY_HIT = 500_000;
 
@@ -128,7 +126,7 @@ export function SubmitForm() {
   const [deadline, setDeadline] = useState(() => toInput(Math.ceil((Date.now() / 1000 + 2 * 86400) / 3600) * 3600));
   const [challengeMins, setChallengeMins] = useState(360);
   const [windowMins, setWindowMins] = useState(5);
-  const [minTotal, setMinTotal] = useState(50);
+  const [minTotal, setMinTotal] = useState<number>(DEFAULT_MIN_TOTAL);
 
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; msg: string } | null>(null);

@@ -2,7 +2,7 @@
 import { useConnectWallet } from "./connect-wallet";
 import { sideText } from "@/lib/market-text";
 import { useMemo, useState } from "react";
-import { mapAnchorError, type SwapDirection } from "@pm-amm/sdk";
+import { betOddsBps, mapAnchorError, type SwapDirection } from "@pm-amm/sdk";
 import { explorer } from "@/lib/chain";
 import { fullTime, musdc, pct, usd } from "@/lib/format";
 import { formatOdds, useOddsFormat } from "@/lib/prefs";
@@ -325,27 +325,32 @@ function Row({ k, v, hint, tone }: { k: string; v: string; hint?: string; tone?:
 }
 
 /**
- * How far the pre-market is from the creator's minimum (the vault's min_total). Below it, or with
- * one side empty, the market does not open and every order is refunded.
+ * How far the pre-market is from launching. The keeper launches only with the creator's minimum
+ * (the vault's min_total), orders on both sides and opening odds within 1% to 99%, the same rule
+ * pm-AMM enforces; otherwise every order is refunded.
  */
 function MinimumToGoLive({ take }: { take: Take }) {
   const min = Number(take.vault.minTotal.toString()) / 1e6;
   const total = take.backTotal + take.fadeTotal;
-  const met = total >= min;
+  const yes = Number(take.vault.yesTotal.toString());
+  const no = Number(take.vault.noTotal.toString());
+  const odds = yes > 0 && no > 0 ? betOddsBps(yes, no) : 0;
+  const status =
+    total < min ? `${musdc(total)} of ${musdc(min)}` : yes === 0 || no === 0 ? "needs orders on both sides" : odds < 100 || odds > 9900 ? "too one-sided to open" : "ready to go live";
   return (
     <div className="mt-4">
       <div className="flex items-baseline justify-between text-xs">
         <span className="text-paper-3">To go live</span>
         <span className="num text-paper-2">
-          {met ? "minimum met" : `${musdc(total)} of ${musdc(min)}`}
+          {status}
         </span>
       </div>
       <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-rule">
         <div className="h-full rounded-full bg-paper-2" style={{ width: `${Math.min(100, min > 0 ? (total / min) * 100 : 100)}%` }} />
       </div>
       <p className="mt-2 text-xs leading-relaxed text-paper-3">
-        Pre-market orders set the opening odds. The market goes live only if they reach {musdc(min)} with orders on both sides;
-        otherwise everyone is refunded in full.
+        Pre-market orders set the opening odds. The market goes live only if they reach {musdc(min)} with orders on both sides
+        and neither side holds more than 99% of the money; otherwise everyone is refunded in full.
       </p>
     </div>
   );

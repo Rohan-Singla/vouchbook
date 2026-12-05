@@ -49,7 +49,7 @@ export function Leaderboard() {
           note={
             error
               ? `Could not load the leaderboard: ${error}`
-              : "Backers won: what everyone who sided with the creator got back (paid out plus still claimable) minus what they paid, on finished markets. Faders: the same for the other side. Only calls listed here."
+              : "Backers won: what everyone who sided with the creator got back (paid out plus still claimable) minus what they paid, on finished markets. Faders: the same for the other side. Wallets that bet nearly equally on both sides count in neither. Only calls listed here."
           }
         />
       ) : (

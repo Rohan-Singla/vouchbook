@@ -35,7 +35,7 @@ instruction docs):
 | resolve | `send.resolveBetVault(vault, side)` (resolver only, after market end) | resolver applies the published rule |
 | settle | `send.settleBetVault(vault)` (permissionless) | freezes the payout pool |
 | claim | `send.claimBet(vault)` / `send.claimWinnings(market)` | pre-market winners / share holders collect |
-| refund | `send.refundBet(vault)` | one side had no orders: everyone refunded 1:1 |
+| refund | `send.refundBet(vault)` | missed the minimum, one side empty or odds out of range: everyone refunded 1:1 |
 | void | `send.voidBetVault(vault)` (permissionless after grace) | resolver never showed up: pro-rata refund |
 
 Why this over a custom escrow program:
@@ -120,8 +120,8 @@ Every ~15s:
 1. Cancels markets an admin pulled during their pre-market, then claims approved requests from the
    review queue in Postgres and opens them through `openTake`, the same code path as the
    `take:new` CLI, writing the result back.
-2. Pre-market ended, not launched: launch if both sides have orders and the odds are within
-   1% to 99%; otherwise mark the market refunded.
+2. Pre-market ended, not launched: launch if both sides have orders, the total meets the
+   creator's minimum to go live and the odds are within 1% to 99%; otherwise mark the market refunded.
 3. Deadline passed: read CoinGecko, `resolveBetVault`, `record_resolution`, `settleBetVault`.
 4. No usable price for 6 hours (20 for Fear & Greed): mark it voided; the vault refunds everyone
    after its grace period.
@@ -142,7 +142,7 @@ Pyth were considered first; Pyth's Hermes needs an API key since 2026-08-26, and
 long-tail tokens neither lists.
 
 Long-tail safety: token search keeps only coins CoinGecko lists (`coingecko_coin_id`, which keeps
-out copycat tokens with the same ticker), pools need at least $50k of liquidity, and resolution is
+out copycat tokens with the same ticker), pools need at least $50k of liquidity ($500k for Hit and Drop-to markets), and resolution is
 an average rather than one print. Screens with CoinGecko data carry "Data by CoinGecko API", and
 the key stays server-side.
 
@@ -161,7 +161,7 @@ the key stays server-side.
 - `/create`: a creator lists their own call. Requires an X login through Privy, and the API refuses
   a post the signed-in account did not write, so jokes and offhand posts never become markets
   without the creator.
-- `/admin`: the admin dashboard (X login on the `ADMIN_X_HANDLES` allowlist, or the review token;
+- `/admin`: the admin dashboard (X login on the `ADMIN_X_IDS` or `ADMIN_X_HANDLES` allowlist, or the review token;
   not indexed): needs-attention alerts, keeper heartbeat, curator balance, the review queue with live
   price and liquidity checks and edit-before-approve, every market, and an audit trail of decisions.
   `/review` redirects here.
@@ -188,7 +188,7 @@ best effort; the UI shows "n/a" when they return nothing.
 ```
 Registered ──> Pre-market ──(pre-market ends)──+──> Live ──(trading ends)──> Resolving ──> Resolved
                                                |                                  |
-                                               +──> Refunded (one side empty)     +──> Voided (no valid price)
+                                               +──> Refunded (cannot launch)     +──> Voided (no valid price)
 ```
 
 ## 6. Repo layout
@@ -210,7 +210,7 @@ backtake/
 
 ## 7. Out of scope for the hackathon
 
-Arbitrary natural-language markets, "touches" contracts, mainnet, on-chain oracle verification of
+Arbitrary natural-language markets, mainnet, on-chain oracle verification of
 the resolution, and a creator fee share (it needs a registry change to take a cut out of the vault,
 since pm-AMM's creator share of the swap fee goes to the vault).
 

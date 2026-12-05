@@ -111,7 +111,7 @@ Large, immutable, queried by time range and aggregated.
 
 | Table | Holds | Feeds |
 |---|---|---|
-| `market_events` | Every order, buy, sell, claim, refund, launch, resolve and void: signature, slot, time, market, wallet, side, back/fade, mUSDC, shares, Yes price after | Activity tab (`/api/activity`), per-wallet cash flows (`/api/flows`), volume |
+| `market_events` | Every order, buy, sell, redeem, claim, refund, launch, resolve and void: signature, slot, time, market, wallet, side, back/fade, mUSDC, shares, Yes price after | Activity tab (`/api/activity`), per-wallet cash flows (`/api/flows`), volume |
 | `asset_candles` | CoinGecko candles we have fetched (table ready, not yet written) | price chart without refetching |
 
 `market_events` is filled by ClickHouse itself: a Kafka engine table reads `chain.events` and a
@@ -202,13 +202,13 @@ the Fear & Greed read are cached in Valkey.
 
 | Secret | Moves to |
 |---|---|
-| `COINGECKO_API_KEY`, `SPONSOR_SECRET`, `PRIVY_APP_SECRET`, `REVIEW_TOKEN`, `ADMIN_X_HANDLES` | `services/api/.env` |
+| `COINGECKO_API_KEY`, `SPONSOR_SECRET`, `PRIVY_APP_SECRET`, `REVIEW_TOKEN`, `ADMIN_X_HANDLES`, `ADMIN_X_IDS` | `services/api/.env` |
 | Alchemy RPC URL | `services/api/.env` as `RPC_URL` (no `NEXT_PUBLIC_`); the browser uses `/rpc` on the API, which forwards and rate limits |
-| Curator, resolver keypairs (`keys/`) | `services/keeper/.env` as paths outside the repo, e.g. `~/.config/vouchbook/` |
+| Curator, resolver keypairs (`keys/`) | `CURATOR_KEY` / `RESOLVER_KEY` in `services/keeper/.env` name a keypair file in `KEYS_DIR` (default `keys/`, gitignored) |
 | DB passwords | `infra/.env`, read by docker compose and by each service |
 
 All `.env*` files stay gitignored (already the case), each service ships a `.env.example`, and
-`apps/web/.env.local` keeps only `NEXT_PUBLIC_PRIVY_APP_ID` and `NEXT_PUBLIC_API_URL`.
+`apps/web/.env.local` keeps `API_URL`, `NEXT_PUBLIC_API_WS_URL` and `NEXT_PUBLIC_PRIVY_APP_ID`.
 For production: a secret manager (Doppler, 1Password, or the cloud provider's) instead of files.
 
 Note: the Alchemy key has already shipped in the browser bundle, so it should be rotated.
@@ -290,7 +290,7 @@ Open:
 - A fresh trade arriving while the indexer polls has not been observed end to end.
 - Yes price after an older trade is unknown (pm-AMM keeps no reserve history), so chance history
   before the indexer ran is partial.
-- Not decoded: Yes-to-No swaps, `redeem_pair`, pm-AMM called through another program, plain SPL
+- Not decoded: Yes-to-No swaps, pm-AMM called through another program, plain SPL
   transfers of shares.
 - Not built: dead-letter topic, finalized-only accounting, ClickHouse aggregate views, candle store.
 - `next build` fails on `/create` (a Suspense boundary issue that predates this work); `next dev` works.

@@ -83,7 +83,7 @@ development only) there is no sign-in, and the author check is skipped.
 ### Admin dashboard
 
 `/admin` is for the people who review requests. Admins log in with an X account listed in
-`ADMIN_X_HANDLES`, or with the review token. An Admin link appears in the header only for them.
+`ADMIN_X_IDS` (or `ADMIN_X_HANDLES` when no ids are set), or with the review token. An Admin link appears in the header only for them.
 
 - **Overview**: requests waiting and how long the oldest has waited, markets open, pre-market
   volume, the curator wallet's SOL, approval rate, and a **Needs attention** list: the keeper has
@@ -117,7 +117,7 @@ last 90 seconds.
 - **News**: CoinGecko headlines for the market's coin (both coins for Outperforms, general crypto
   news for Fear & Greed), newest first, last three days only.
 - **Discussion**: comments from X-logged-in users, mixed with the market's orders and trades.
-- Tabs at the bottom: **Activity** (every order, trade, claim and refund, decoded from the
+- Tabs at the bottom: **Activity** (every order, trade, redeem, claim and refund, decoded from the
   market's pm-AMM transactions on chain), **Your position** (with **Sell** for live shares),
   **Your history**, and **Pre-market orders**.
 - **Related markets** on the same token or from the same creator.
@@ -200,10 +200,10 @@ covers any token with a pool, so a market can be "$TOKEN above X" for tokens tha
 We use it in four places:
 
 - **Resolution:** `/onchain/networks/{network}/pools/{pool}/ohlcv/minute`. The rule is the mean of
-  the 5 one-minute closes ending at the deadline, so a single trade at the deadline cannot flip the
+  the one-minute closes over the resolution window (1, 5, 10 or 15 minutes) ending at the deadline, so a single trade at the deadline cannot flip the
   outcome. A minute with no trades carries the previous close.
 - **Listing guard:** token search keeps only coins CoinGecko lists (`coingecko_coin_id`), and a
-  market is refused if its pool has under $50k of liquidity.
+  market is refused if its pool has under $50k of liquidity ($500k for Hit and Drop-to markets).
 - **Price charts:** the market page charts the pool price (2H, 12H, 3D, 30D, with a hover readout) against the price line, and every market card shows the current price, 24h change and a sparkline. Pool name, DEX, liquidity and volume come from the same API.
 - **Evidence:** the public GeckoTerminal URL for the exact candles used, plus a hash of the raw
   response, recorded on-chain.
@@ -273,6 +273,7 @@ the RPC key stays on the server too.
 | `REVIEW_TOKEN` | for `/admin` | long random token that also opens the admin dashboard |
 | `PRIVY_APP_ID` / `PRIVY_APP_SECRET` | for X sign-in | Privy app with Twitter login, identity tokens and Solana embedded wallets on |
 | `ADMIN_X_HANDLES` | optional | X accounts that may use `/admin`, comma separated, no `@` |
+| `ADMIN_X_IDS` | optional | numeric X user ids allowed into `/admin`; when set, `ADMIN_X_HANDLES` is ignored |
 | `DATABASE_URL`, `CLICKHOUSE_URL`, `REDIS_URL`, `KAFKA_BROKERS` | yes | the data stack; the example values match `infra/` |
 | `TRUST_PROXY_HEADER` | behind a proxy | header whose last entry is the client IP (for rate limits); unset, the socket address is used |
 
