@@ -12,7 +12,7 @@ import { sideFor, type Take } from "@/lib/takes";
 import { useNow } from "@/lib/use-takes";
 import { useWallet } from "@/lib/wallet";
 import { adminHeaders, useIsAdmin } from "@/lib/use-admin";
-import { useXLogin } from "@/lib/x-login";
+import { useXLogin, xAuthHeaders } from "@/lib/x-login";
 
 type Tab = "discussion" | "activity" | "position" | "history" | "orders";
 
@@ -318,7 +318,7 @@ function Discussion({ take, comments, reload }: { take: Take; comments: Comment[
   const send = async (text: string, parent?: Comment) => {
     const res = await fetch("/api/comments", {
       method: "POST",
-      headers: { "content-type": "application/json", ...(x.idToken ? { "privy-id-token": x.idToken } : {}) },
+      headers: { "content-type": "application/json", ...xAuthHeaders(x) },
       body: JSON.stringify({ takeId: take.id, text, avatar: x.avatar, parentId: parent?.id }),
     }).catch(() => null);
     const body = res ? await res.json().catch(() => ({})) : { error: "could not reach the server" };
@@ -331,13 +331,13 @@ function Discussion({ take, comments, reload }: { take: Take; comments: Comment[
 
   const like = async (c: Comment) => {
     if (!x.handle) return x.login();
-    await fetch(`/api/comments?id=${c.id}`, { method: "PATCH", headers: x.idToken ? { "privy-id-token": x.idToken } : {} });
+    await fetch(`/api/comments?id=${c.id}`, { method: "PATCH", headers: xAuthHeaders(x) });
     await reload();
   };
 
   const remove = async (id: string) => {
     if (!window.confirm("Remove this comment for everyone?")) return;
-    await fetch(`/api/comments?id=${id}`, { method: "DELETE", headers: adminHeaders(x.idToken) });
+    await fetch(`/api/comments?id=${id}`, { method: "DELETE", headers: adminHeaders(x) });
     await reload();
   };
 

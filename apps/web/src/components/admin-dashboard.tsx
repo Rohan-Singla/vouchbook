@@ -9,7 +9,7 @@ import { valueText } from "@/lib/market-text";
 import { ago, countdown, fullTime, musdc, shortAddr, shortTime, usd, usdNum } from "@/lib/format";
 import { questionOf, type Take } from "@/lib/takes";
 import { useNow, useTakes } from "@/lib/use-takes";
-import { useXLogin } from "@/lib/x-login";
+import { useXLogin, xAuthHeaders } from "@/lib/x-login";
 import { refreshModeration } from "@/lib/use-moderation";
 import { PHASE_LABEL, PHASE_TONE } from "./phase";
 
@@ -104,12 +104,11 @@ export function AdminDashboard() {
 
   const headers = useCallback(
     (extra: Record<string, string> = {}) => {
-      const h: Record<string, string> = { ...extra };
+      const h: Record<string, string> = { ...extra, ...xAuthHeaders(x) };
       if (token) h.authorization = `Bearer ${token}`;
-      if (x.idToken) h["privy-id-token"] = x.idToken;
       return h;
     },
-    [token, x.idToken],
+    [token, x.idToken, x.accessToken], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const load = useCallback(async () => {

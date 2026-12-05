@@ -6,7 +6,7 @@ import { fullTime, shortTime, usdNum } from "@/lib/format";
 import { useWallet } from "@/lib/wallet";
 import { submissionQuestion } from "@/lib/submission-text";
 import { KIND_LABEL, type MarketKind } from "@backtake/shared";
-import { useXLogin } from "@/lib/x-login";
+import { useXLogin, xAuthHeaders } from "@/lib/x-login";
 
 interface Post {
   id: string;
@@ -166,6 +166,9 @@ export function SubmitForm() {
     (kind !== "fear-greed" || (/^\d{1,2}$/.test(line) && Number(line) >= 1)) &&
     (kind !== "outperform" || pool?.coinId !== rival?.coinId) &&
     Number.isFinite(deadlineTs);
+  // Submitting is two steps: review the exact terms, then send. Any edit drops back to step one.
+  const [reviewing, setReviewing] = useState(false);
+  useEffect(() => setReviewing(false), [link, kind, poolId, line, upper, side, deadlineTs, challengeMins, windowMins]); // eslint-disable-line react-hooks/exhaustive-deps
   const question = ready || (asset && Number(line) > 0) ? submissionQuestion({ kind: chainKind(kind), asset, pool: poolId, above: line, upper, deadlineTs }) : null;
 
   const submit = async () => {
@@ -174,7 +177,7 @@ export function SubmitForm() {
     setResult(null);
     const res = await fetch("/api/submissions", {
       method: "POST",
-      headers: { "content-type": "application/json", ...(x.idToken ? { "privy-id-token": x.idToken } : {}) },
+      headers: { "content-type": "application/json", ...xAuthHeaders(x) },
       body: JSON.stringify({
         post: link.trim(),
         quote,
@@ -199,6 +202,7 @@ export function SubmitForm() {
           ? "Sent for review. A reviewer checks the terms before it goes live; you'll see the status below."
           : "Sent for review. A reviewer checks the terms before it goes live; you'll see the status below.",
       });
+      setReviewing(false);
       setLink("");
       setPool(null);
       setRival(null);
@@ -445,13 +449,58 @@ export function SubmitForm() {
               The pre-market runs for {CHALLENGE.find(([m]) => m === challengeMins)?.[1]} once it is listed, then it trades live.
             </p>
           )}
-          <button
-            disabled={!ready || busy || (x.enabled && !x.handle) || notAuthor}
-            onClick={submit}
-            className="mt-5 w-full rounded-[4px] bg-back py-3 text-sm font-semibold text-on-accent disabled:opacity-40"
-          >
-            {busy ? "Checking…" : "Create market"}
-          </button>
+          {reviewing && question ? (
+            <div className="mt-5 rounded-[6px] border border-rule bg-ink p-4">
+              <p className="label">Check the terms</p>
+              <dl className="mt-3 space-y-2 text-sm">
+                {(
+                  [
+                    ["Post", post ? `@${post.author.handle}` : "n/a"],
+                    ["You say", kind === "outperform" && pool && rival ? `${side === "yes" ? pool.symbol : rival.symbol} wins` : type.sides[side === "yes" ? 0 : 1]],
+                    ["Price source", kind === "fear-greed" ? "CoinGecko Fear & Greed index" : kind === "outperform" ? "CoinGecko aggregated prices" : (pool?.name ?? "n/a")],
+                    ["Deadline", fullTime(deadlineTs)],
+                    ["Pre-market", CHALLENGE.find(([m]) => m === challengeMins)?.[1] ?? `${challengeMins} minutes`],
+                  ] as const
+                ).map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-4">
+                    <dt className="text-paper-3">{k}</dt>
+                    <dd className="num text-right text-paper">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-3 text-xs leading-relaxed text-paper-3">
+                Once the market opens, these terms are written on chain and cannot change. A reviewer may still correct the quote, the
+                price line or the pre-market length before approving, and will tell you if they do.
+              </p>
+              <div className="mt-4 flex gap-2">
+                <button
+                  disabled={!ready || busy || (x.enabled && !x.handle) || notAuthor}
+                  onClick={submit}
+                  className="flex-1 rounded-[4px] bg-back py-3 text-sm font-semibold text-on-accent disabled:opacity-40"
+                >
+                  {busy ? "Submitting…" : "Submit for review"}
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => setReviewing(false)}
+                  className="rounded-[4px] border border-rule px-4 py-3 text-sm text-paper-2 hover:border-paper-3 disabled:opacity-40"
+                >
+                  Edit
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              disabled={!ready || busy || (x.enabled && !x.handle) || notAuthor}
+              onClick={() => {
+                setResult(null);
+                setReviewing(true);
+              }}
+              className="mt-5 w-full rounded-[4px] bg-back py-3 text-sm font-semibold text-on-accent disabled:opacity-40"
+            >
+              Review and submit
+            </button>
+          )}
           {x.enabled && !x.handle && <p className="mt-3 text-sm text-gold">Connect the X account that wrote the post to create a market.</p>}
           {notAuthor && <p className="mt-3 text-sm text-gold">Only @{post!.author.handle} can list this post.</p>}
           {result && <p className={`mt-3 text-sm ${result.ok ? "text-paper-2" : "text-fade"}`}>{result.msg}</p>}

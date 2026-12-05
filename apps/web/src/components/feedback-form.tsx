@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { useXLogin } from "@/lib/x-login";
+import { useXLogin, xAuthHeaders } from "@/lib/x-login";
 
 const KINDS = [
   ["bug", "Something broke"],
@@ -35,7 +35,7 @@ export function FeedbackForm({ from }: { from: string }) {
         setState({ sending: true, done: false, error: null });
         const res = await fetch("/api/feedback", {
           method: "POST",
-          headers: { "content-type": "application/json", ...(x.idToken ? { "privy-id-token": x.idToken } : {}) },
+          headers: { "content-type": "application/json", ...xAuthHeaders(x) },
           body: JSON.stringify({ kind, message, contact, page: from }),
         }).catch(() => null);
         const body = res ? await res.json().catch(() => ({})) : { error: "could not reach the server" };
