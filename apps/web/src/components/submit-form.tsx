@@ -461,7 +461,7 @@ export function SubmitForm() {
         <section className="mt-8">
           <h2 className="label border-b border-rule pb-3">Your submissions</h2>
           {!publicKey ? (
-            <p className="mt-3 text-sm text-paper-2">{walletStatus === "none" ? "Log in or connect a wallet to see your submissions." : "Setting up your wallet…"}</p>
+            <p className="mt-3 text-sm text-paper-2">{walletStatus === "none" ? "Connect a wallet to see your submissions." : "Setting up your wallet…"}</p>
           ) : !mine || mine.length === 0 ? (
             <p className="mt-3 text-sm text-paper-2">Nothing submitted from this wallet yet.</p>
           ) : (

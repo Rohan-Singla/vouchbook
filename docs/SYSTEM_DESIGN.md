@@ -4,9 +4,9 @@ Status: built locally, 2026-12-05 (devnet; see section 10 for what is still open
 market lifecycle). This document covers where data lives, how it moves, and how the backend is
 split from the web app so the system holds up under a lot of trading.
 
-## 1. What is wrong with today's setup
+## 1. What the first version got wrong (all replaced now)
 
-| Today | Problem at scale |
+| First version | Problem at scale |
 |---|---|
 | Next.js API routes are the backend, in the same app as the UI | Secrets (`SPONSOR_SECRET`, `COINGECKO_API_KEY`, `PRIVY_APP_SECRET`, `REVIEW_TOKEN`) live in the frontend app's env; UI deploys restart the backend |
 | `NEXT_PUBLIC_RPC_URL` holds the Alchemy URL with its key | Every `NEXT_PUBLIC_` value is compiled into the browser bundle, so the key is public today |
@@ -239,7 +239,19 @@ Local: `docker compose -f infra/docker-compose.yml up -d` under OrbStack, then
 
 - **One market is one account.** Every trade on a market writes the same pm-AMM market account,
   so Solana runs them one after another. A very hot market is bounded by Solana's per-account
-  write limits, whatever the backend does. Many markets scale in parallel.
+  write limits, whatever the backend does. Many markets scale in parallel. Measured: a pm-AMM swap
+  uses about 530k compute units (median of 30 devnet swaps); with Solana's 12M CU per writable
+  account per block, that is about 22 swaps per block, roughly 55 per second on one market.
+
+  **Decision (2026-12-05): keep pm-AMM as it is (Option A).** It is free, fine at our scale, and
+  pm-AMM is the core of the pm-AMM bounty entry. **For mainnet, or if one market gets busier than
+  about 55 trades a second, plan to move to Option B:** an off-chain order book with on-chain
+  settlement (Polymarket's model). Orders are matched on our server and only the fills settle on
+  chain, so one market is no longer limited by one account. Its costs: users must trust our
+  server to match fairly, it is a large build, and it drops pm-AMM as the trading engine.
+  Considered and not chosen: Archer-style per-maker order books (they help market makers, not
+  takers, and we have no market makers), and netting matched Yes and No orders in front of the AMM
+  (a possible middle step before Option B).
 - **RPC**: indexing at mainnet scale needs a streaming provider (Yellowstone gRPC, Helius
   webhooks); public RPC websockets drop messages. The indexer backfills from its cursor on every
   start, so a dropped message is recovered, only late.
@@ -261,6 +273,8 @@ Local: `docker compose -f infra/docker-compose.yml up -d` under OrbStack, then
 Built and running locally (all against devnet): `infra/` stack on OrbStack, `services/api`,
 `services/indexer`, `services/projector`, `services/keeper` on Postgres and Valkey, Privy embedded
 wallets, web pages reading markets, activity and cash flows from the API with WebSocket updates.
+On top of that: a Connect wallet dialog (browser wallets, or a Privy wallet created with X),
+creator scorecards and the leaderboard from ClickHouse, and in-app "You won, claim it" popups.
 
 Open:
 - Rotate the Alchemy key (it shipped in the browser bundle before the split).

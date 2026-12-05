@@ -3,14 +3,14 @@ import { FeaturedMarket, LandingStats } from "@/components/landing-live";
 import { Markets } from "@/components/markets";
 import { CallsWall } from "@/components/calls-wall";
 
-// Rendered client-side from chain data; see app/layout.tsx.
+// Rendered client-side from live API data; see app/layout.tsx.
 export const instant = false;
 
 const STEPS = [
   ["A creator makes a call", "A price call from X, like “SOL above $70 by Friday”, is listed as a Yes/No market with a price line, a deadline and the exact pool that resolves it. The creator's words and the terms are written on-chain."],
   ["Back them or fade them", "In the pre-market, buy Back if you think the creator is right or Fade if not. Early orders set the opening odds. If one side gets no orders, everyone is refunded."],
   ["It becomes a live market", "When the pre-market ends, its pool seeds a pm-AMM market. Anyone can buy or sell Yes and No shares until trading ends, and the odds move with every trade."],
-  ["CoinGecko resolves it", "At the deadline, the average of CoinGecko's 1-minute candles decides Yes or No. The price and the evidence are recorded on-chain, and winners claim."],
+  ["CoinGecko resolves it", "At the deadline, CoinGecko data decides Yes or No: the average of the pool's 1-minute closes for most markets, or the high or low, two coins' moves, or the Fear & Greed index, depending on the type. The price and the evidence are recorded on-chain, and winners claim."],
 ];
 
 // The steps walk through the phase colours: listing, challenge, live market, settlement.
@@ -23,7 +23,7 @@ const STEP_TONE = [
 
 const FAIR = [
   ["Terms can't move", "Price line, deadline, pool and resolution rule are hashed and stored on Solana before anyone trades. The page re-checks the hash in your browser."],
-  ["One trade can't flip it", "The result is the mean of several 1-minute closes, not a single print, and trading stops before that window opens."],
+  ["One trade can't flip it", "A price-level market resolves on the mean of several 1-minute closes, not a single print, and trading stops before that window opens."],
   ["Evidence you can open", "Every resolution stores the public CoinGecko URL it read and a hash of the response, so anyone can check the number."],
 ];
 
@@ -50,7 +50,7 @@ export default function Landing() {
               How it works
             </a>
           </div>
-          <p className="mt-4 text-xs text-paper-3">No install needed: a devnet wallet with test funds is created for you. Or connect Phantom.</p>
+          <p className="mt-4 text-xs text-paper-3">No wallet? Create one with your X account and get test mUSDC. Or connect Phantom, Solflare or Backpack set to devnet.</p>
         </div>
         <div className="lg:col-span-5">
           <FeaturedMarket />

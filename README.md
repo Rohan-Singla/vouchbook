@@ -29,19 +29,20 @@ pm-AMM bounty) and the CoinGecko Long Tail hackathon. Everything uses play money
 
 ## Try it
 
-Open the app, and a devnet wallet is created in your browser and funded automatically (1,000 mUSDC
-from the pm-AMM faucet, plus a little SOL for fees from our sponsor). There is nothing to install.
-Or connect Phantom, Solflare or Backpack (set to devnet) from the wallet menu and use "Get test
-funds".
+Press **Connect wallet** in the header. Pick Phantom, Solflare or Backpack (set to devnet), or, with
+no wallet installed, **Create a wallet with X**: signing in with X through Privy sets up a devnet
+wallet whose key Privy holds, never this site or your browser. Either way, **Get test funds** in the
+wallet menu sends 1,000 mUSDC from the pm-AMM faucet plus a little SOL for fees.
 
 1. Click **Start trading**, or pick a market on `/markets`. **Pre-market** markets take early
    orders; **Live** markets trade.
 2. Choose **Back** or **Fade**, enter an amount, and confirm.
 3. Watch the odds move. After the deadline the market resolves on its own.
-4. If your side won, collect it. The built-in wallet collects winnings and refunds on its own
-   within a minute while the site is open; with Phantom or another browser wallet, press **Claim
-   all** on the portfolio (pm-AMM only pays the owner's signature, so nobody can claim for you).
-   The market page turns into a receipt you can share on X.
+4. If your side won, collect it. When a market you hold resolves, a "You won" popup appears and the
+   header shows how much is waiting, with **Claim** per market or **Claim all** (pm-AMM only pays
+   the owner's signature, so nobody can claim for you). The built-in X wallet also collects on its
+   own within a minute while the site is open. The market page turns into a receipt you can share
+   on X.
 
 ### Create a market
 
@@ -103,8 +104,8 @@ the creator can confirm later by connecting X and submitting the same post.
     in full once the pre-market ends.
 - **Decided**: who approved or rejected each request, when, and what they changed.
 
-The keeper's heartbeat is its poll of the queue, so "Keeper online" means it fetched the queue in
-the last 90 seconds.
+The keeper writes a heartbeat to Postgres on every pass, so "Keeper online" means it ran in the
+last 90 seconds.
 
 ### The market page
 
@@ -130,12 +131,15 @@ the last 90 seconds.
 
 ### Other pages
 
-- `/creator/<handle>`: the creator's record on Vouchbook (hit rate, the odds the market gave them,
-  what backing them returned), their reach on X (followers, posts, recent likes, from X's public
-  embed data, which is unofficial and best effort), and every market listed for them.
-- `/portfolio`: your positions, cost, value and P&L, read from your wallet's mUSDC transactions
-  on-chain, so it is the same in any browser.
-- `/leaderboard`: creators by calls they got right, traders by realised P&L on resolved markets.
+- `/creator/<handle>`: the creator's scorecard (calls listed, hit rate, the odds the market gave
+  them, what their backers and their faders won or lost), their reach on X (followers, posts,
+  recent likes, from X's public embed data, which is unofficial and best effort), and every market
+  listed for them.
+- `/portfolio`: your positions, cost, value and P&L, from your wallet's indexed on-chain
+  transactions, so it is the same in any browser.
+- `/leaderboard`: creators by calls they got right, with hit rate and what backers and faders won;
+  traders by P&L on finished markets. Both come from the indexed trade history in ClickHouse.
+  Void markets are left out.
 - Market cards and market pages show who made the call (avatar, followers, hit rate). Times are
   shown in your own timezone with AM/PM. Light and dark themes.
 
@@ -206,7 +210,7 @@ We use it in four places:
 
 We do not resolve on the aggregated `/coins/{id}/market_chart/range` endpoint: 1-minute data there
 is Enterprise-only and CoinGecko documents that values may be revised for up to 2 days. The API key
-stays server-side (keeper and Next.js route handlers) and never reaches the browser.
+stays server-side (keeper and `services/api`) and never reaches the browser.
 
 ## Trust model, stated plainly
 
@@ -220,44 +224,75 @@ from a void; the UI says so.
 
 ```
 programs/take_registry/   Anchor program (Rust)
-services/keeper/          keeper loop, take:new CLI, CoinGecko price adapter (TypeScript)
-packages/shared/          program IDs, exact price encoding, canonical terms hash, IDL
-apps/web/                 Next.js 16 app (TypeScript): markets, market page, trade panel, create and review, portfolio, leaderboard, share images
+apps/web/                 Next.js 16 app: pages and wallet signing only, no server secrets
+services/api/             Bun + Hono HTTP and WebSocket API; every server secret lives here
+services/indexer/         decodes pm-AMM transactions into events on Redpanda
+services/projector/       applies events to Postgres, refreshes market rows from chain, publishes live updates
+services/keeper/          opens, launches, resolves and settles markets; take:new CLI; CoinGecko adapter
+packages/shared/          program IDs, exact price encoding, canonical terms hash, IDL, event types
+packages/chain/           chain readers shared by the services
+packages/db/              Postgres, ClickHouse, Valkey and Kafka clients, migrations
+infra/                    docker-compose for the local data stack
 spikes/bet-vault/         the first end-to-end devnet run of a bet vault (exploration code)
-ARCHITECTURE.md           design, and the decisions behind it
+ARCHITECTURE.md           programs, market lifecycle, and the decisions behind them
+docs/SYSTEM_DESIGN.md     backend design: what lives on chain, in Postgres, ClickHouse, Valkey and Redpanda
 brand.md                  design brief: palette, type, do and don't
 ```
 
 ## Run it locally
 
-Requirements: Node 22+, pnpm 10, and for the program only, Anchor 1.2.2 and Agave 4.4.2.
+Requirements: Bun 1.3+, Docker (we use OrbStack), and for the program only, Anchor 1.2.2 and
+Agave 4.4.2.
 
 ```bash
-pnpm install
+bun install
+bun run infra:up       # Postgres, ClickHouse, Valkey, Redpanda (infra/docker-compose.yml)
+bun run migrate        # create the Postgres and ClickHouse tables
+bun run dev            # api, indexer, projector, keeper and web together
 ```
 
+The web app is on http://localhost:3000 and the API on http://localhost:4000. Each piece also runs
+on its own: `bun run api`, `bun run indexer`, `bun run projector`, `bun run keeper`, `bun run web`.
+`infra:up` assumes a Docker context named `orbstack`; edit the script for another Docker.
+
 ### Environment
+
+Every `.env` file is gitignored; copy the `.env.example` next to it. The browser never sees a
+secret: `apps/web` only knows where the API is, and the API proxies Solana RPC calls (`/rpc`) so
+the RPC key stays on the server too.
+
+`services/api/.env`
+
+| Variable | Needed | What |
+|---|---|---|
+| `RPC_URL` / `WS_URL` | recommended | devnet RPC; a paid endpoint is better. Browsers reach it only through `/rpc` |
+| `COINGECKO_API_KEY` | recommended | charts, pools, news and the create form |
+| `SPONSOR_SECRET` | for "Get test funds" | JSON byte array of a devnet keypair that sends new wallets fee SOL |
+| `REVIEW_TOKEN` | for `/admin` | long random token that also opens the admin dashboard |
+| `PRIVY_APP_ID` / `PRIVY_APP_SECRET` | for X sign-in | Privy app with Twitter login, identity tokens and Solana embedded wallets on |
+| `ADMIN_X_HANDLES` | optional | X accounts that may use `/admin`, comma separated, no `@` |
+| `DATABASE_URL`, `CLICKHOUSE_URL`, `REDIS_URL`, `KAFKA_BROKERS` | yes | the data stack; the example values match `infra/` |
+| `TRUST_PROXY_HEADER` | behind a proxy | header whose last entry is the client IP (for rate limits); unset, the socket address is used |
 
 `services/keeper/.env`
 
 | Variable | Needed | What |
 |---|---|---|
-| `COINGECKO_API_KEY` | recommended | Analyst key. Without it the public GeckoTerminal host is used, with lower rate limits. |
+| `COINGECKO_API_KEY` | yes for Outperforms and Fear & Greed | Analyst key. Without it pool markets use the public GeckoTerminal host, with lower rate limits |
 | `RPC_URL` | optional | devnet RPC; defaults to `https://api.devnet.solana.com` |
 | `CURATOR_KEY` / `RESOLVER_KEY` | optional | keypair names under `keys/`; both default to `curator` |
-| `VOUCHBOOK_URL` / `REVIEW_TOKEN` | for `/create` | where the web app runs, and the review token; the keeper opens approved markets from its queue |
+| `DATABASE_URL` / `REDIS_URL` | yes | the review queue, job leases and caches |
+
+`services/indexer/.env` and `services/projector/.env` need `RPC_URL`, `DATABASE_URL` and
+`KAFKA_BROKERS` (the projector also `REDIS_URL`); see their examples for tuning.
 
 `apps/web/.env.local`
 
 | Variable | Needed | What |
 |---|---|---|
-| `COINGECKO_API_KEY` | recommended | used only by `/api/candles` and `/api/pool`, server-side |
-| `NEXT_PUBLIC_RPC_URL` | optional | devnet RPC for the browser; a free tier without `getProgramAccounts` works |
-| `SPONSOR_SECRET` | yes, for new visitors | JSON byte array of a devnet keypair that tops up burner wallets with fee SOL |
-| `REVIEW_TOKEN` | for `/create` | long random token for `/admin` and the keeper (same value as the keeper's) |
-| `ADMIN_X_HANDLES` | optional | X accounts that may use `/admin` through X login, comma separated, no `@` |
-| `NEXT_PUBLIC_PRIVY_APP_ID` / `PRIVY_APP_SECRET` | for X login | Privy app with Twitter login and identity tokens on; without them `/create` runs with no login |
-| `SUBMISSIONS_FILE` | optional | where the review queue is stored (default `apps/web/data/submissions.json`; use a persistent disk in deployment) |
+| `API_URL` | yes | where `services/api` runs; `/api` and `/rpc` are forwarded there |
+| `NEXT_PUBLIC_API_WS_URL` | yes | the API's WebSocket, for live odds, activity and "You won" popups |
+| `NEXT_PUBLIC_PRIVY_APP_ID` | for X sign-in | the same Privy app id; without it only browser wallets work and `/create` has no sign-in |
 
 Keypairs live in `keys/` (gitignored): `curator.json` must hold devnet SOL, since it creates bet
 vaults (~0.05 SOL each) and registers takes.
@@ -265,25 +300,27 @@ vaults (~0.05 SOL each) and registers takes.
 ### Keeper
 
 ```bash
-pnpm --filter @backtake/keeper start
+bun run keeper
 ```
 
-Every 15 seconds it opens approved markets from the review queue and walks every open market:
+Every 15 seconds it opens approved markets from the review queue in Postgres and walks every open
+market:
 
 | State | Action |
 |---|---|
 | pre-market ended, both sides have orders | `launchBetVault` (must happen while more than 5 minutes of trading remain) |
 | pre-market ended, cannot launch | mark the market refunded; everyone reclaims their orders |
 | deadline + 90 s passed | read CoinGecko, `resolveBetVault`, `record_resolution`, `settleBetVault` |
-| no usable price for 6 hours | mark the market voided; the bet vault refunds everyone after its grace period |
+| no usable price for 6 hours (20 for Fear & Greed) | mark the market voided; the bet vault refunds everyone after its grace period |
 
-Every step is re-derived from chain state, so a crash or restart mid-step is safe. Logs go to
+Every step is re-derived from chain state, so a crash or restart mid-step is safe. Each market is
+leased to one keeper at a time, so two keepers can run side by side. Logs go to
 `services/keeper/keeper.log`.
 
 ### Open a market from the command line
 
 ```bash
-pnpm --filter @backtake/keeper take:new \
+cd services/keeper && bun run take:new \
   --handle @someone --post https://x.com/someone/status/123 \
   --quote "SOL closes above 67.5 tomorrow" \
   --asset SOL --pool Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE --above 67.5 \
@@ -299,12 +336,6 @@ six minutes of live trading.
 Find a pool for any token through CoinGecko's on-chain search
 (`/onchain/search/pools?query=<token>&network=solana`) and prefer the deepest one.
 
-### Web
-
-```bash
-pnpm --filter @backtake/web dev
-```
-
 ### Program
 
 Devnet only accepts new deployments built for sBPF v3 (SIMD-0500), which needs Anchor 1.2.2 and
@@ -315,7 +346,7 @@ your global install.
 source scripts/toolchain.sh
 anchor build
 cargo test -p take_registry --lib
-pnpm idl:sync          # copy the IDL and types into packages/shared
+bun run idl:sync       # copy the IDL and types into packages/shared
 ```
 
 ## Verified on devnet
@@ -329,14 +360,22 @@ pnpm idl:sync          # copy the IDL and types into packages/shared
 - Long-tail markets on WIF and on BONK at $0.000002.
 - The create-market flow end to end: submit, review, keeper opens it on-chain.
 - No horizontal overflow at a 390 px phone viewport.
+- The split backend locally: 27 devnet markets indexed into Postgres with positions matching the
+  chain, a replayed event stream changing nothing, live updates over the WebSocket, and pages
+  loading with no RPC calls from the browser.
 
 ## Known limits
 
-- The keeper and web app are not deployed yet; markets only progress while the keeper runs.
+- Nothing is deployed yet; markets only progress while the keeper runs.
+- Signing with the built-in X wallet (Privy) has not been tested end to end yet.
 - "Confirmed by the creator" comes from the X login, not yet from the on-chain `confirm_take`.
 - Creators do not earn a fee yet: pm-AMM's creator share of the trading fee goes to the bet vault.
 - X data comes from undocumented public embed endpoints and can stop working without notice.
-- The only contract is "strictly above at the deadline". "Touches at any point" is a different
-  contract and is not supported.
+- Hit and Drop-to markets keep trading after the line is crossed, when the result is already
+  known; the market page says so.
+- Arbitrary natural-language calls are not supported, only the six market types above.
+- One market handles about 55 trades a second (every trade writes the same pm-AMM account). We keep
+  pm-AMM for now; for mainnet or a much busier market the plan is an off-chain order book with
+  on-chain settlement. See `docs/SYSTEM_DESIGN.md` section 8.
 
 Data by CoinGecko API.

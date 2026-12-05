@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { TakeView } from "@/components/take-view";
 
-// Rendered client-side from chain data; see app/layout.tsx.
+// Rendered client-side from live API data; see app/layout.tsx.
 export const instant = false;
 
 export default function TakePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ side?: string }> }) {

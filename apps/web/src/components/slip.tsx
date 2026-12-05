@@ -162,7 +162,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
           )}
           {wallet.status === "none" && (
             <p className="mt-2 text-xs leading-relaxed text-paper-3">
-              {wallet.canLogin ? "Logging in with X gives you a devnet wallet with test mUSDC. Or connect your own wallet from the menu at the top." : "Use the wallet menu at the top."}
+              {wallet.canLogin ? "Connect a wallet to trade, or create one with your X account and get test mUSDC." : "Connect a browser wallet set to devnet to trade."}
             </p>
           )}
           {take.phase === "challenge" && (

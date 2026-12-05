@@ -172,7 +172,7 @@ export function Portfolio() {
         </div>
       )}
       <p className="mt-6 max-w-2xl text-xs leading-relaxed text-paper-3">
-        Cost and returns are read from this wallet&apos;s mUSDC transactions on devnet. Open positions are marked at the current odds,
+        Cost and returns come from this wallet&apos;s devnet transactions, indexed as they land on chain. Open positions are marked at the current odds,
         so their value moves with the market until it resolves. Amounts in mUSDC, a test dollar with no value.
       </p>
       {wallet.kind === "embedded" && <EmbeddedKey />}

@@ -17,7 +17,7 @@ const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["nor
 const sans = Inter_Tight({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-inter-tight" });
 const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-jetbrains-mono" });
 
-// Every page renders client-side from chain data, so there is no static shell for Next's
+// Every page renders client-side from live API data, so there is no static shell for Next's
 // instant-navigation validation to check.
 export const instant = false;
 

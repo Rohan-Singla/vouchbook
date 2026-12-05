@@ -1,6 +1,6 @@
 # Vouchbook: architecture
 
-Status: v2, 2026-12-05. Targets: Solana "Perps and Prediction Markets" hackathon (main track and
+Status: v3, 2026-12-05 (backend split out; see `docs/SYSTEM_DESIGN.md`). Targets: Solana "Perps and Prediction Markets" hackathon (main track and
 the pm-AMM bounty), submissions close **Tue 2026-12-08, 4:00pm ET**; CoinGecko Long Tail, by
 15 December 23:59 UTC. Devnet only.
 
@@ -69,36 +69,36 @@ Known limits we show in the UI:
 
 ```
   X post ──> /create (web) ──> review queue ──> /admin (human)  ──> keeper opens it on-chain
-             X login (Privy)    (JSON file)        approve/reject      createBetVault + register_take
+             X sign-in (Privy)  (Postgres)        approve/reject      createBetVault + register_take
 
  +---------------------- Solana devnet -------------------------------+
  |  pm-AMM program (bet vaults, markets, swaps)   <- not ours         |
  |  take_registry program (Anchor, Rust)          <- ours             |
  |    Take PDA: creator, post URL, quote, terms, terms_hash, vault,   |
  |              resolution { observed price, evidence URL + hash }    |
- +-------------^--------------------------------^---------------------+
-               |                                |
-   reads + user txs                     launch / resolve / settle
-               |                                |
- +-------------+--------------+   +-------------+------------------+
- |  web (Next.js, TypeScript) |   |  keeper (Node, TypeScript)     |
- |  markets, market page,     |   |  - opens approved markets      |
- |  trade panel, portfolio,   |   |  - launches after pre-market   |
- |  leaderboard, create,      |   |  - reads CoinGecko at deadline |
- |  review, creator pages     |   |  - resolveBetVault, records    |
- |  burner wallet + Phantom   |   |    evidence, settleBetVault    |
- +-------------+--------------+   +-------------+------------------+
-               |                                |
-     CoinGecko on-chain API (server-side key), X public embed data
+ +------^---------------^-------------------------------^------------+
+        |               |                               |
+   user txs       indexer reads              keeper: launch / resolve / settle
+   (signed in     pm-AMM txs  ──> Redpanda ──> projector ──> Postgres, Valkey
+   the browser)                         └──> ClickHouse (trade history)
+        |                                               |
+ +------+---------------------+   +---------------------+-------------+
+ |  web (Next.js)             |   |  api (Bun + Hono)                  |
+ |  pages, trade panel,       |<--|  REST + WebSocket, /rpc proxy,     |
+ |  wallet connect (Privy or  |   |  every server secret, CoinGecko    |
+ |  Phantom, Solflare, ...)   |   |  and X reads, review queue         |
+ +----------------------------+   +------------------------------------+
 ```
+
+`docs/SYSTEM_DESIGN.md` covers the backend in detail: what is stored where and why.
 
 ## 4. Components
 
 ### 4.1 `programs/take_registry` (Anchor, Rust)
 
 A small program whose job is accountability: terms are written on-chain **before** the pre-market
-opens, and the resolution evidence is written next to them. It also removes the need for a market
-database, since the web app reads markets from chain.
+opens, and the resolution evidence is written next to them. The chain is the source of truth for
+every market; Postgres keeps a copy the projector refreshes from it, for fast pages.
 
 - `Config` PDA: `curator` (may open markets), `resolver` (may record outcomes).
 - `Take` PDA (seed `["take", id]`): creator handle, post URL, quote, optional creator wallet,
@@ -117,15 +117,17 @@ Terms are immutable after `register_take`. Editing or deleting the X post change
 One long-running process holding the **curator** (bet vault authority) and **resolver** keys.
 Every ~15s:
 
-1. Cancels markets an admin pulled during their pre-market, then opens approved markets from the web app's review queue (`/api/review/queue`, bearer
-   `REVIEW_TOKEN`) through `openTake`, the same code path as the `take:new` CLI, and reports the
-   result back.
+1. Cancels markets an admin pulled during their pre-market, then claims approved requests from the
+   review queue in Postgres and opens them through `openTake`, the same code path as the
+   `take:new` CLI, writing the result back.
 2. Pre-market ended, not launched: launch if both sides have orders and the odds are within
    1% to 99%; otherwise mark the market refunded.
 3. Deadline passed: read CoinGecko, `resolveBetVault`, `record_resolution`, `settleBetVault`.
-4. No usable price for 6 hours: mark it voided; the vault refunds everyone after its grace period.
+4. No usable price for 6 hours (20 for Fear & Greed): mark it voided; the vault refunds everyone
+   after its grace period.
 
-Every step is re-derived from chain state, so a crash or restart mid-step is safe.
+Every step is re-derived from chain state, so a crash or restart mid-step is safe. Each market is
+leased to one keeper at a time (`keeper_jobs`), so more than one keeper can run.
 
 ### 4.3 Price source: CoinGecko on-chain OHLCV
 
@@ -154,22 +156,27 @@ the key stays server-side.
   an odds breakdown, the creator's quote, timeline, rules, tabs for activity / your position (with
   selling) / your history / pre-market orders, contract details with the terms hash re-checked in
   the browser, the trade panel, the creator panel and related markets. Becomes a receipt once
-  resolved; OG image for X unfurls. Activity is read from chain: the signatures of the bet vault and
-  market, each pm-AMM instruction decoded with the IDL, amounts from token balance changes.
+  resolved; OG image for X unfurls. Activity comes from the indexer, which decodes each pm-AMM
+  instruction of the bet vault and market with the IDL, amounts from token balance changes.
 - `/create`: create a market from an X post. Requires an X login through Privy; if the logged-in
   account wrote the post, the request is marked as the creator's own.
 - `/admin`: the admin dashboard (X login on the `ADMIN_X_HANDLES` allowlist, or the review token;
   not indexed): needs-attention alerts, keeper heartbeat, curator balance, the review queue with live
   price and liquidity checks and edit-before-approve, every market, and an audit trail of decisions.
   `/review` redirects here.
-- `/creator/[handle]`: record on Vouchbook and reach on X.
-- `/portfolio` and `/leaderboard`: P&L from on-chain mUSDC transactions. The portfolio has Claim
-  all; the built-in wallet also claims on its own once a minute (it signs without a prompt).
-- Moderation (`data/moderation.json`, next to the submissions file): hidden markets, and cancel
-  requests the keeper carries out with `close_without_outcome(Cancelled)` during the pre-market.
+- `/creator/[handle]`: the creator's scorecard (calls, hit rate, market confidence, what backers
+  and faders won) and reach on X.
+- `/portfolio` and `/leaderboard`: P&L from the indexed trade history (ClickHouse). Void markets
+  are left out of scores.
+- Claims: the header shows what the connected wallet can collect, and a "You won" popup appears
+  when a market it holds resolves (WebSocket update). The built-in wallet also claims on its own
+  once a minute (it signs without a prompt).
+- Moderation (Postgres): hidden markets, and cancel requests the keeper carries out with
+  `close_without_outcome(Cancelled)` during the pre-market.
 
-Wallets: a burner wallet by default (auto-funded with mUSDC and fee SOL, no install), plus
-Phantom, Solflare and Backpack through Wallet Standard.
+Wallets: **Connect wallet** offers Phantom, Solflare and Backpack through Wallet Standard, or
+**Create a wallet with X**, a Privy embedded Solana wallet whose key Privy holds (never the browser).
+No secret ever reaches the browser: `/api` and `/rpc` go to `services/api`.
 
 X data without a paid API: posts from `cdn.syndication.twimg.com/tweet-result`, profiles (followers,
 posts, recent likes) from `syndication.twitter.com/srv/timeline-profile`. Both are undocumented and
@@ -188,9 +195,15 @@ Registered ──> Pre-market ──(pre-market ends)──+──> Live ──(
 ```
 backtake/
   programs/take_registry/     Anchor program (Rust)
+  apps/web/                   Next.js app (TS), no server secrets
+  services/api/               HTTP + WebSocket API (Bun, Hono)
+  services/indexer/           pm-AMM transactions -> events on Redpanda
+  services/projector/         events -> Postgres, Valkey live updates
   services/keeper/            keeper loop, openTake, take:new CLI, CoinGecko adapter (TS)
   packages/shared/            program IDs, price encoding, canonical terms hash, IDL (TS)
-  apps/web/                   Next.js app (TS)
+  packages/chain/             chain readers shared by the services
+  packages/db/                Postgres, ClickHouse, Valkey, Kafka clients and migrations
+  infra/                      docker-compose for the local data stack
   spikes/bet-vault/           first end-to-end devnet run of a bet vault
 ```
 
@@ -204,7 +217,8 @@ since pm-AMM's creator share of the swap fee goes to the vault).
 
 - Whether submitting the same project to both hackathons is allowed (not yet checked against
   either official rules page).
-- Where the keeper and web app run during judging (Railway planned).
+- Where everything runs during judging: free tiers of managed hosts (web, API and workers, Postgres,
+  Valkey, ClickHouse, Redpanda), not yet set up.
 
 ## 9. Verified on devnet
 

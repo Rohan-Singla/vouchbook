@@ -50,7 +50,7 @@ export function WalletChip() {
           <p className="label">{w.kind === "browser" ? `${w.walletName} · devnet` : w.kind === "embedded" ? "Built-in devnet wallet" : "No wallet yet"}</p>
           {!w.kind && (
             <p className="mt-2 text-xs leading-relaxed text-paper-3">
-              {w.canLogin ? "Log in with X to get a built-in devnet wallet with test funds, or connect your own wallet." : "Connect a browser wallet to trade."}
+              {w.canLogin ? "Connect your own wallet, or create one with your X account and get test mUSDC." : "Connect a browser wallet to trade."}
             </p>
           )}
           {addr && (
@@ -107,7 +107,7 @@ export function WalletChip() {
                   }}
                   className="w-full rounded-[3px] bg-paper py-2 text-xs font-semibold text-ink"
                 >
-                  Log in with X
+                  Create a wallet with X
                 </button>
               )}
               {w.available.length ? (
