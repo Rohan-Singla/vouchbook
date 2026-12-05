@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { ShareLink } from "./share-link";
 import { fullTime, shortTime, usdNum } from "@/lib/format";
 import { useWallet } from "@/lib/wallet";
 import { useXLogin } from "@/lib/x-login";
@@ -375,9 +376,15 @@ export function SubmitForm() {
                   {s.status === "rejected" && <p className="mt-1 text-xs text-fade">{s.reason}</p>}
                   {s.status === "failed" && <p className="mt-1 text-xs text-fade">Could not open: {s.error}</p>}
                   {s.status === "listed" && (
-                    <Link href={`/take/${s.takeId}`} className="mt-1 inline-block text-xs text-back underline underline-offset-2">
-                      Open market #{s.takeId}
-                    </Link>
+                    <span className="mt-1 flex gap-4">
+                      <Link href={`/take/${s.takeId}`} className="text-xs text-back underline underline-offset-2">
+                        Open market #{s.takeId}
+                      </Link>
+                      <ShareLink
+                        path={`/take/${s.takeId}`}
+                        text={`New market on Vouchbook: @${s.handle} says ${s.asset} ${s.side === "yes" ? "above" : "at or below"} $${s.above} by ${shortTime(s.deadlineTs)}. Back or fade:`}
+                      />
+                    </span>
                   )}
                 </li>
               ))}

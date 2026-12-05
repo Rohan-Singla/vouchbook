@@ -116,7 +116,7 @@ Terms are immutable after `register_take`. Editing or deleting the X post change
 One long-running process holding the **curator** (bet vault authority) and **resolver** keys.
 Every ~15s:
 
-1. Opens approved markets from the web app's review queue (`/api/review/queue`, bearer
+1. Cancels markets an admin pulled during their pre-market, then opens approved markets from the web app's review queue (`/api/review/queue`, bearer
    `REVIEW_TOKEN`) through `openTake`, the same code path as the `take:new` CLI, and reports the
    result back.
 2. Pre-market ended, not launched: launch if both sides have orders and the odds are within
@@ -147,10 +147,14 @@ the key stays server-side.
 
 - `/`: landing page with live stats and a featured market.
 - `/markets`: market cards (creator, question, chance, price sparkline, Back and Fade prices),
-  filtered by Pre-market, Live and Resolved.
-- `/take/[id]`: the question, price chart against the price line, the creator's quote, timeline,
-  rules, pre-market positions, contract details with the terms hash re-checked in the browser, the
-  trade panel, and the creator panel. Becomes a receipt once resolved; OG image for X unfurls.
+  filtered by Pre-market, Live, Resolved and the browser's Watchlist; odds shown as cents, chance
+  or decimal odds. Markets an admin hid are left out.
+- `/take/[id]`: the question, a chance-over-time chart and the price chart against the price line,
+  an odds breakdown, the creator's quote, timeline, rules, tabs for activity / your position (with
+  selling) / your history / pre-market orders, contract details with the terms hash re-checked in
+  the browser, the trade panel, the creator panel and related markets. Becomes a receipt once
+  resolved; OG image for X unfurls. Activity is read from chain: the signatures of the bet vault and
+  market, each pm-AMM instruction decoded with the IDL, amounts from token balance changes.
 - `/create`: create a market from an X post. Requires an X login through Privy; if the logged-in
   account wrote the post, the request is marked as the creator's own.
 - `/admin`: the admin dashboard (X login on the `ADMIN_X_HANDLES` allowlist, or the review token;
@@ -158,7 +162,10 @@ the key stays server-side.
   price and liquidity checks and edit-before-approve, every market, and an audit trail of decisions.
   `/review` redirects here.
 - `/creator/[handle]`: record on Vouchbook and reach on X.
-- `/portfolio` and `/leaderboard`: P&L from on-chain mUSDC transactions.
+- `/portfolio` and `/leaderboard`: P&L from on-chain mUSDC transactions. The portfolio has Claim
+  all; the built-in wallet also claims on its own once a minute (it signs without a prompt).
+- Moderation (`data/moderation.json`, next to the submissions file): hidden markets, and cancel
+  requests the keeper carries out with `close_without_outcome(Cancelled)` during the pre-market.
 
 Wallets: a burner wallet by default (auto-funded with mUSDC and fee SOL, no install), plus
 Phantom, Solflare and Backpack through Wallet Standard.

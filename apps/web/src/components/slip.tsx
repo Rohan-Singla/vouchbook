@@ -9,6 +9,8 @@ import { minOutput, quoteSwap } from "@/lib/pm-amm/pm-amm-helpers";
 import { backOdds, sideFor, type Take } from "@/lib/takes";
 import { useWallet } from "@/lib/wallet";
 import { OddsBar } from "./odds-bar";
+import { ShareLink } from "./share-link";
+import { tradeText, winText } from "@/lib/share";
 
 type Action = "back" | "fade";
 const CHIPS = [5, 10, 25, 50];
@@ -19,7 +21,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
   const [action, setAction] = useState<Action>(initialAction);
   const [amount, setAmount] = useState("10");
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; msg: string; sig?: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; msg: string; sig?: string; share?: string } | null>(null);
 
   const amt = Number(amount);
   const valid = Number.isFinite(amt) && amt >= 1 && (wallet.balances?.usdc ?? 0) >= amt;
@@ -27,7 +29,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
   const odds = backOdds(take);
   const [format] = useOddsFormat();
 
-  const run = async (label: string, fn: () => Promise<string>) => {
+  const run = async (label: string, fn: () => Promise<string>, share?: string) => {
     setBusy(true);
     setResult(null);
     let sig: string;
@@ -40,7 +42,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
       return;
     }
     // The transaction landed. A failed refresh must not turn that into an error and invite a retry.
-    setResult({ ok: true, msg: label, sig });
+    setResult({ ok: true, msg: label, sig, share });
     setBusy(false);
     await Promise.allSettled([wallet.refresh(), refreshPos()]);
     onDone();
@@ -137,8 +139,8 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
             disabled={!ready || !valid || busy || (take.phase === "live" && !quote)}
             onClick={() =>
               take.phase === "challenge"
-                ? run(`Placed ${amt} on ${action}`, () => client!.send.betCommit(take.betVault, side, amt))
-                : run(`Bought ${action}`, () => client!.send.swap(take.vault.market, quote!.dir, quote!.raw, minOutput(quote!.q)))
+                ? run(`Placed ${amt} on ${action}`, () => client!.send.betCommit(take.betVault, side, amt), tradeText(take, action, amt))
+                : run(`Bought ${action}`, () => client!.send.swap(take.vault.market, quote!.dir, quote!.raw, minOutput(quote!.q)), tradeText(take, action, amt))
             }
             className={`mt-5 w-full rounded-[2px] py-3 text-sm font-semibold transition-opacity duration-150 disabled:opacity-40 ${
               action === "back" ? "bg-back text-on-accent" : "bg-fade text-on-accent"
@@ -204,6 +206,12 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
               </a>
             </>
           )}
+          {result.share && (
+            <>
+              {" · "}
+              <ShareLink text={result.share} path={`/take/${take.id}`} label="Share on X" className="text-back underline underline-offset-2" />
+            </>
+          )}
         </p>
       )}
       {odds !== null && take.phase === "live" && (
@@ -222,7 +230,7 @@ function Claims({
   take: Take;
   pos: ReturnType<typeof usePosition>["pos"];
   busy: boolean;
-  onClaim: (label: string, fn: () => Promise<string>) => void;
+  onClaim: (label: string, fn: () => Promise<string>, share?: string) => void;
 }) {
   const { client } = useWallet();
   const creatorRight = take.resolution?.outcome === take.creatorSide;
@@ -236,7 +244,7 @@ function Claims({
       {pos?.hasBetPosition && wonStake > 0 && take.vault.settled && (
         <button
           disabled={busy || !client}
-          onClick={() => onClaim("Claimed your winnings", () => client!.send.claimBet(take.betVault))}
+          onClick={() => onClaim("Claimed your winnings", () => client!.send.claimBet(take.betVault), winText(take))}
           className="w-full rounded-[2px] bg-paper py-3 text-sm font-semibold text-ink disabled:opacity-40"
         >
           Claim your winnings
@@ -245,7 +253,7 @@ function Claims({
       {wonShares > 0 && take.market?.resolved && (
         <button
           disabled={busy || !client}
-          onClick={() => onClaim("Claimed market winnings", () => client!.send.claimWinnings(take.vault.market))}
+          onClick={() => onClaim("Claimed market winnings", () => client!.send.claimWinnings(take.vault.market), winText(take))}
           className="w-full rounded-[2px] border border-paper-3 py-3 text-sm font-semibold disabled:opacity-40"
         >
           Claim {musdc(wonShares)} from the market

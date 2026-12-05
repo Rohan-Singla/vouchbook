@@ -38,7 +38,10 @@ funds".
    orders; **Live** markets trade.
 2. Choose **Back** or **Fade**, enter an amount, and confirm.
 3. Watch the odds move. After the deadline the market resolves on its own.
-4. If your side won, claim from the market page. The page turns into a receipt you can share on X.
+4. If your side won, collect it. The built-in wallet collects winnings and refunds on its own
+   within a minute while the site is open; with Phantom or another browser wallet, press **Claim
+   all** on the portfolio (pm-AMM only pays the owner's signature, so nobody can claim for you).
+   The market page turns into a receipt you can share on X.
 
 ### Create a market
 
@@ -73,11 +76,31 @@ the creator can confirm later by connecting X and submitting the same post.
   pre-market length before approving. Rejecting needs a reason (one-click presets or your own),
   which the requester sees.
 - **Markets**: every market on chain with its status, pre-market orders on each side, deadline
-  and result.
+  and result, and two actions, each with a reason shown on the market:
+  - **Hide** takes it out of the listings. It stays on chain, tradable by link, and resolves by its
+    rules. **Unhide** puts it back.
+  - **Cancel**, only during the pre-market (the registry refuses it later). The keeper closes the
+    market on chain as Cancelled, it never opens for trading, and every pre-market order is refunded
+    in full once the pre-market ends.
 - **Decided**: who approved or rejected each request, when, and what they changed.
 
 The keeper's heartbeat is its poll of the queue, so "Keeper online" means it fetched the queue in
 the last 90 seconds.
+
+### The market page
+
+- **Chance** and **price** charts. The chance chart is the odds the creator is right over time:
+  the order split during the pre-market, then each trade's price with the 2% fee taken out.
+- **Odds**: both sides as a price (62¢), a chance (62%) and decimal odds (1.61), and what 10 mUSDC
+  pays if right.
+- Tabs at the bottom: **Activity** (every order, trade, claim and refund, decoded from the
+  market's pm-AMM transactions on chain), **Your position** (with **Sell** for live shares),
+  **Your history**, and **Pre-market orders**.
+- **Related markets** on the same token or from the same creator.
+- A star to add it to your **watchlist**, and **Share** links: on the market, after every order or
+  trade, after collecting winnings, and on the receipt. Approved requests get one on `/create`.
+- **Show odds as** (on `/markets`) switches every price on the site between cents, chance and
+  decimal odds. Watchlist and odds format are saved in your browser.
 
 ### Other pages
 

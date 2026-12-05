@@ -16,6 +16,8 @@ import { MarketCharts, OddsBreakdown } from "./market-odds";
 import { MarketTabs } from "./market-tabs";
 import { MarketCard } from "./market-card";
 import { BookmarkButton } from "./prefs-ui";
+import { ShareLink } from "./share-link";
+import { marketText } from "@/lib/share";
 import { Receipt } from "./receipt";
 import { CreatorPanel } from "./creator-chip";
 import { Slip } from "./slip";
@@ -57,8 +59,9 @@ function TakeBody({ take, takes, refresh, initial }: { take: Take; takes: Take[]
             {questionOf(take, usd, shortTime)}
             <BookmarkButton id={take.id} className="ml-2 inline-grid size-8 align-middle" />
           </h1>
-          <div className="mt-2">
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
             <Attribution take={take} />
+            <ShareLink text={marketText(take)} path={`/take/${take.id}`} label="Share" className="label hover:text-paper" />
           </div>
         </div>
       </header>
