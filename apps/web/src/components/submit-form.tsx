@@ -51,11 +51,17 @@ interface Submission {
   error?: string;
 }
 
+/** Pre-market lengths a creator can pick, in minutes. The API accepts 10 minutes to 7 days. */
 const CHALLENGE = [
+  [10, "10 minutes"],
+  [30, "30 minutes"],
   [60, "1 hour"],
+  [180, "3 hours"],
   [360, "6 hours"],
+  [720, "12 hours"],
   [1440, "1 day"],
   [4320, "3 days"],
+  [10080, "7 days"],
 ] as const;
 const MIN_LIQUIDITY = 50_000;
 const MIN_LIQUIDITY_HIT = 500_000;
@@ -407,6 +413,10 @@ export function SubmitForm() {
                   <option key={m} value={m}>{l} after listing</option>
                 ))}
               </select>
+              <span className="mt-1.5 block text-xs leading-relaxed text-paper-3">
+                Backers and faders fill the market during the pre-market; that money becomes its liquidity. A short one opens sooner but
+                collects less, and if one side gets no orders, everyone is refunded.
+              </span>
             </label>
             {pooled(kind) && kind !== "hit-high" && kind !== "hit-low" && (
               <label className="block">
