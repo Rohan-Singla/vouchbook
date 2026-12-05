@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(await readModeration());
 }
 
-/** Admin: { takeId, action: "hide" | "unhide" | "cancel", reason }. */
+/** Admin: { takeId, action: "hide" | "unhide" | "feature" | "unfeature" | "cancel", reason }. */
 export async function POST(req: NextRequest) {
   const who = await reviewer(req);
   if (!who) return NextResponse.json({ error: "not a reviewer" }, { status: 401 });
@@ -21,6 +21,14 @@ export async function POST(req: NextRequest) {
 
   if (b.action === "unhide") {
     return NextResponse.json(await moderate((m) => void (m.hidden = m.hidden.filter((h) => h.takeId !== takeId))));
+  }
+  if (b.action === "feature" || b.action === "unfeature") {
+    return NextResponse.json(
+      await moderate((m) => {
+        m.featured = m.featured.filter((id) => id !== takeId);
+        if (b.action === "feature") m.featured.unshift(takeId);
+      }),
+    );
   }
   if (!reason) return bad("give a reason; it is shown on the market");
   const take = await fetchTake(takeId).catch(() => null);
@@ -44,7 +52,7 @@ export async function POST(req: NextRequest) {
       }),
     );
   }
-  return bad("action must be hide, unhide or cancel");
+  return bad("action must be hide, unhide, feature, unfeature or cancel");
 }
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });

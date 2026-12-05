@@ -8,6 +8,7 @@ export async function GET() {
     {
       hidden: m.hidden.map((h) => ({ takeId: h.takeId, reason: h.reason })),
       cancelling: m.cancels.filter((c) => c.status === "pending").map((c) => c.takeId),
+      featured: m.featured,
     },
     { headers: { "cache-control": "no-store" } },
   );

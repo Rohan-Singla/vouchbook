@@ -10,7 +10,7 @@ import { PriceSpark } from "./sparkline";
 import { CreatorLine } from "./creator-chip";
 
 /** A market in the grid: question, creator, the odds the creator is right, price, pot, clock. */
-export function MarketCard({ take, takes }: { take: Take; takes?: Take[] }) {
+export function MarketCard({ take, takes, featured = false }: { take: Take; takes?: Take[]; featured?: boolean }) {
   const odds = backOdds(take);
   const [format] = useOddsFormat();
   const outcome = take.resolution?.outcome;
@@ -68,7 +68,10 @@ export function MarketCard({ take, takes }: { take: Take; takes?: Take[] }) {
       )}
 
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-rule pt-3">
-        <PhaseLine take={take} compact />
+        <span className="flex min-w-0 items-center gap-2">
+          {featured && <span className="label text-gold">★ Featured ·</span>}
+          <PhaseLine take={take} compact />
+        </span>
         <span className="num shrink-0 text-xs text-paper-3">{musdc(take.backTotal + take.fadeTotal)}</span>
       </div>
     </article>

@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 export interface PublicModeration {
   hidden: { takeId: number; reason: string }[];
   cancelling: number[];
+  featured: number[];
 }
 
 let cached: { at: number; value: Promise<PublicModeration> } | null = null;
-const EMPTY: PublicModeration = { hidden: [], cancelling: [] };
+const EMPTY: PublicModeration = { hidden: [], cancelling: [], featured: [] };
 
 function load(): Promise<PublicModeration> {
   if (!cached || Date.now() - cached.at > 30_000) {

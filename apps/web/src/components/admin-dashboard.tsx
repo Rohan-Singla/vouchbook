@@ -43,10 +43,22 @@ interface Submission {
 interface Moderation {
   hidden: { takeId: number; reason: string; by: string; at: number }[];
   cancels: { takeId: number; reason: string; requestedBy: string; requestedAt: number; status: "pending" | "done" | "failed"; error?: string }[];
+  featured: number[];
 }
-type Moderate = (takeId: number, action: "hide" | "unhide" | "cancel") => Promise<void>;
+type Moderate = (takeId: number, action: "hide" | "unhide" | "feature" | "unfeature" | "cancel") => Promise<void>;
 
-type Tab = "overview" | "queue" | "markets" | "decided";
+type Tab = "overview" | "queue" | "markets" | "decided" | "feedback";
+
+interface FeedbackRow {
+  id: string;
+  at: number;
+  kind: "bug" | "idea" | "market" | "other";
+  message: string;
+  contact: string;
+  xHandle: string | null;
+  page: string;
+  done?: boolean;
+}
 const KEY = "vouchbook-review-token";
 const KEEPER_STALE_SECS = 90;
 const LOW_SOL = 0.5;
@@ -73,7 +85,8 @@ export function AdminDashboard() {
   const [me, setMe] = useState<string | null | undefined>(undefined);
   const [rows, setRows] = useState<Submission[] | null>(null);
   const [keeperSeen, setKeeperSeen] = useState<number | null>(null);
-  const [mod, setMod] = useState<Moderation>({ hidden: [], cancels: [] });
+  const [feedback, setFeedback] = useState<FeedbackRow[] | null>(null);
+  const [mod, setMod] = useState<Moderation>({ hidden: [], cancels: [], featured: [] });
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
 
@@ -105,6 +118,8 @@ export function AdminDashboard() {
       setError(null);
       const m = await fetch("/api/review/moderate", { headers: headers() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       if (m) setMod(m);
+      const f = await fetch("/api/feedback", { headers: headers() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (f) setFeedback(f.feedback);
     } else {
       setMe(null);
       if (res.status === 401 && token) {
@@ -134,7 +149,7 @@ export function AdminDashboard() {
 
   const moderate: Moderate = async (takeId, action) => {
     const reason =
-      action === "unhide"
+      action === "unhide" || action === "feature" || action === "unfeature"
         ? ""
         : window.prompt(
             action === "cancel"
@@ -151,6 +166,11 @@ export function AdminDashboard() {
     setError(res.ok ? null : out.error);
     if (res.ok) setMod(out);
     refreshModeration();
+  };
+
+  const markFeedback = async (id: string, done: boolean) => {
+    await fetch("/api/feedback", { method: "PATCH", headers: headers({ "content-type": "application/json" }), body: JSON.stringify({ id, done }) });
+    await load();
   };
 
   if (me === undefined) return <p className="label">Checking access…</p>;
@@ -181,6 +201,8 @@ export function AdminDashboard() {
       act={act}
       mod={mod}
       moderate={moderate}
+      feedback={feedback}
+      markFeedback={markFeedback}
       signOut={() => {
         try {
           localStorage.removeItem(KEY);
@@ -306,6 +328,8 @@ function Dashboard({
   act,
   mod,
   moderate,
+  feedback,
+  markFeedback,
   signOut,
 }: {
   me: string;
@@ -317,6 +341,8 @@ function Dashboard({
   act: (id: string, body: Record<string, unknown>) => Promise<boolean>;
   mod: Moderation;
   moderate: Moderate;
+  feedback: FeedbackRow[] | null;
+  markFeedback: (id: string, done: boolean) => Promise<void>;
   signOut: () => void;
 }) {
   const now = useNow();
@@ -333,6 +359,7 @@ function Dashboard({
     ["queue", "Queue", queue.length],
     ["markets", "Markets", takes?.length ?? null],
     ["decided", "Decided", decided.length],
+    ["feedback", "Feedback", feedback ? feedback.filter((f) => !f.done).length : null],
   ];
 
   return (
@@ -382,6 +409,7 @@ function Dashboard({
           ))}
         {tab === "markets" && <MarketsTable takes={takes} now={now} mod={mod} moderate={moderate} />}
         {tab === "decided" && <DecidedTable rows={decided} />}
+        {tab === "feedback" && <FeedbackList rows={feedback} mark={markFeedback} now={now} />}
       </div>
     </div>
   );
@@ -722,6 +750,15 @@ function MarketActions({ take, now, mod, moderate }: { take: Take; now: number; 
   return (
     <div className="flex flex-wrap justify-end gap-1.5">
       {cancel?.status === "pending" && <span className="label text-gold">cancelling…</span>}
+      {mod.featured.includes(take.id) ? (
+        <button onClick={() => moderate(take.id, "unfeature")} className={`${btn} border-back/60 text-back`}>
+          ★ Featured
+        </button>
+      ) : (
+        <button onClick={() => moderate(take.id, "feature")} className={`${btn} border-rule text-paper-2 hover:border-paper-3`}>
+          Feature
+        </button>
+      )}
       {cancellable && (
         <button onClick={() => moderate(take.id, "cancel")} className={`${btn} border-fade/60 text-fade hover:bg-fade/10`}>
           Cancel
@@ -793,5 +830,34 @@ function Check({ ok, children }: { ok: boolean | null; children: React.ReactNode
       <span className={`num w-3 shrink-0 ${ok === null ? "text-paper-3" : ok ? "text-back" : "text-fade"}`}>{ok === null ? "?" : ok ? "✓" : "✕"}</span>
       <span>{children}</span>
     </li>
+  );
+}
+
+const FEEDBACK_KIND: Record<FeedbackRow["kind"], string> = { bug: "Bug", idea: "Idea", market: "Market request", other: "Other" };
+
+function FeedbackList({ rows, mark, now }: { rows: FeedbackRow[] | null; mark: (id: string, done: boolean) => Promise<void>; now: number }) {
+  if (!rows) return <p className="label">Loading…</p>;
+  if (!rows.length) return <p className="text-sm text-paper-2">No feedback yet. The footer links to /feedback on every page.</p>;
+  return (
+    <ul className="divide-y divide-rule">
+      {rows.map((f) => (
+        <li key={f.id} className={`py-4 ${f.done ? "opacity-50" : ""}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <Badge tone={f.kind === "bug" ? undefined : f.kind === "market" ? "back" : "gold"}>{FEEDBACK_KIND[f.kind]}</Badge>
+              <span className="num text-xs text-paper-3">
+                {f.xHandle ? `@${f.xHandle} (verified)` : "anonymous"}
+                {f.contact && ` · ${f.contact}`} · {ago(f.at, now)}
+                {f.page && ` · from ${f.page}`}
+              </span>
+            </span>
+            <button onClick={() => mark(f.id, !f.done)} className="rounded-[3px] border border-rule px-2 py-1 text-xs text-paper-2 hover:border-paper-3">
+              {f.done ? "Reopen" : "Mark handled"}
+            </button>
+          </div>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{f.message}</p>
+        </li>
+      ))}
+    </ul>
   );
 }

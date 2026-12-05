@@ -1,6 +1,5 @@
 import "server-only";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { jsonStore } from "./json-store";
 
 /**
  * Admin actions on listed markets. Hiding is ours alone: the market stays on chain and tradable,
@@ -20,41 +19,19 @@ export interface Cancel {
 export interface Moderation {
   hidden: { takeId: number; reason: string; by: string; at: number }[];
   cancels: Cancel[];
+  /** Markets an admin pinned to the top of the listings. */
+  featured: number[];
 }
 
-// Next to the submissions file, so one persistent disk holds both.
-const FILE = resolve(dirname(process.env.SUBMISSIONS_FILE ?? resolve(process.cwd(), "data/submissions.json")), "moderation.json");
+const store = jsonStore<Moderation>("moderation.json", () => ({ hidden: [], cancels: [], featured: [] }));
 
-let chain: Promise<unknown> = Promise.resolve();
-function locked<T>(fn: () => Promise<T>): Promise<T> {
-  const next = chain.then(fn, fn);
-  chain = next.catch(() => undefined);
-  return next;
-}
+export const readModeration = async () => {
+  const m = await store.read();
+  return { ...m, featured: m.featured ?? [] };
+};
 
-async function load(): Promise<Moderation> {
-  try {
-    return JSON.parse(await readFile(FILE, "utf8")) as Moderation;
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return { hidden: [], cancels: [] };
-    throw e;
-  }
-}
-
-async function save(m: Moderation) {
-  await mkdir(dirname(FILE), { recursive: true });
-  const tmp = `${FILE}.${process.pid}.tmp`;
-  await writeFile(tmp, JSON.stringify(m, null, 2));
-  await rename(tmp, FILE);
-}
-
-export const readModeration = () => locked(load);
-
-export function moderate(fn: (m: Moderation) => void) {
-  return locked(async () => {
-    const m = await load();
+export const moderate = (fn: (m: Moderation) => void) =>
+  store.update((m) => {
+    m.featured ??= [];
     fn(m);
-    await save(m);
-    return m;
   });
-}

@@ -1,0 +1,61 @@
+"use client";
+import { explorer } from "@/lib/chain";
+import { shortAddr, shortTime, usd } from "@/lib/format";
+import { usePool } from "@/lib/pool";
+import type { Take } from "@/lib/takes";
+
+/** Where the answer comes from and who writes it on chain, in one place. */
+export function ResolutionCard({ take }: { take: Take }) {
+  const pool = usePool(take.network, take.pool);
+  const mins = Math.round(take.windowSecs / 60);
+  const r = take.resolution;
+  return (
+    <section className="card p-4">
+      <h2 className="label">Resolution</h2>
+      <dl className="mt-3 space-y-3 text-sm">
+        <div>
+          <dt className="label text-[10px]">Source</dt>
+          <dd className="mt-0.5 text-paper-2">
+            CoinGecko on-chain API, 1-minute candles for{" "}
+            <a href={`https://www.geckoterminal.com/${take.network}/pools/${take.pool}`} target="_blank" rel="noreferrer" className="text-paper underline underline-offset-2">
+              {pool?.name ?? shortAddr(take.pool)}
+            </a>
+            {pool?.dex ? ` on ${pool.dex}` : ""}
+          </dd>
+        </div>
+        <div>
+          <dt className="label text-[10px]">Rule</dt>
+          <dd className="mt-0.5 text-paper-2">
+            Average of the {mins} one-minute closes ending {shortTime(take.deadlineTs)}. Yes if strictly above <span className="num text-paper">{usd(take.threshold)}</span>.
+          </dd>
+        </div>
+        <div>
+          <dt className="label text-[10px]">Oracle</dt>
+          <dd className="mt-0.5 text-paper-2">
+            The Vouchbook resolver{" "}
+            <a href={explorer("address", take.vault.resolver)} target="_blank" rel="noreferrer" className="num text-paper underline underline-offset-2">
+              {shortAddr(take.vault.resolver.toBase58())}
+            </a>{" "}
+            reads the candles 90 seconds after the deadline and writes the price and a hash of CoinGecko&apos;s response on chain. The registry
+            program, not the resolver, decides Yes or No from that price, and the pm-AMM market settles from the registry.
+          </dd>
+        </div>
+        <div>
+          <dt className="label text-[10px]">Status</dt>
+          <dd className="mt-0.5">
+            {r ? (
+              <span className="text-paper-2">
+                Resolved {r.outcome === "yes" ? "Yes" : "No"} at <span className="num text-paper">{usd(r.observed)}</span> ·{" "}
+                <a href={r.evidenceUri} target="_blank" rel="noreferrer" className="text-paper underline underline-offset-2">
+                  evidence ↗
+                </a>
+              </span>
+            ) : (
+              <span className="text-paper-3">Not resolved yet. Trust model: a signing key, disclosed here; there is no on-chain price oracle in pm-AMM.</span>
+            )}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}

@@ -17,6 +17,7 @@ import { MarketTabs } from "./market-tabs";
 import { MarketCard } from "./market-card";
 import { BookmarkButton } from "./prefs-ui";
 import { ShareLink } from "./share-link";
+import { ResolutionCard } from "./resolution-card";
 import { marketText } from "@/lib/share";
 import { Receipt } from "./receipt";
 import { CreatorPanel } from "./creator-chip";
@@ -124,6 +125,9 @@ function TakeBody({ take, takes, refresh, initial }: { take: Take; takes: Take[]
         <aside className="min-w-0 lg:col-span-4">
           <div className="lg:sticky lg:top-6">
             <Slip take={take} onDone={refresh} initialAction={initial} />
+            <div className="mt-4">
+              <ResolutionCard take={take} />
+            </div>
             <div className="mt-4">
               <CreatorPanel take={take} takes={takes} />
             </div>
