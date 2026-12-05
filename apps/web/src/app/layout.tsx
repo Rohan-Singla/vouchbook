@@ -4,6 +4,7 @@ import { Instrument_Serif, Inter_Tight, JetBrains_Mono } from "next/font/google"
 import Link from "next/link";
 import { WalletProvider } from "@/lib/wallet";
 import { WalletChip } from "@/components/wallet-chip";
+import { AutoClaim } from "@/components/auto-claim";
 import { XLoginProvider } from "@/lib/x-login";
 import { Logo } from "@/components/logo";
 import { NavLinks } from "@/components/nav-links";
@@ -60,6 +61,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             </div>
           </header>
           <main className="mx-auto max-w-6xl overflow-x-clip px-5">{children}</main>
+          <AutoClaim />
           <footer className="mx-auto mt-24 flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-rule px-5 py-6 label">
             <span>Vouchbook · markets on pm-AMM · Solana devnet · play money</span>
             <span>Data by CoinGecko API</span>

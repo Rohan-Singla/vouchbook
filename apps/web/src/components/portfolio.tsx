@@ -7,6 +7,7 @@ import { fetchPositions, type Position } from "@/lib/position";
 import { fetchFlows, markValue, type Flow } from "@/lib/portfolio";
 import { questionOf, type Take } from "@/lib/takes";
 import { musdc, shortTime, signed, usd } from "@/lib/format";
+import { claimAll, claimsFor } from "@/lib/claims";
 import { AssetBadge } from "./asset-badge";
 import { PhaseLine } from "./phase";
 import { PnlChart } from "./pnl-chart";
@@ -68,6 +69,7 @@ export function Portfolio() {
   const decided = closed.filter((r) => r.take.resolution);
   const wins = decided.filter((r) => r.pnl > 0).length;
   const shown = tab === "open" ? open : closed;
+  const due = rows?.flatMap((r) => claimsFor(r.take, r.pos)) ?? [];
 
   return (
     <div>
@@ -77,6 +79,8 @@ export function Portfolio() {
         <Tile k="Total P&L" v={rows ? `${signed(pnl)}` : "…"} tone={rows ? (pnl >= 0 ? "up" : "down") : undefined} hint="mUSDC, open positions marked to market" />
         <Tile k="Realised P&L" v={rows ? signed(realized) : "…"} tone={rows ? (realized >= 0 ? "up" : "down") : undefined} hint={decided.length ? `${wins} of ${decided.length} resolved markets won` : "no resolved markets yet"} />
       </div>
+
+      {due.length > 0 && <ClaimAll due={due} onDone={() => setAttempt((n) => n + 1)} />}
 
       {rows && <PnlChart rows={rows} total={pnl} />}
 
@@ -129,8 +133,8 @@ export function Portfolio() {
                     </Link>
                   </td>
                   <td className="num py-4 pr-4 text-xs">
-                    {r.pos.backStake > 0 && <p className="text-back">Back {musdc(r.pos.backStake)} staked</p>}
-                    {r.pos.fadeStake > 0 && <p className="text-fade">Fade {musdc(r.pos.fadeStake)} staked</p>}
+                    {r.pos.backStake > 0 && <p className="text-back">Back order {musdc(r.pos.backStake)}</p>}
+                    {r.pos.fadeStake > 0 && <p className="text-fade">Fade order {musdc(r.pos.fadeStake)}</p>}
                     {r.pos.backShares > 0 && <p className="text-back">{r.pos.backShares.toFixed(2)} back shares</p>}
                     {r.pos.fadeShares > 0 && <p className="text-fade">{r.pos.fadeShares.toFixed(2)} fade shares</p>}
                     {r.pos.backStake + r.pos.fadeStake + r.pos.backShares + r.pos.fadeShares === 0 && <p className="text-paper-3">claimed</p>}
@@ -157,6 +161,40 @@ export function Portfolio() {
         so their value moves with the market until it resolves. Amounts in mUSDC, a test dollar with no value.
       </p>
       {wallet.kind === "burner" && <BurnerKey />}
+    </div>
+  );
+}
+
+function ClaimAll({ due, onDone }: { due: ReturnType<typeof claimsFor>; onDone: () => void }) {
+  const wallet = useWallet();
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const total = due.reduce((n, c) => n + c.amount, 0);
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-back/40 bg-back/10 px-4 py-3">
+      <p className="text-sm">
+        <span className="num text-back">{musdc(total)}</span> waiting to be claimed from {new Set(due.map((c) => c.take.id)).size} market
+        {new Set(due.map((c) => c.take.id)).size > 1 ? "s" : ""}.
+        <span className="text-paper-3">
+          {" "}
+          {wallet.kind === "burner" ? "The built-in wallet also claims these on its own within a minute." : `Your wallet asks you to approve ${due.length} transaction${due.length > 1 ? "s" : ""}.`}
+        </span>
+      </p>
+      <button
+        disabled={busy || !wallet.client}
+        onClick={async () => {
+          setBusy(true);
+          const { paid, failed } = await claimAll(wallet.client!, due);
+          setDone(failed ? `Claimed ${musdc(paid)}; ${failed} failed, try again.` : `Claimed ${musdc(paid)}.`);
+          setBusy(false);
+          await wallet.refresh();
+          onDone();
+        }}
+        className="rounded-[4px] bg-back px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-40"
+      >
+        {busy ? "Claiming…" : "Claim all"}
+      </button>
+      {done && <p className="num w-full text-xs text-paper-2">{done}</p>}
     </div>
   );
 }
