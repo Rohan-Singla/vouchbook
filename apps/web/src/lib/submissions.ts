@@ -31,6 +31,10 @@ export interface Submission {
   windowSecs: number;
   snapshot: XPost;
   reviewedAt?: number;
+  /** "@handle" of the admin who decided, or "token". */
+  reviewedBy?: string;
+  /** What the reviewer changed before approving, e.g. "price line 67 to 67.5". */
+  edits?: string[];
   reason?: string;
   takeId?: number;
   error?: string;

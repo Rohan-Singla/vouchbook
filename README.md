@@ -50,12 +50,34 @@ reviewer knows who asked for it. Then:
    keeps out copycat tokens with the same ticker), and pools under $50k of liquidity are refused.
 3. Set the price line, whether the creator predicts above or below, the deadline, how long the
    pre-market lasts and how long the resolution average is.
-4. A reviewer approves or rejects it at `/review`, and the keeper opens approved markets on-chain
+4. An admin approves or rejects it at `/admin`, and the keeper opens approved markets on-chain
    within a minute, so the curator key never leaves the keeper.
 
 If the connected X account wrote the post, the request is marked as the creator's own, and the
 market shows **confirmed by the creator**. Anyone else's request is a community submission, which
 the creator can confirm later by connecting X and submitting the same post.
+
+### Admin dashboard
+
+`/admin` is for the people who review requests. Admins log in with an X account listed in
+`ADMIN_X_HANDLES`, or with the review token. An Admin link appears in the header only for them.
+
+- **Overview**: requests waiting and how long the oldest has waited, markets open, pre-market
+  volume, the curator wallet's SOL, approval rate, and a **Needs attention** list: the keeper has
+  not checked in for 90 seconds, the curator wallet is under 0.5 SOL, a market's pre-market ended
+  but it has not opened, a deadline passed 10 minutes ago without a result, a request failed to
+  open, or a request whose pre-market no longer fits before its deadline.
+- **Queue**: each request with the X post, who asked (the creator, verified with X, or a community
+  member), and live checks: pool liquidity, the current price against the line, and when the
+  pre-market would end if approved now. **Edit first** corrects the quote, the price line or the
+  pre-market length before approving. Rejecting needs a reason (one-click presets or your own),
+  which the requester sees.
+- **Markets**: every market on chain with its status, pre-market orders on each side, deadline
+  and result.
+- **Decided**: who approved or rejected each request, when, and what they changed.
+
+The keeper's heartbeat is its poll of the queue, so "Keeper online" means it fetched the queue in
+the last 90 seconds.
 
 ### Other pages
 
@@ -183,7 +205,8 @@ pnpm install
 | `COINGECKO_API_KEY` | recommended | used only by `/api/candles` and `/api/pool`, server-side |
 | `NEXT_PUBLIC_RPC_URL` | optional | devnet RPC for the browser; a free tier without `getProgramAccounts` works |
 | `SPONSOR_SECRET` | yes, for new visitors | JSON byte array of a devnet keypair that tops up burner wallets with fee SOL |
-| `REVIEW_TOKEN` | for `/create` | long random token for `/review` and the keeper (same value as the keeper's) |
+| `REVIEW_TOKEN` | for `/create` | long random token for `/admin` and the keeper (same value as the keeper's) |
+| `ADMIN_X_HANDLES` | optional | X accounts that may use `/admin` through X login, comma separated, no `@` |
 | `NEXT_PUBLIC_PRIVY_APP_ID` / `PRIVY_APP_SECRET` | for X login | Privy app with Twitter login and identity tokens on; without them `/create` runs with no login |
 | `SUBMISSIONS_FILE` | optional | where the review queue is stored (default `apps/web/data/submissions.json`; use a persistent disk in deployment) |
 

@@ -68,7 +68,7 @@ Known limits we show in the UI:
 ## 3. System overview
 
 ```
-  X post ──> /create (web) ──> review queue ──> /review (human) ──> keeper opens it on-chain
+  X post ──> /create (web) ──> review queue ──> /admin (human)  ──> keeper opens it on-chain
              X login (Privy)    (JSON file)        approve/reject      createBetVault + register_take
 
  +---------------------- Solana devnet -------------------------------+
@@ -153,7 +153,10 @@ the key stays server-side.
   trade panel, and the creator panel. Becomes a receipt once resolved; OG image for X unfurls.
 - `/create`: create a market from an X post. Requires an X login through Privy; if the logged-in
   account wrote the post, the request is marked as the creator's own.
-- `/review`: the human review queue (token-protected, not indexed).
+- `/admin`: the admin dashboard (X login on the `ADMIN_X_HANDLES` allowlist, or the review token;
+  not indexed): needs-attention alerts, keeper heartbeat, curator balance, the review queue with live
+  price and liquidity checks and edit-before-approve, every market, and an audit trail of decisions.
+  `/review` redirects here.
 - `/creator/[handle]`: record on Vouchbook and reach on X.
 - `/portfolio` and `/leaderboard`: P&L from on-chain mUSDC transactions.
 

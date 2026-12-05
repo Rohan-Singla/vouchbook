@@ -3,7 +3,7 @@ import type { Take } from "@/lib/takes";
 import { countdown } from "@/lib/format";
 import { useNow } from "@/lib/use-takes";
 
-const LABEL: Record<Take["phase"], string> = {
+export const PHASE_LABEL: Record<Take["phase"], string> = {
   challenge: "Pre-market",
   launching: "Opening",
   live: "Live",
@@ -50,7 +50,7 @@ export function PhaseLine({ take, compact = false }: { take: Take; compact?: boo
   return (
     <div className="label flex items-center gap-2">
       {active && <span className={`pulse-dot inline-block size-1.5 rounded-full bg-current ${tone}`} />}
-      <span className={active ? tone : undefined}>{LABEL[take.phase]}</span>
+      <span className={active ? tone : undefined}>{PHASE_LABEL[take.phase]}</span>
       {clock && (
         <span className="num whitespace-nowrap">
           · {compact ? "" : `${clock.what} in `}
