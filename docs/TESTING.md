@@ -149,7 +149,8 @@ docker --context orbstack exec vouchbook-clickhouse-1 clickhouse-client -d vouch
   -q "select kind, side, usdc/1e6, wallet from market_events final where take_id = <id> order by slot"
 ```
 
-Expect every order, buy, sell and claim you made, once each, matching your wallet.
+Expect every order, buy, sell and claim you made, once each, matching your wallet. Postgres
+stores amounts in millionths of a mUSDC (50000000 is 50 mUSDC); the ClickHouse query divides them.
 
 ## If something looks wrong
 
