@@ -21,6 +21,25 @@ const STEP_TONE = [
   ["border-t-sky", "text-sky"],
 ];
 
+// Stated plainly on the landing page: what this devnet build does not do yet, and where it goes.
+const LIMITS = [
+  ["Devnet and play money", "Nothing is audited and mUSDC has no value."],
+  ["A trusted resolver", "A disclosed key reports the CoinGecko price. The program derives the outcome and the evidence is public, but no oracle checks the price on chain."],
+  ["Manual review", "An admin approves every market before it opens."],
+  ["Thin markets", "A market is only as deep as its pre-market, and one wallet can meet the minimum alone."],
+  ["Creator identity", "The X sign-in proves who listed a call, but their wallet is not tied to their X account on chain, and creators earn no fee yet."],
+  ["Six market types", "Above, below, range, hit, outperform and Fear & Greed. Free-form calls are not supported."],
+];
+
+const NEXT = [
+  ["Mainnet", "Real USDC after an audit of the registry program."],
+  ["Trust-minimised resolution", "Verify the price on chain instead of trusting one key."],
+  ["Creator rewards", "A share of each market's trading fee for the creator who made the call."],
+  ["Sybil resistance", "A minimum number of distinct wallets before a market goes live."],
+  ["Instant markets", "Seeded by market makers, so a call trades the moment it is posted."],
+  ["Any call", "Turn a free-form post into terms, with alerts when a market goes live or resolves."],
+];
+
 const FAIR = [
   ["Terms can't move", "Price line, deadline, pool and resolution rule are hashed and stored on Solana before anyone trades. The page re-checks the hash in your browser."],
   ["One trade can't flip it", "A price-level market resolves on the mean of several 1-minute closes, not a single print, and trading stops before that window opens."],
@@ -39,7 +58,7 @@ export default function Landing() {
             <span className="font-serif font-normal italic text-back">Now they stand behind them.</span>
           </h1>
           <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-paper-2">
-            Vouchbook turns a call on X into a market with a deadline. The creator puts money on their own call, you back them or fade
+            Vouchbook turns a call on X into a market with a deadline. The creator lists it under their own name, you back them or fade
             them, and real price data from CoinGecko decides who was right.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
@@ -105,6 +124,33 @@ export default function Landing() {
             <div key={t}>
               <h3 className="text-[15px] font-medium">{t}</h3>
               <p className="mt-2 text-sm leading-relaxed text-paper-2">{d}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="border-t border-rule py-16">
+        <h2 className="text-2xl font-semibold tracking-tight">Where it stands</h2>
+        <p className="mt-2 max-w-xl text-sm text-paper-2">This is a hackathon build on devnet. Here is what it does not do yet, and what comes next.</p>
+        <div className="mt-8 grid grid-cols-1 gap-10 md:grid-cols-2">
+          {(
+            [
+              ["Limits today", LIMITS, "text-gold"],
+              ["Next", NEXT, "text-back"],
+            ] as const
+          ).map(([title, items, tone]) => (
+            <div key={title}>
+              <p className="label">
+                <span className={tone}>{title}</span>
+              </p>
+              <ul className="mt-4 space-y-4">
+                {items.map(([t, d]) => (
+                  <li key={t}>
+                    <h3 className="text-[15px] font-medium">{t}</h3>
+                    <p className="mt-1 text-sm leading-relaxed text-paper-2">{d}</p>
+                  </li>
+                ))}
+              </ul>
             </div>
           ))}
         </div>
