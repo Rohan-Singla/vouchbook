@@ -13,7 +13,7 @@ export class Trader {
   readonly program;
   constructor(
     readonly kp: Keypair,
-    readonly api = process.env.API_URL ?? "http://localhost:4001",
+    readonly api = process.env.API_URL ?? "http://localhost:4000",
   ) {
     this.program = exchangeProgram(kp);
   }

@@ -18,9 +18,9 @@ export interface Activity {
   usdc: number;
   /** Shares bought or sold. */
   shares: number;
+  /** The Yes price this trade executed at; null for events that are not trades. */
+  yesPrice: number | null;
 }
-
-const FEE = 0.02;
 
 /**
  * Every pre-market order, trade, claim and refund on a take, newest first. The indexer decodes
@@ -78,10 +78,8 @@ export function chanceSeries(take: Take, rows: Activity[], now: number, current:
       if (r.action === "back") back += r.usdc;
       else fade += r.usdc;
       pts.push({ ts: r.ts, p: back / (back + fade) });
-    } else if ((r.kind === "buy" || r.kind === "sell") && r.shares > 0 && r.usdc > 0) {
-      const price = r.kind === "buy" ? (r.usdc * (1 - FEE)) / r.shares : r.usdc / (1 - FEE) / r.shares;
-      const sideP = Math.min(0.99, Math.max(0.01, price));
-      pts.push({ ts: r.ts, p: r.action === "back" ? sideP : 1 - sideP });
+    } else if ((r.kind === "buy" || r.kind === "sell") && r.yesPrice !== null) {
+      pts.push({ ts: r.ts, p: take.creatorSide === "yes" ? r.yesPrice : 1 - r.yesPrice });
     }
   }
   const resolved = rows.find((r) => r.kind === "resolve");

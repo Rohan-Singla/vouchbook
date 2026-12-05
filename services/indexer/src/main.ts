@@ -1,5 +1,5 @@
 /**
- * Indexer: follows every take's bet vault and pm-AMM market, decodes their transactions into
+ * Indexer: follows every take's exchange market account, decodes its transactions into
  * ChainEvents and produces them to Redpanda (`chain.events`, keyed by take id). The only service
  * that reads chain history.
  *

@@ -1,4 +1,4 @@
-// Open a take: create its pm-AMM bet vault, then register the terms on-chain.
+// Open a take: create its exchange market and register the terms on chain, in one transaction.
 //
 //   pnpm take:new --handle @someone --post https://x.com/... --asset SOL \
 //     --pool Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE --above 67.5 \
@@ -66,6 +66,6 @@ const t = await openTake({
 const hms = (ts: number) => new Date(ts * 1000).toISOString().slice(11, 19);
 console.log(`take #${t.id}  ${t.question}`);
 console.log(`  take      ${t.take}`);
-console.log(`  vault     ${t.betVault}`);
+console.log(`  market    ${t.betVault}`);
 console.log(`  timeline  challenge until ${hms(t.commitEndTs)}, trading until ${hms(t.tradingEndTs)}, deadline ${hms(t.deadlineTs)} UTC`);
 console.log(`  register  ${t.signature}`);

@@ -11,7 +11,7 @@ export const USDC_DECIMALS = 6;
 
 export const PM_AMM_FAUCET = "https://pm-amm-devnet.vercel.app/api/faucet";
 
-/** launch_bet_vault requires market_end_ts > now + 300 at launch time. */
+/** Live trading must last at least this long (plus a minute of margin) for a take to open. */
 export const MIN_LIVE_SECS_AT_LAUNCH = 300;
 
 /** Minimum pre-market totals a creator can pick, in mUSDC (the bet vault's `min_total`). */

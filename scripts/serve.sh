@@ -13,7 +13,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RUN="$ROOT/.serve"
-SERVICES=(api indexer projector keeper)
+SERVICES=(api matcher indexer projector keeper)
 entry() { case $1 in api) echo src/index.ts ;; keeper) echo src/keeper.ts ;; *) echo src/main.ts ;; esac; }
 mkdir -p "$RUN"
 

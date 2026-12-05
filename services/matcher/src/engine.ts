@@ -1,6 +1,7 @@
 /**
- * The matcher's state: one in-memory book per market, rebuilt from Postgres at start, and a single
- * settlement queue that sends every match to the chain in the order it was made.
+ * The matcher's state: one in-memory book per market, rebuilt from Postgres at start, and a
+ * settlement queue per market that sends its matches to the chain in the order they were made.
+ * Markets settle in parallel: settlement writes only that market and its traders on chain.
  *
  * Matching is synchronous, so two orders arriving together can never both take the same liquidity.
  * Postgres is the record (orders, fills); the chain is the truth about money: an order is only
@@ -54,7 +55,11 @@ interface Pending {
 const markets = new Map<number, Mkt>();
 const sigs = new Map<string, Uint8Array>();
 const key = (owner: string, nonce: string) => `${owner}:${nonce}`;
-const queue: Pending[] = [];
+const queues = new Map<number, Pending[]>();
+const enqueue = (p: Pending) => (queues.get(p.takeId) ?? queues.set(p.takeId, []).get(p.takeId)!).push(p);
+function* pending() {
+  for (const q of queues.values()) yield* q;
+}
 let seq = 0;
 
 export class OrderError extends Error {}
@@ -132,7 +137,7 @@ export async function resumePending() {
     sigs.set(key(taker.owner, taker.nonce), Buffer.from(r.t_sig, "base64"));
     sigs.set(key(maker.owner, maker.nonce), Buffer.from(r.m_sig, "base64"));
     const yes = r.yes_price_bps;
-    queue.push({ fillId: Number(r.id), takeId: Number(r.take_id), taker, maker, size: Number(r.size), takerPriceBps: taker.outcome === "yes" ? yes : BPS - yes, reserve: reservesOf({ taker, maker, size: Number(r.size), yesPriceBps: yes, kind: r.kind }, r.auction) });
+    enqueue({ fillId: Number(r.id), takeId: Number(r.take_id), taker, maker, size: Number(r.size), takerPriceBps: taker.outcome === "yes" ? yes : BPS - yes, reserve: reservesOf({ taker, maker, size: Number(r.size), yesPriceBps: yes, kind: r.kind }, r.auction) });
   }
   if (rows.length) log(`resuming ${rows.length} unsettled matches`);
   kick();
@@ -161,7 +166,7 @@ function reservesOf(m: Match, auction: boolean): Pending["reserve"] {
 function reservedUsdc(owner: string) {
   let n = 0;
   for (const m of markets.values()) for (const o of m.book.all()) if (o.owner === owner && o.side === "buy") n += maxBuyCost(o.remaining, o.priceBps);
-  for (const p of queue) n += p.reserve.get(owner)?.usdc ?? 0;
+  for (const p of pending()) n += p.reserve.get(owner)?.usdc ?? 0;
   return n;
 }
 
@@ -169,7 +174,7 @@ function reservedShares(owner: string, takeId: number, outcome: Outcome) {
   let n = 0;
   const m = markets.get(takeId);
   for (const o of m?.book.all() ?? []) if (o.owner === owner && o.side === "sell" && o.outcome === outcome) n += o.remaining;
-  for (const p of queue) if (p.takeId === takeId) {
+  for (const p of queues.get(takeId) ?? []) {
     const r = p.reserve.get(owner)?.shares;
     if (r?.outcome === outcome) n += r.n;
   }
@@ -262,7 +267,7 @@ async function recordMatches(tx: TransactionSQL, m: Mkt, matches: Match[], aucti
       INSERT INTO fills (take_id, taker, taker_nonce, maker, maker_nonce, kind, size, yes_price_bps, auction)
       VALUES (${m.takeId}, ${x.taker.owner}, ${x.taker.nonce}, ${x.maker.owner}, ${x.maker.nonce}, ${x.kind}, ${x.size}, ${x.yesPriceBps}, ${auction})
       RETURNING id`;
-    queue.push({ fillId: Number(row.id), takeId: m.takeId, taker: x.taker, maker: x.maker, size: x.size, takerPriceBps: takerPrice(x), reserve: reservesOf(x, auction) });
+    enqueue({ fillId: Number(row.id), takeId: m.takeId, taker: x.taker, maker: x.maker, size: x.size, takerPriceBps: takerPrice(x), reserve: reservesOf(x, auction) });
   }
 }
 
@@ -287,20 +292,22 @@ export async function cancelOrder(owner: string, nonce: string, signature: strin
 
 // ---------- settlement ----------
 
-let running: Promise<void> | null = null;
-/** Start the worker if it is idle. */
+const workers = new Map<number, Promise<void>>();
+/** Start a worker for every market with queued matches and none running. */
 function kick() {
-  running ??= work().finally(() => (running = null));
+  for (const [takeId, q] of queues) {
+    if (q.length && !workers.has(takeId)) workers.set(takeId, work(q).finally(() => workers.delete(takeId)));
+  }
 }
-/** Resolves when every queued match (so far) has been attempted. */
-export async function drain() {
-  while (queue.length || running) {
+/** Resolves when every match queued so far for the market has been attempted. */
+export async function drain(takeId: number) {
+  while (queues.get(takeId)?.length || workers.has(takeId)) {
     kick();
-    await running;
+    await workers.get(takeId);
   }
 }
 
-async function work() {
+async function work(queue: Pending[]) {
   while (queue.length) {
     const p = queue[0];
     const m = markets.get(p.takeId);
@@ -356,25 +363,27 @@ export async function tick() {
     }
   }
   const t = now();
+  // Each market steps on its own, so one auction waiting for its settlements holds up no other.
   for (const m of markets.values()) {
     if (busy.has(m.takeId)) continue;
     busy.add(m.takeId);
-    try {
-      const expired = m.book.expire(t + 5);
-      for (const o of expired) await pg()`UPDATE orders SET status = 'expired', updated_at = now() WHERE owner = ${o.owner} AND nonce = ${o.nonce} AND status = 'open'`;
-      if (expired.length) publish(m);
-      if (m.phase === "auction" && t >= m.auctionEnd + CLOCK_MARGIN_SECS) await runAuction(m);
-      if (m.phase === "live" && t >= m.tradingEnd) await closeMarket(m, "closed");
-    } catch (e) {
-      log(`#${m.takeId} tick failed:`, (e as Error).message);
-    } finally {
-      busy.delete(m.takeId);
-    }
+    step(m, t)
+      .catch((e) => log(`#${m.takeId} tick failed:`, (e as Error).message))
+      .finally(() => busy.delete(m.takeId));
   }
+}
+
+async function step(m: Mkt, t: number) {
+  const expired = m.book.expire(t + 5);
+  for (const o of expired) await pg()`UPDATE orders SET status = 'expired', updated_at = now() WHERE owner = ${o.owner} AND nonce = ${o.nonce} AND status = 'open'`;
+  if (expired.length) publish(m);
+  if (m.phase === "auction" && t >= m.auctionEnd + CLOCK_MARGIN_SECS) await runAuction(m);
+  if (m.phase === "live" && t >= m.tradingEnd) await closeMarket(m, "closed");
 }
 
 async function runAuction(m: Mkt) {
   m.phase = "opening";
+  await dropUnfunded(m);
   const c = m.book.clearing();
   if (!c || c.volume < m.minTotal * UNIT) {
     log(`#${m.takeId} auction: ${c ? `${c.volume / UNIT} matched` : "no overlap"}, minimum ${m.minTotal}; refunding (no money moved)`);
@@ -388,13 +397,34 @@ async function runAuction(m: Mkt) {
   log(`#${m.takeId} auction clears at ${result.yesPriceBps} bps, ${c.volume / UNIT} pairs in ${result.matches.length} matches`);
   publish(m);
   kick();
-  await drain();
+  await drain(m.takeId);
   const [{ pairs }] = await pg()`SELECT COALESCE(sum(size), 0)::bigint AS pairs FROM fills WHERE take_id = ${m.takeId} AND auction AND status = 'settled'`;
+  if (Number(pairs) < m.minTotal * UNIT) log(`#${m.takeId} auction: only ${Number(pairs) / UNIT} pairs settled, under the minimum ${m.minTotal}; opening anyway, the mints cannot be undone`);
   await openLive(m.market);
   m.phase = "live";
   await pg()`UPDATE book_markets SET phase = 'live', clearing_bps = ${m.clearingBps}, auction_pairs = ${Number(pairs)}, updated_at = now() WHERE take_id = ${m.takeId}`;
   log(`#${m.takeId} live`);
   publish(m);
+}
+
+/**
+ * Pre-market orders can wait a long time, and a wallet can withdraw on chain meanwhile. Before the
+ * auction clears, drop every order whose owner's balance no longer covers all their buys, so the
+ * minimum is checked against matches that can settle. A withdrawal in the seconds between this
+ * read and settlement can still fail a fill; `runAuction` logs that case.
+ */
+async function dropUnfunded(m: Mkt) {
+  const owners = [...new Set(m.book.all().map((o) => o.owner))];
+  if (!owners.length) return;
+  const balances = await traderBalances(owners);
+  for (const owner of owners) {
+    if ((balances.get(owner) ?? 0) >= reservedUsdc(owner)) continue;
+    for (const o of m.book.all().filter((x) => x.owner === owner)) {
+      m.book.remove(o.owner, o.nonce);
+      await pg()`UPDATE orders SET status = 'failed', updated_at = now() WHERE owner = ${o.owner} AND nonce = ${o.nonce} AND status = 'open'`;
+    }
+    log(`#${m.takeId} auction: dropped ${owner}'s orders, balance no longer covers them`);
+  }
 }
 
 async function closeMarket(m: Mkt, phase: "refunded" | "closed") {
