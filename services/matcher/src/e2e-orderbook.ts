@@ -52,7 +52,8 @@ check(merge.filled === 1 * U, "selling No against the rest of the Yes ask merges
 await expectErr("selling more shares than held", () => creator.order(takeId, market, "sell", "yes", 9000, 50 * U), "shares free to sell");
 const resting = await creator.order(takeId, market, "buy", "yes", 4000, 2 * U);
 await creator.cancel(resting.nonce);
-check((await creator.openOrders(takeId)).length === 0, "an off-chain cancel removes the order");
+// The creator's pre-market order rests on with its unfilled remainder; only the cancelled one goes.
+check(!(await creator.openOrders(takeId)).some((o: { nonce: string }) => o.nonce === resting.nonce), "an off-chain cancel removes the order");
 await sleep(8000);
 const pos = async (t: Trader) => {
   const p = await t.program.account.position.fetchNullable(exchangePdas.position(new PublicKey(market), t.kp.publicKey));
