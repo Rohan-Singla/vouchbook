@@ -5,6 +5,7 @@ import Link from "next/link";
 import { WalletProvider } from "@/lib/wallet";
 import { WalletChip } from "@/components/wallet-chip";
 import { ConnectWalletProvider } from "@/components/connect-wallet";
+import { ClaimInbox } from "@/components/claim-inbox";
 import { AutoClaim } from "@/components/auto-claim";
 import { XLoginProvider } from "@/lib/x-login";
 import { Logo } from "@/components/logo";
@@ -53,6 +54,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                   Start trading
                 </Link>
                 <ThemeToggle />
+                <ClaimInbox />
                 <WalletChip />
               </div>
             </div>
