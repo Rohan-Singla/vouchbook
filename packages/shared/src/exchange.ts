@@ -59,15 +59,15 @@ export function orderMessage(o: Order, market: string): string {
   return `Vouchbook order\nmarket ${market}\n${o.side} ${whole}.${frac} ${o.outcome} at 0.${String(o.priceBps).padStart(4, "0")}\nnonce ${o.nonce} expires ${o.expiry}`;
 }
 
-/** Anchor's encoding of an order argument. */
-export const orderArg = (o: Order) => ({
+/** Anchor's encoding of an order argument; pass Anchor's BN (kept out of this package). */
+export const orderArg = <B>(o: Order, BN: new (v: string) => B) => ({
   owner: new PublicKey(o.owner),
   side: o.side === "buy" ? { buy: {} } : { sell: {} },
   outcome: o.outcome === "yes" ? { yes: {} } : { no: {} },
   priceBps: o.priceBps,
-  size: o.size,
-  nonce: o.nonce,
-  expiry: o.expiry,
+  size: new BN(String(o.size)),
+  nonce: new BN(o.nonce),
+  expiry: new BN(String(o.expiry)),
 });
 
 export const other = (o: Outcome): Outcome => (o === "yes" ? "no" : "yes");
