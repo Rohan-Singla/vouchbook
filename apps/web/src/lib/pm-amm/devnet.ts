@@ -1,29 +1,11 @@
 /**
- * Burner wallets for pm-AMM devnet apps: your users trade in one tap, with no
- * wallet extension and no devnet setup.
+ * pm-AMM devnet constants, balances and test funding: the faucet hands out
+ * mUSDC (pm-AMM's devnet test dollar) and our /api/fund route tops up fee SOL.
  *
- * On first load, a keypair is created in the browser (localStorage) and funded
- * by the pm-AMM faucet (1,000 mUSDC + a little devnet SOL for fees). The
- * returned client signs with it directly, with no popups.
- *
- * DEVNET ONLY: the secret key lives in localStorage. Never use this pattern
- * with real funds; for mainnet, use a real wallet or an embedded-wallet
- * provider.
- *
- * Deps: @pm-amm/sdk @solana/web3.js @anchor-lang/core @solana/spl-token bs58
+ * Deps: @solana/web3.js @solana/spl-token
  */
-import {
-  Connection,
-  Keypair,
-  LAMPORTS_PER_SOL,
-  PublicKey,
-  Transaction,
-  VersionedTransaction,
-} from "@solana/web3.js";
-import { AnchorProvider } from "@anchor-lang/core";
+import { Connection, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { PmAmmClient } from "@pm-amm/sdk";
-import bs58 from "bs58";
 
 export const DEVNET = {
   rpc: "https://api.devnet.solana.com",
@@ -31,45 +13,6 @@ export const DEVNET = {
   usdcMint: new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ"), // mUSDC, 6 dp
   faucetUrl: "https://pm-amm-devnet.vercel.app/api/faucet",
 };
-
-/** Change it per app so two apps on the same domain don't share a wallet. */
-const DEFAULT_KEY = "backtake-burner";
-
-// ---- storage -------------------------------------------------------------
-
-/** The saved burner, or a new one (saved immediately). Browser only. */
-export function loadOrCreateBurner(storageKey = DEFAULT_KEY): Keypair {
-  const saved = localStorage.getItem(storageKey);
-  if (saved) {
-    try {
-      return Keypair.fromSecretKey(bs58.decode(saved));
-    } catch {
-      // corrupted entry: fall through and replace it
-    }
-  }
-  const kp = Keypair.generate();
-  localStorage.setItem(storageKey, bs58.encode(kp.secretKey));
-  return kp;
-}
-
-/** Base58 secret key: importable in Phantom / Solflare, or on another device. */
-export function exportBurner(storageKey = DEFAULT_KEY): string | null {
-  return localStorage.getItem(storageKey);
-}
-
-/** Replace the burner with an exported one. Throws on an invalid key. */
-export function importBurner(secretBase58: string, storageKey = DEFAULT_KEY): Keypair {
-  const kp = Keypair.fromSecretKey(bs58.decode(secretBase58.trim()));
-  localStorage.setItem(storageKey, bs58.encode(kp.secretKey));
-  return kp;
-}
-
-/** Forget the burner (a fresh one is created on the next load). */
-export function resetBurner(storageKey = DEFAULT_KEY): void {
-  localStorage.removeItem(storageKey);
-}
-
-// ---- balances & funding ---------------------------------------------------
 
 export interface Balances {
   sol: number;
@@ -97,7 +40,7 @@ export type FundResult =
  * Never throws: a refusal (e.g. 1 claim per wallet per hour) comes back as
  * `{ funded: false, reason }` so the UI can show it.
  */
-export async function fundBurner(connection: Connection, owner: PublicKey): Promise<FundResult> {
+export async function faucetFund(connection: Connection, owner: PublicKey): Promise<FundResult> {
   try {
     const res = await fetch(DEVNET.faucetUrl, {
       method: "POST",
@@ -125,7 +68,7 @@ export const LOW = { sol: 0.003, usdc: 10 };
 export async function ensureFunded(connection: Connection, owner: PublicKey) {
   const before = await getBalances(connection, owner);
   if (before.sol >= LOW.sol && before.usdc >= LOW.usdc) return { balances: before, fund: null };
-  const fund = await fundBurner(connection, owner);
+  const fund = await faucetFund(connection, owner);
   // Back the Take: the pm-AMM faucet often skips SOL ("solSkipped":"reserve"), so top up fee SOL
   // from our own sponsor route.
   const sponsorError = (await getBalances(connection, owner)).sol < LOW.sol ? await sponsorSol(owner) : null;
@@ -138,7 +81,7 @@ export async function ensureFunded(connection: Connection, owner: PublicKey) {
 }
 
 /** Asks our /api/fund route for fee SOL. Returns the reason on failure, null on success. */
-async function sponsorSol(owner: PublicKey): Promise<string | null> {
+export async function sponsorSol(owner: PublicKey): Promise<string | null> {
   try {
     const res = await fetch("/api/fund", {
       method: "POST",
@@ -151,28 +94,4 @@ async function sponsorSol(owner: PublicKey): Promise<string | null> {
   } catch (e) {
     return `sponsor unreachable (${e instanceof Error ? e.message : String(e)})`;
   }
-}
-
-// ---- signing client -------------------------------------------------------
-
-/** Anchor wallet interface backed by a local keypair (signs without popups). */
-export function keypairWallet(kp: Keypair) {
-  const sign = <T extends Transaction | VersionedTransaction>(tx: T): T => {
-    if (tx instanceof VersionedTransaction) tx.sign([kp]);
-    else tx.partialSign(kp);
-    return tx;
-  };
-  return {
-    publicKey: kp.publicKey,
-    payer: kp,
-    signTransaction: async <T extends Transaction | VersionedTransaction>(tx: T) => sign(tx),
-    signAllTransactions: async <T extends Transaction | VersionedTransaction>(txs: T[]) =>
-      txs.map(sign),
-  };
-}
-
-/** A pm-AMM client that signs with the burner. */
-export function createBurnerClient(connection: Connection, kp: Keypair): PmAmmClient {
-  const provider = new AnchorProvider(connection, keypairWallet(kp), { commitment: "confirmed" });
-  return PmAmmClient.fromProvider(provider, DEVNET.programId, DEVNET.usdcMint);
 }

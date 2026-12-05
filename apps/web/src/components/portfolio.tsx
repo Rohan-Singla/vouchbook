@@ -71,6 +71,23 @@ export function Portfolio() {
   const shown = tab === "open" ? open : closed;
   const due = rows?.flatMap((r) => claimsFor(r.take, r.pos)) ?? [];
 
+  if (wallet.status === "none") {
+    return (
+      <div className="max-w-xl">
+        <p className="text-sm leading-relaxed text-paper-2">
+          {wallet.canLogin
+            ? "Log in with X to get a devnet wallet with test mUSDC, or connect your own wallet from the menu at the top. Your positions show up here."
+            : "Connect a browser wallet from the menu at the top to see your positions here."}
+        </p>
+        {wallet.canLogin && (
+          <button onClick={wallet.login} className="mt-4 rounded-[4px] bg-paper px-4 py-2 text-sm font-semibold text-ink">
+            Log in to trade
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div>
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule md:grid-cols-4">
@@ -160,7 +177,7 @@ export function Portfolio() {
         Cost and returns are read from this wallet&apos;s mUSDC transactions on devnet. Open positions are marked at the current odds,
         so their value moves with the market until it resolves. Amounts in mUSDC, a test dollar with no value.
       </p>
-      {wallet.kind === "burner" && <BurnerKey />}
+      {wallet.kind === "embedded" && <EmbeddedKey />}
     </div>
   );
 }
@@ -177,7 +194,7 @@ function ClaimAll({ due, onDone }: { due: ReturnType<typeof claimsFor>; onDone: 
         {new Set(due.map((c) => c.take.id)).size > 1 ? "s" : ""}.
         <span className="text-paper-3">
           {" "}
-          {wallet.kind === "burner" ? "The built-in wallet also claims these on its own within a minute." : `Your wallet asks you to approve ${due.length} transaction${due.length > 1 ? "s" : ""}.`}
+          {wallet.kind === "embedded" ? "The built-in wallet also claims these on its own within a minute." : `Your wallet asks you to approve ${due.length} transaction${due.length > 1 ? "s" : ""}.`}
         </span>
       </p>
       <button
@@ -209,21 +226,19 @@ function Tile({ k, v, hint, tone }: { k: string; v: string; hint?: string; tone?
   );
 }
 
-function BurnerKey() {
+function EmbeddedKey() {
   const { publicKey, exportKey } = useWallet();
-  const [shown, setShown] = useState(false);
   return (
     <section className="mt-14 max-w-xl">
       <h2 className="label border-b border-rule pb-3">Built-in wallet</h2>
       <p className="mt-4 text-sm leading-relaxed text-paper-2">
-        A devnet wallet created in this browser. Its key lives in local storage. Export it to use the same wallet elsewhere or import
-        it into Phantom, or connect your own wallet from the menu at the top.
+        A devnet wallet that comes with your X login. Privy holds its key, not this site and not your browser storage. Export the
+        key to import it into Phantom, or connect your own wallet from the menu at the top.
       </p>
       <p className="num mt-3 break-all text-xs text-paper-3">{publicKey?.toBase58()}</p>
-      <button onClick={() => setShown((s) => !s)} className="mt-4 rounded-[3px] border border-rule px-3 py-2 text-xs text-paper-2 hover:border-paper-3">
-        {shown ? "Hide secret key" : "Show secret key"}
+      <button onClick={() => void exportKey()} className="mt-4 rounded-[3px] border border-rule px-3 py-2 text-xs text-paper-2 hover:border-paper-3">
+        Export key
       </button>
-      {shown && <p className="num mt-3 break-all rounded-[3px] bg-ink-2 p-3 text-xs text-paper-2">{exportKey()}</p>}
     </section>
   );
 }

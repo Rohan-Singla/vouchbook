@@ -73,7 +73,7 @@ export function MarketTabs({ take, activity, onDone }: { take: Take; activity: A
         {tab === "discussion" && <Discussion take={take} comments={comments} activity={activity} me={me} reload={loadComments} />}
         {tab === "activity" && <Feed take={take} rows={activity} me={me} empty="No orders or trades yet." />}
         {tab === "position" && <YourPosition take={take} history={mine} onDone={onDone} />}
-        {tab === "history" && (me ? <Feed take={take} rows={mine} me={me} empty="You have not traded this market from this wallet." /> : <p className="py-4 text-sm text-paper-2">Your wallet is still loading.</p>)}
+        {tab === "history" && (me ? <Feed take={take} rows={mine} me={me} empty="You have not traded this market from this wallet." /> : <NoWallet />)}
         {tab === "orders" && <Orders take={take} me={me} />}
       </div>
     </section>
@@ -173,7 +173,7 @@ function YourPosition({ take, history, onDone }: { take: Take; history: Activity
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string; sig?: string } | null>(null);
 
-  if (!wallet.publicKey) return <p className="py-4 text-sm text-paper-2">Your wallet is still loading.</p>;
+  if (!wallet.publicKey) return <NoWallet />;
   if (!pos) return <p className="label py-4">Reading your position…</p>;
   const has = pos.backStake + pos.fadeStake + pos.backShares + pos.fadeShares > 0;
   const spent = history?.filter((r) => r.kind === "order" || r.kind === "buy").reduce((n, r) => n + r.usdc, 0) ?? 0;
@@ -502,5 +502,21 @@ function Glyph({ d, filled = false }: { d: string; filled?: boolean }) {
     <svg viewBox="0 0 24 24" width={18} height={18} fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.7} strokeLinejoin="round" aria-hidden>
       <path d={d} />
     </svg>
+  );
+}
+
+function NoWallet() {
+  const wallet = useWallet();
+  if (wallet.status !== "none") return <p className="py-4 text-sm text-paper-2">Your wallet is still loading.</p>;
+  return (
+    <p className="py-4 text-sm text-paper-2">
+      {wallet.canLogin ? (
+        <>
+          <button onClick={wallet.login} className="underline underline-offset-2">Log in</button> or connect a wallet to trade and see your position.
+        </>
+      ) : (
+        "Connect a wallet to trade and see your position."
+      )}
+    </p>
   );
 }
