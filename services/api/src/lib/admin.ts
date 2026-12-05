@@ -1,6 +1,6 @@
 import { pg } from "@backtake/db";
 import { authorised } from "./submissions";
-import { verifiedXHandle } from "./x-auth";
+import { verifiedX } from "./x-auth";
 
 /** X accounts allowed into /admin, from ADMIN_X_HANDLES (comma separated, without the @). */
 const adminHandles = () =>
@@ -11,13 +11,24 @@ const adminHandles = () =>
       .filter(Boolean),
   );
 
+/** X numeric user ids allowed into /admin, from ADMIN_X_IDS. Ids never change hands; handles can. */
+const adminIds = () =>
+  new Set(
+    (process.env.ADMIN_X_IDS ?? "")
+      .split(",")
+      .map((h) => h.trim())
+      .filter(Boolean),
+  );
+
 /**
  * Who is reviewing: "@handle" for an allowlisted X login, "token" for REVIEW_TOKEN, or null.
- * The token stays as the fallback (and is what the keeper uses).
+ * With ADMIN_X_IDS set, X logins are matched by id and the handle list is ignored. The token
+ * stays as the fallback (and is what the keeper uses).
  */
 export async function reviewer(req: Request): Promise<string | null> {
-  const handle = await verifiedXHandle(req);
-  if (handle && adminHandles().has(handle.toLowerCase())) return `@${handle}`;
+  const x = await verifiedX(req);
+  const ids = adminIds();
+  if (x && (ids.size ? ids.has(x.id) : adminHandles().has(x.handle.toLowerCase()))) return `@${x.handle}`;
   if (authorised(req.headers.get("authorization"))) return "token";
   return null;
 }

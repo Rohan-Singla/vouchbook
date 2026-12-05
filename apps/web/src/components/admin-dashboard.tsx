@@ -112,16 +112,18 @@ export function AdminDashboard() {
   );
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/review", { headers: await headers() });
+    const h = await headers();
+    const res = await fetch("/api/review", { headers: h });
     const body = await res.json();
     if (res.ok) {
       setMe(body.reviewer);
       setRows(body.submissions);
       setKeeperSeen(body.keeperSeenAt);
       setError(null);
-      const m = await fetch("/api/review/moderate", { headers: await headers() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const [m, f] = await Promise.all(
+        ["/api/review/moderate", "/api/feedback"].map((u) => fetch(u, { headers: h }).then((r) => (r.ok ? r.json() : null)).catch(() => null)),
+      );
       if (m) setMod(m);
-      const f = await fetch("/api/feedback", { headers: await headers() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       if (f) setFeedback(f.feedback);
     } else {
       setMe(null);

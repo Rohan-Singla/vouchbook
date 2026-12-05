@@ -14,7 +14,7 @@ interface Post {
   createdAt: string;
   likes: number;
   replies: number;
-  author: { handle: string; name: string; avatar: string | null; verified: boolean };
+  author: { id: string | null; handle: string; name: string; avatar: string | null; verified: boolean };
 }
 
 interface PoolHit {
@@ -92,8 +92,11 @@ export function SubmitForm() {
   }, []);
   const [post, setPost] = useState<Post | null>(null);
   const [postError, setPostError] = useState<string | null>(null);
-  // Only a post's author can list it (the API refuses anyone else).
-  const notAuthor = !!post && x.enabled && !!x.handle && x.handle.toLowerCase() !== post.author.handle.toLowerCase();
+  // Only a post's author can list it (the API refuses anyone else). Compared by X's numeric id like
+  // the API, since a renamed account's handle in Privy can be stale.
+  const isAuthor = (a: Post["author"]) =>
+    a.id && x.xId ? a.id === x.xId : !!x.handle && x.handle.toLowerCase() === a.handle.toLowerCase();
+  const notAuthor = !!post && x.enabled && !!x.handle && !isAuthor(post.author);
   const [quote, setQuote] = useState("");
 
   const [pool, setPool] = useState<PoolHit | null>(null);
@@ -199,9 +202,7 @@ export function SubmitForm() {
       if (res.ok) {
         setResult({
           ok: true,
-          msg: body.submission?.byCreator
-            ? "Sent for review. A reviewer checks the terms before it goes live; you'll see the status below."
-            : "Sent for review. A reviewer checks the terms before it goes live; you'll see the status below.",
+          msg: "Sent for review. A reviewer checks the terms before it goes live; you'll see the status below.",
         });
         setReviewing(false);
         setLink("");
@@ -250,7 +251,7 @@ export function SubmitForm() {
               </p>
             </div>
           )}
-          {post && <CreatorCheck author={post.author.handle} />}
+          {post && <CreatorCheck author={post.author.handle} mine={isAuthor(post.author)} />}
           {post && (
             <label className="mt-4 block">
               <span className="label">The creator&apos;s words, as shown on the market</span>
@@ -701,10 +702,9 @@ function XAccount() {
 }
 
 /** Whether the connected X account wrote the post: if so, the market is confirmed by the creator. */
-function CreatorCheck({ author }: { author: string }) {
+function CreatorCheck({ author, mine }: { author: string; mine: boolean }) {
   const x = useXLogin();
   if (!x.enabled || !x.handle) return null;
-  const mine = x.handle.toLowerCase() === author.toLowerCase();
   return mine ? (
     <p className="mt-3 rounded-[6px] border border-back/40 bg-back/10 px-4 py-3 text-sm text-paper">
       <span className="font-medium text-back">✓ You wrote this post.</span> The market will show as confirmed by the creator.

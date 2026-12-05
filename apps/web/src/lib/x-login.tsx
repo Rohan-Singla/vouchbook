@@ -13,7 +13,8 @@ export interface XLogin {
   handle: string | null;
   avatar: string | null;
   /** Identity token to send as the `privy-id-token` header. */
-  idToken: string | null;
+  /** X's numeric user id: stable when the handle changes. */
+  xId: string | null;
   /**
    * Headers that prove the X sign-in to the API, read fresh for each request: getAccessToken
    * refreshes an expired token (a tab left for an hour), which a stored copy would not.
@@ -23,7 +24,7 @@ export interface XLogin {
   logout: () => void;
 }
 
-const OFF: XLogin = { enabled: false, ready: true, handle: null, avatar: null, idToken: null, authHeaders: async () => ({}), login: () => {}, logout: () => {} };
+const OFF: XLogin = { enabled: false, ready: true, handle: null, avatar: null, xId: null, authHeaders: async () => ({}), login: () => {}, logout: () => {} };
 const Ctx = createContext<XLogin>(OFF);
 
 /**
@@ -74,7 +75,7 @@ function Inner({ children }: { children: ReactNode }) {
         ready,
         handle: x?.username ?? null,
         avatar: x?.profilePictureUrl?.replace("_normal.", "_bigger.") ?? null,
-        idToken: authenticated ? identityToken : null,
+        xId: x?.subject ?? null,
         authHeaders,
         login: () => login(),
         logout: () => void logout(),

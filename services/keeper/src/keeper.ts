@@ -360,11 +360,20 @@ async function openApproved() {
 }
 
 /**
- * Leases held by keepers on this host whose process is gone (a restart): released, so this keeper
- * does not wait out LEASE_SECS on its own markets. Another host's leases are never touched.
+ * Leases held by this keeper's earlier processes (a restart): released, so it does not wait out
+ * LEASE_SECS on its own markets. With KEEPER_ID, which names one keeper, any other pid under that
+ * id is a predecessor. Without it, same-host owners whose pid is gone are. Other keepers' leases
+ * are never touched.
  */
 async function releaseDeadLeases() {
-  if (KEEPER_ID) return;
+  if (KEEPER_ID) {
+    const released = await pg()`
+      UPDATE keeper_jobs SET lease_until = NULL
+      WHERE lease_until > now() AND starts_with(lease_owner, ${`${KEEPER_ID}:`}) AND lease_owner <> ${OWNER}
+      RETURNING take_id`;
+    if (released.length) out(`released ${released.length} leases of earlier ${KEEPER_ID} processes`);
+    return;
+  }
   const host = `${hostname()}:`;
   const rows = await pg()`
     SELECT DISTINCT lease_owner FROM keeper_jobs

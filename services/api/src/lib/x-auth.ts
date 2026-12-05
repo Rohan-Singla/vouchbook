@@ -50,15 +50,22 @@ export async function verifiedX(req: Request): Promise<XAccount | null> {
   }
   const accessToken = req.headers.get("privy-access-token");
   if (!accessToken) return null;
+  let userId: string;
   try {
-    const { user_id } = await c.utils().auth().verifyAccessToken(accessToken);
-    return await cached(`privy:x:${user_id}`, 300, async () => xAccountOf(await c.users()._get(user_id)));
+    userId = (await c.utils().auth().verifyAccessToken(accessToken)).user_id;
   } catch (e) {
     // Expired tokens from idle tabs are routine; log at most once a minute.
     if (Date.now() - lastLogged > 60_000) {
       lastLogged = Date.now();
       console.error(`privy access token rejected: ${(e as Error).message}`);
     }
+    return null;
+  }
+  try {
+    return await cached(`privy:x:${userId}`, 300, async () => xAccountOf(await c.users()._get(userId)));
+  } catch (e) {
+    // A valid token whose user Privy could not return (outage, rate limit): not the user's fault.
+    console.error(`privy user lookup failed for a valid token: ${(e as Error).message}`);
     return null;
   }
 }

@@ -63,6 +63,8 @@ export async function POST(req: Request) {
   // a real call the creator never stood behind.
   // Compared by X's numeric user id when the embed data has it: handles change and get reused.
   const isAuthor = post.author.id ? post.author.id === account?.id : submittedBy?.toLowerCase() === post.author.handle.toLowerCase();
+  // Proven by id, the post's current handle is the right name to show; Privy's copy can be stale.
+  const submittedByName = isAuthor && post.author.id ? post.author.handle : submittedBy;
   if (xLoginRequired() && !isAuthor)
     return bad(`only @${post.author.handle} can list this post: sign in with X as its author`, 403);
 
@@ -181,8 +183,8 @@ export async function POST(req: Request) {
   try {
     const row = await addSubmission({
       submitter,
-      submittedBy,
-      byCreator: !!submittedBy && submittedBy.toLowerCase() === post.author.handle.toLowerCase(),
+      submittedBy: submittedByName,
+      byCreator: !!submittedBy && isAuthor,
       handle: post.author.handle,
       post: url,
       quote,
