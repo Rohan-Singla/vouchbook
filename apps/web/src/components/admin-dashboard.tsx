@@ -9,7 +9,7 @@ import { valueText } from "@/lib/market-text";
 import { ago, countdown, fullTime, musdc, shortAddr, shortTime, usd, usdNum } from "@/lib/format";
 import { questionOf, type Take } from "@/lib/takes";
 import { useNow, useTakes } from "@/lib/use-takes";
-import { useXLogin, xAuthHeaders } from "@/lib/x-login";
+import { useXLogin } from "@/lib/x-login";
 import { refreshModeration } from "@/lib/use-moderation";
 import { PHASE_LABEL, PHASE_TONE } from "./phase";
 
@@ -103,25 +103,25 @@ export function AdminDashboard() {
   }, []);
 
   const headers = useCallback(
-    (extra: Record<string, string> = {}) => {
-      const h: Record<string, string> = { ...extra, ...xAuthHeaders(x) };
+    async (extra: Record<string, string> = {}) => {
+      const h: Record<string, string> = { ...extra, ...(await x.authHeaders()) };
       if (token) h.authorization = `Bearer ${token}`;
       return h;
     },
-    [token, x.idToken, x.accessToken], // eslint-disable-line react-hooks/exhaustive-deps
+    [token, x.authHeaders], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/review", { headers: headers() });
+    const res = await fetch("/api/review", { headers: await headers() });
     const body = await res.json();
     if (res.ok) {
       setMe(body.reviewer);
       setRows(body.submissions);
       setKeeperSeen(body.keeperSeenAt);
       setError(null);
-      const m = await fetch("/api/review/moderate", { headers: headers() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const m = await fetch("/api/review/moderate", { headers: await headers() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       if (m) setMod(m);
-      const f = await fetch("/api/feedback", { headers: headers() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const f = await fetch("/api/feedback", { headers: await headers() }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       if (f) setFeedback(f.feedback);
     } else {
       setMe(null);
@@ -143,7 +143,7 @@ export function AdminDashboard() {
   }, [load, x.ready]);
 
   const act = async (id: string, body: Record<string, unknown>) => {
-    const res = await fetch("/api/review", { method: "POST", headers: headers({ "content-type": "application/json" }), body: JSON.stringify({ id, ...body }) });
+    const res = await fetch("/api/review", { method: "POST", headers: await headers({ "content-type": "application/json" }), body: JSON.stringify({ id, ...body }) });
     const out = await res.json();
     setError(res.ok ? null : out.error);
     await load();
@@ -162,7 +162,7 @@ export function AdminDashboard() {
     if (reason === null) return;
     const res = await fetch("/api/review/moderate", {
       method: "POST",
-      headers: headers({ "content-type": "application/json" }),
+      headers: await headers({ "content-type": "application/json" }),
       body: JSON.stringify({ takeId, action, reason }),
     });
     const out = await res.json();
@@ -172,7 +172,7 @@ export function AdminDashboard() {
   };
 
   const markFeedback = async (id: string, done: boolean) => {
-    await fetch("/api/feedback", { method: "PATCH", headers: headers({ "content-type": "application/json" }), body: JSON.stringify({ id, done }) });
+    await fetch("/api/feedback", { method: "PATCH", headers: await headers({ "content-type": "application/json" }), body: JSON.stringify({ id, done }) });
     await load();
   };
 

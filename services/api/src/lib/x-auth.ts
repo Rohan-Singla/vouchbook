@@ -1,5 +1,5 @@
-import { cookie } from "./http";
 import { PrivyClient } from "@privy-io/node";
+import { cached } from "@backtake/db";
 
 let client: PrivyClient | null | undefined;
 function privy(): PrivyClient | null {
@@ -15,36 +15,53 @@ function privy(): PrivyClient | null {
 export const xLoginRequired = () => privy() !== null;
 
 type PrivyUser = Awaited<ReturnType<ReturnType<PrivyClient["users"]>["get"]>>;
-const xHandleOf = (user: PrivyUser) => {
+/** The signed-in X account: its handle, and its numeric id (stable across handle changes). */
+export interface XAccount {
+  handle: string;
+  id: string;
+}
+const xAccountOf = (user: PrivyUser): XAccount | null => {
   const x = user.linked_accounts.find((a) => a.type === "twitter_oauth");
-  return x && "username" in x ? (x.username ?? null) : null;
+  return x && "username" in x && x.username ? { handle: x.username, id: x.subject } : null;
 };
 
+let lastLogged = 0;
+
 /**
- * The X handle the request is logged in as, through Privy's X login, or null. Uses the identity
- * token (header, else Privy's cookie) when there is one: it carries the user, so no API call.
- * Privy only issues identity tokens when the app enables them, so the access token (always
- * present when signed in) is verified next, and the user fetched by id. An invalid or missing
- * token is simply "not logged in", never an error.
+ * The X account the request is signed in as, through Privy's X login, or null. Tokens are read
+ * from headers only, never cookies: a custom header cannot be sent cross-site without a CORS
+ * preflight, so a cookie can never act for the user on its own. The identity token carries the
+ * user, so it needs no API call; Privy only issues it when the app enables it, so the access token
+ * (always present when signed in) is verified next, and the user looked up by id (cached briefly,
+ * so signed-in traffic does not become one Privy API call per request). An invalid or missing
+ * token is simply "not signed in", never an error.
  */
-export async function verifiedXHandle(req: Request): Promise<string | null> {
+export async function verifiedX(req: Request): Promise<XAccount | null> {
   const c = privy();
   if (!c) return null;
-  const idToken = req.headers.get("privy-id-token") ?? cookie(req, "privy-id-token");
+  const idToken = req.headers.get("privy-id-token");
   if (idToken) {
     try {
-      return xHandleOf(await c.users().get({ id_token: idToken }));
+      const x = xAccountOf(await c.users().get({ id_token: idToken }));
+      if (x) return x;
     } catch {
       // fall through to the access token
     }
   }
-  const accessToken = req.headers.get("privy-access-token") ?? cookie(req, "privy-token");
+  const accessToken = req.headers.get("privy-access-token");
   if (!accessToken) return null;
   try {
     const { user_id } = await c.utils().auth().verifyAccessToken(accessToken);
-    return xHandleOf(await c.users()._get(user_id));
+    return await cached(`privy:x:${user_id}`, 300, async () => xAccountOf(await c.users()._get(user_id)));
   } catch (e) {
-    console.error(`privy access token rejected: ${(e as Error).message}`);
+    // Expired tokens from idle tabs are routine; log at most once a minute.
+    if (Date.now() - lastLogged > 60_000) {
+      lastLogged = Date.now();
+      console.error(`privy access token rejected: ${(e as Error).message}`);
+    }
     return null;
   }
 }
+
+/** The signed-in X handle, or null. */
+export const verifiedXHandle = async (req: Request) => (await verifiedX(req))?.handle ?? null;

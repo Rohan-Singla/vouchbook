@@ -41,7 +41,7 @@ const EVIDENCE_DIR = resolve(import.meta.dirname, "../evidence");
 // hostnames or pids repeat across machines (containers that are all pid 1, cloned VMs), set a unique
 // KEEPER_ID per keeper; the pid-based release is then skipped.
 const KEEPER_ID = process.env.KEEPER_ID;
-const OWNER = KEEPER_ID ?? `${hostname()}:${process.pid}`;
+const OWNER = `${KEEPER_ID ?? hostname()}:${process.pid}`;
 // A lease is renewed only when the sequential tick reaches its market again, which can take a whole
 // tick of devnet transactions plus TICK_MS, so it needs a wide margin.
 const LEASE_SECS = 120;

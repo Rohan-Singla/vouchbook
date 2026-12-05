@@ -6,7 +6,7 @@ import { fullTime, shortTime, usdNum } from "@/lib/format";
 import { useWallet } from "@/lib/wallet";
 import { submissionQuestion } from "@/lib/submission-text";
 import { KIND_LABEL, type MarketKind } from "@backtake/shared";
-import { useXLogin, xAuthHeaders } from "@/lib/x-login";
+import { useXLogin } from "@/lib/x-login";
 
 interface Post {
   id: string;
@@ -168,48 +168,54 @@ export function SubmitForm() {
     Number.isFinite(deadlineTs);
   // Submitting is two steps: review the exact terms, then send. Any edit drops back to step one.
   const [reviewing, setReviewing] = useState(false);
-  useEffect(() => setReviewing(false), [link, kind, poolId, line, upper, side, deadlineTs, challengeMins, windowMins]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setReviewing(false), [link, quote, kind, poolId, line, upper, side, deadlineTs, challengeMins, windowMins]); // eslint-disable-line react-hooks/exhaustive-deps
   const question = ready || (asset && Number(line) > 0) ? submissionQuestion({ kind: chainKind(kind), asset, pool: poolId, above: line, upper, deadlineTs }) : null;
 
   const submit = async () => {
     if (!ready) return;
     setBusy(true);
     setResult(null);
-    const res = await fetch("/api/submissions", {
-      method: "POST",
-      headers: { "content-type": "application/json", ...xAuthHeaders(x) },
-      body: JSON.stringify({
-        post: link.trim(),
-        quote,
-        kind: chainKind(kind),
-        asset,
-        pool: poolId,
-        above: line,
-        ...(kind === "range" ? { upper: upper.trim() } : {}),
-        side,
-        deadlineTs,
-        challengeMins,
-        windowMins,
-        submitter: publicKey?.toBase58(),
-      }),
-    });
-    const body = await res.json();
-    setBusy(false);
-    if (res.ok) {
-      setResult({
-        ok: true,
-        msg: body.submission?.byCreator
-          ? "Sent for review. A reviewer checks the terms before it goes live; you'll see the status below."
-          : "Sent for review. A reviewer checks the terms before it goes live; you'll see the status below.",
+    // A network failure or a non-JSON error page must not leave the form stuck on "Submitting".
+    try {
+      const res = await fetch("/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(await x.authHeaders()) },
+        body: JSON.stringify({
+          post: link.trim(),
+          quote,
+          kind: chainKind(kind),
+          asset,
+          pool: poolId,
+          above: line,
+          ...(kind === "range" ? { upper: upper.trim() } : {}),
+          side,
+          deadlineTs,
+          challengeMins,
+          windowMins,
+          submitter: publicKey?.toBase58(),
+        }),
       });
-      setReviewing(false);
-      setLink("");
-      setPool(null);
-      setRival(null);
-      setAbove("");
-      setUpper("");
-      loadMine();
-    } else setResult({ ok: false, msg: body.error });
+      const body = await res.json().catch(() => ({ error: `the server answered ${res.status}; try again` }));
+      if (res.ok) {
+        setResult({
+          ok: true,
+          msg: body.submission?.byCreator
+            ? "Sent for review. A reviewer checks the terms before it goes live; you'll see the status below."
+            : "Sent for review. A reviewer checks the terms before it goes live; you'll see the status below.",
+        });
+        setReviewing(false);
+        setLink("");
+        setPool(null);
+        setRival(null);
+        setAbove("");
+        setUpper("");
+        loadMine();
+      } else setResult({ ok: false, msg: body.error });
+    } catch {
+      setResult({ ok: false, msg: "Could not reach Vouchbook; check your connection and try again." });
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (

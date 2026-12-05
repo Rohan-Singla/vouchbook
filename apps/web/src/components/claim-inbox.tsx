@@ -78,7 +78,11 @@ export function ClaimInbox() {
         // it is final and owes this wallet nothing (it lost, or already claimed), updates on it can
         // be ignored; a losing stake never reaches zero, so holdings alone cannot decide this.
         const owed = new Set(due.map((c) => c.take.id));
-        knownClosed.current = new Set(closed.filter((t) => isFinal(t) && !owed.has(t.id)).map((t) => t.id));
+        const holdsNothing = (id: number) => {
+          const p = positions.get(id);
+          return !p || p.backStake + p.fadeStake + p.backShares + p.fadeShares === 0;
+        };
+        knownClosed.current = new Set(closed.filter((t) => holdsNothing(t.id) || (isFinal(t) && !owed.has(t.id))).map((t) => t.id));
         setClaims(due);
         const seen = readSeen();
         const unseen = due.filter((c) => !seen.has(`${ownerKey}:${keyOf(c)}`));

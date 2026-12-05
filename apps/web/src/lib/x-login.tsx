@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, type ReactNode } from "react";
 import { PrivyProvider, useIdentityToken, useLogin, useLogout, usePrivy } from "@privy-io/react-auth";
 import { EmbeddedWalletBridge } from "./embedded-wallet";
 
@@ -14,13 +14,16 @@ export interface XLogin {
   avatar: string | null;
   /** Identity token to send as the `privy-id-token` header. */
   idToken: string | null;
-  /** Privy access token, present whenever signed in (the identity token needs a dashboard setting). */
-  accessToken: string | null;
+  /**
+   * Headers that prove the X sign-in to the API, read fresh for each request: getAccessToken
+   * refreshes an expired token (a tab left for an hour), which a stored copy would not.
+   */
+  authHeaders: () => Promise<Record<string, string>>;
   login: () => void;
   logout: () => void;
 }
 
-const OFF: XLogin = { enabled: false, ready: true, handle: null, avatar: null, idToken: null, accessToken: null, login: () => {}, logout: () => {} };
+const OFF: XLogin = { enabled: false, ready: true, handle: null, avatar: null, idToken: null, authHeaders: async () => ({}), login: () => {}, logout: () => {} };
 const Ctx = createContext<XLogin>(OFF);
 
 /**
@@ -52,22 +55,15 @@ export function XLoginProvider({ children }: { children: ReactNode }) {
 function Inner({ children }: { children: ReactNode }) {
   const { ready, authenticated, user, getAccessToken } = usePrivy();
   const { identityToken } = useIdentityToken();
-  // Access tokens last an hour; getAccessToken refreshes them, so re-read well before that.
-  const [accessToken, setAccessToken] = useState<string | null>(null);
-  useEffect(() => {
-    if (!authenticated) {
-      setAccessToken(null);
-      return;
-    }
-    let live = true;
-    const read = () => getAccessToken().then((t) => live && setAccessToken(t), () => {});
-    read();
-    const t = setInterval(read, 20 * 60_000);
-    return () => {
-      live = false;
-      clearInterval(t);
-    };
-  }, [authenticated]); // eslint-disable-line react-hooks/exhaustive-deps
+  const authHeaders = useCallback(async () => {
+    if (!authenticated) return {};
+    // Not Authorization: that header carries the admin review token.
+    const h: Record<string, string> = {};
+    if (identityToken) h["privy-id-token"] = identityToken;
+    const access = await getAccessToken().catch(() => null);
+    if (access) h["privy-access-token"] = access;
+    return h;
+  }, [authenticated, identityToken, getAccessToken]);
   const { login } = useLogin();
   const { logout } = useLogout();
   const x = authenticated ? user?.twitter : undefined;
@@ -79,7 +75,7 @@ function Inner({ children }: { children: ReactNode }) {
         handle: x?.username ?? null,
         avatar: x?.profilePictureUrl?.replace("_normal.", "_bigger.") ?? null,
         idToken: authenticated ? identityToken : null,
-        accessToken: authenticated ? accessToken : null,
+        authHeaders,
         login: () => login(),
         logout: () => void logout(),
       }}
@@ -90,12 +86,3 @@ function Inner({ children }: { children: ReactNode }) {
 }
 
 export const useXLogin = () => useContext(Ctx);
-
-/** Headers that prove the X sign-in to the API: the identity token if Privy issued one, and the access token. */
-export function xAuthHeaders(x: Pick<XLogin, "idToken" | "accessToken">): Record<string, string> {
-  const h: Record<string, string> = {};
-  if (x.idToken) h["privy-id-token"] = x.idToken;
-  // Not Authorization: that header carries the admin review token.
-  if (x.accessToken) h["privy-access-token"] = x.accessToken;
-  return h;
-}

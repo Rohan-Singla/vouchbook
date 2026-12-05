@@ -5,7 +5,7 @@ import { MIN_LIVE_SECS_AT_LAUNCH, parsePrice, usesPool, type MarketKind } from "
 import { cg, cgMain, safeSegment } from "../lib/coingecko";
 import { addSubmission, listSubmissions } from "../lib/submissions";
 import { fetchPost, postId } from "../lib/x";
-import { verifiedXHandle, xLoginRequired } from "../lib/x-auth";
+import { verifiedX, xLoginRequired } from "../lib/x-auth";
 
 const MIN_LIQUIDITY = 50_000;
 // One wick decides a "hit" market, so its pool must be much deeper.
@@ -42,7 +42,8 @@ interface Body {
 export async function POST(req: Request) {
   const now = Math.floor(Date.now() / 1000);
   // Every market is tied to a real X account, so a reviewer knows who asked for it.
-  const submittedBy = await verifiedXHandle(req);
+  const account = await verifiedX(req);
+  const submittedBy = account?.handle ?? null;
   if (xLoginRequired() && !submittedBy) return bad("log in with X to create a market", 401);
   if (!(await allow(`submit:${clientIp(req)}`, 10, 3600))) return bad("too many submissions from this network; try again in an hour", 429);
 
@@ -60,7 +61,9 @@ export async function POST(req: Request) {
   const url = `https://x.com/${post.author.handle}/status/${id}`;
   // Creators list only their own calls: a joke or sarcastic post listed by someone else would read as
   // a real call the creator never stood behind.
-  if (xLoginRequired() && submittedBy!.toLowerCase() !== post.author.handle.toLowerCase())
+  // Compared by X's numeric user id when the embed data has it: handles change and get reused.
+  const isAuthor = post.author.id ? post.author.id === account?.id : submittedBy?.toLowerCase() === post.author.handle.toLowerCase();
+  if (xLoginRequired() && !isAuthor)
     return bad(`only @${post.author.handle} can list this post: sign in with X as its author`, 403);
 
   const kind = (b.kind ?? "above") as MarketKind;

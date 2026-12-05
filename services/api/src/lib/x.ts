@@ -8,7 +8,8 @@ export interface XPost {
   createdAt: string;
   likes: number;
   replies: number;
-  author: { handle: string; name: string; avatar: string | null; verified: boolean };
+  /** id is X's numeric user id: unlike the handle it never changes or gets reused. */
+  author: { id: string | null; handle: string; name: string; avatar: string | null; verified: boolean };
   /** Set when X no longer returns the post and this is our saved copy. */
   deleted?: boolean;
 }
@@ -41,7 +42,7 @@ async function fetchPostLive(id: string): Promise<XPost | null> {
         created_at?: string;
         favorite_count?: number;
         conversation_count?: number;
-        user?: { screen_name?: string; name?: string; profile_image_url_https?: string; verified?: boolean; is_blue_verified?: boolean };
+        user?: { id_str?: string; screen_name?: string; name?: string; profile_image_url_https?: string; verified?: boolean; is_blue_verified?: boolean };
       };
       if (b.__typename === "Tweet" && b.id_str === id && b.user?.screen_name) {
         post = {
@@ -51,6 +52,7 @@ async function fetchPostLive(id: string): Promise<XPost | null> {
           likes: b.favorite_count ?? 0,
           replies: b.conversation_count ?? 0,
           author: {
+            id: b.user.id_str ?? null,
             handle: b.user.screen_name,
             name: b.user.name ?? b.user.screen_name,
             avatar: b.user.profile_image_url_https?.replace("_normal.", "_bigger.") ?? null,
