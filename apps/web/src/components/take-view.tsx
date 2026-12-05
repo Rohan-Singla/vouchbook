@@ -1,17 +1,20 @@
 "use client";
-import { use, useEffect, useState } from "react";
+import { use } from "react";
 import Link from "next/link";
 import { bytesToHex } from "@noble/hashes/utils";
 import { termsHashHex, type Terms } from "@backtake/shared";
 import { explorer } from "@/lib/chain";
+import { useActivity } from "@/lib/activity";
 import { countdown, fullTime, musdc, pct, shortAddr, shortTime, usd, usdNum, utc } from "@/lib/format";
-import { fetchChallengers } from "@/lib/position";
 import { usePool } from "@/lib/pool";
 import { backOdds, questionOf, type Take } from "@/lib/takes";
 import { useNow, useTakes } from "@/lib/use-takes";
 import { AssetBadge } from "./asset-badge";
 import { nextClock, PHASE_TONE, PhaseLine } from "./phase";
-import { PriceChart } from "./price-chart";
+import { MarketCharts, OddsBreakdown } from "./market-odds";
+import { MarketTabs } from "./market-tabs";
+import { MarketCard } from "./market-card";
+import { BookmarkButton } from "./prefs-ui";
 import { Receipt } from "./receipt";
 import { CreatorPanel } from "./creator-chip";
 import { Slip } from "./slip";
@@ -27,6 +30,11 @@ export function TakeView({ params, searchParams }: { params: Promise<{ id: strin
   if (!takes) return <p className="label py-16">Loading market…</p>;
   if (!take) return <p className="py-16 text-paper-2">No market #{id}. <Link href="/markets" className="underline">All markets</Link></p>;
 
+  return <TakeBody take={take} takes={takes} refresh={refresh} initial={initial} />;
+}
+
+function TakeBody({ take, takes, refresh, initial }: { take: Take; takes: Take[]; refresh: () => void; initial: "back" | "fade" }) {
+  const { rows: activity } = useActivity(take);
   const odds = backOdds(take);
   const clock = nextClock(take);
   return (
@@ -42,7 +50,10 @@ export function TakeView({ params, searchParams }: { params: Promise<{ id: strin
       <header className="mt-5 flex items-start gap-4">
         <AssetBadge take={take} size={56} />
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold leading-tight tracking-tight md:text-[32px]">{questionOf(take, usd, shortTime)}</h1>
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight md:text-[32px]">
+            {questionOf(take, usd, shortTime)}
+            <BookmarkButton id={take.id} className="ml-2 inline-grid size-8 align-middle" />
+          </h1>
           <div className="mt-2">
             <Attribution take={take} />
           </div>
@@ -63,9 +74,8 @@ export function TakeView({ params, searchParams }: { params: Promise<{ id: strin
         <div className="min-w-0 space-y-8 lg:col-span-8">
           {take.resolution && <Receipt take={take} />}
 
-          <section className="card p-4 md:p-5">
-            <PriceChart take={take} />
-          </section>
+          <MarketCharts take={take} activity={activity} />
+          <OddsBreakdown take={take} />
 
           <figure className="border-l-2 border-back/60 pl-5">
             <blockquote className="font-serif text-[26px] italic leading-[1.2] md:text-[32px]">
@@ -81,7 +91,7 @@ export function TakeView({ params, searchParams }: { params: Promise<{ id: strin
 
           <Timeline take={take} />
           <Rules take={take} />
-          <Challengers take={take} />
+          <MarketTabs take={take} activity={activity} onDone={refresh} />
 
           <details className="group border-t border-rule pt-4">
             <summary className="label flex cursor-pointer list-none items-center justify-between hover:text-paper-2">
@@ -101,6 +111,8 @@ export function TakeView({ params, searchParams }: { params: Promise<{ id: strin
           </div>
         </aside>
       </div>
+
+      <Related take={take} takes={takes} />
     </div>
   );
 }
@@ -265,34 +277,29 @@ function ContractTable({ take }: { take: Take }) {
   );
 }
 
-function Challengers({ take }: { take: Take }) {
-  const [rows, setRows] = useState<Awaited<ReturnType<typeof fetchChallengers>> | null>(null);
-  useEffect(() => {
-    fetchChallengers(take).then(setRows).catch(() => setRows([]));
-  }, [take.id, take.vault.commitCount]); // eslint-disable-line react-hooks/exhaustive-deps
+const OPEN: Take["phase"][] = ["challenge", "launching", "live", "observing", "resolving"];
 
-  if (!rows || rows.length === 0) return null;
-  const creator = take.creatorWallet?.toBase58();
+/** Other markets on the same token or from the same creator: open ones first, nearest deadline first. */
+function Related({ take, takes }: { take: Take; takes: Take[] }) {
+  const score = (t: Take) => (t.asset === take.asset ? 2 : 0) + (t.handle.toLowerCase() === take.handle.toLowerCase() ? 1 : 0);
+  const rows = takes
+    .filter((t) => t.id !== take.id && score(t) > 0)
+    .sort(
+      (a, b) =>
+        Number(OPEN.includes(b.phase)) - Number(OPEN.includes(a.phase)) ||
+        score(b) - score(a) ||
+        Math.abs(a.deadlineTs - take.deadlineTs) - Math.abs(b.deadlineTs - take.deadlineTs),
+    )
+    .slice(0, 3);
+  if (!rows.length) return null;
   return (
-    <section>
-      <h2 className="label flex justify-between border-b border-rule pb-3">
-        <span>Who took a side</span>
-        <span className="num">{rows.length}</span>
-      </h2>
-      <ul className="divide-y divide-rule">
-        {rows.map((r) => (
-          <li key={r.owner.toBase58()} className="num flex items-center justify-between py-2.5 text-[13px]">
-            <a href={explorer("address", r.owner)} target="_blank" rel="noreferrer" className="text-paper-2 hover:text-paper">
-              {shortAddr(r.owner.toBase58())}
-              {r.owner.toBase58() === creator && <span className="label ml-2 text-back">creator</span>}
-            </a>
-            <span className="space-x-4">
-              {r.back > 0 && <span className="text-back">back {musdc(r.back)}</span>}
-              {r.fade > 0 && <span className="text-fade">fade {musdc(r.fade)}</span>}
-            </span>
-          </li>
+    <section className="mt-12">
+      <h2 className="label border-b border-rule pb-3">Related markets · more on {take.asset} and from @{take.handle}</h2>
+      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {rows.map((t) => (
+          <MarketCard key={t.id} take={t} takes={takes} />
         ))}
-      </ul>
+      </div>
     </section>
   );
 }

@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import { backOdds, questionOf, type Take } from "@/lib/takes";
-import { cents, musdc, pct, shortTime, usd } from "@/lib/format";
+import { musdc, pct, shortTime, usd } from "@/lib/format";
+import { formatOdds, useOddsFormat } from "@/lib/prefs";
+import { BookmarkButton } from "./prefs-ui";
 import { AssetBadge } from "./asset-badge";
 import { PhaseLine } from "./phase";
 import { PriceSpark } from "./sparkline";
@@ -10,6 +12,7 @@ import { CreatorLine } from "./creator-chip";
 /** A market in the grid: question, creator, the odds the creator is right, price, pot, clock. */
 export function MarketCard({ take, takes }: { take: Take; takes?: Take[] }) {
   const odds = backOdds(take);
+  const [format] = useOddsFormat();
   const outcome = take.resolution?.outcome;
   const creatorRight = outcome ? outcome === take.creatorSide : null;
 
@@ -18,7 +21,10 @@ export function MarketCard({ take, takes }: { take: Take; takes?: Take[] }) {
       <Link href={`/take/${take.id}`} className="absolute inset-0 z-0 rounded-[8px]" aria-label={questionOf(take, usd, shortTime)} />
       <div className="flex items-center justify-between gap-3">
         <CreatorLine take={take} takes={takes} />
-        <span className={`label shrink-0 ${take.creatorSide === "yes" ? "text-back" : "text-fade"}`}>says {take.creatorSide === "yes" ? "Yes" : "No"}</span>
+        <span className="relative z-10 flex shrink-0 items-center gap-1">
+          <span className={`label ${take.creatorSide === "yes" ? "text-back" : "text-fade"}`}>says {take.creatorSide === "yes" ? "Yes" : "No"}</span>
+          <BookmarkButton id={take.id} />
+        </span>
       </div>
       <div className="flex items-start gap-3">
         <AssetBadge take={take} size={40} />
@@ -53,10 +59,10 @@ export function MarketCard({ take, takes }: { take: Take; takes?: Take[] }) {
       {creatorRight === null && (take.phase === "challenge" || take.phase === "live") && (
         <div className="relative z-10 grid grid-cols-2 gap-2">
           <Link href={`/take/${take.id}?side=back`} className="rounded-[4px] bg-back/15 py-2 text-center text-sm font-semibold text-back transition-colors hover:bg-back hover:text-on-accent">
-            Back {odds === null ? "" : cents(odds)}
+            Back {odds === null ? "" : formatOdds(odds, format)}
           </Link>
           <Link href={`/take/${take.id}?side=fade`} className="rounded-[4px] bg-fade/15 py-2 text-center text-sm font-semibold text-fade transition-colors hover:bg-fade hover:text-on-accent">
-            Fade {odds === null ? "" : cents(1 - odds)}
+            Fade {odds === null ? "" : formatOdds(1 - odds, format)}
           </Link>
         </div>
       )}
