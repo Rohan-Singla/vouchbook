@@ -10,10 +10,20 @@ const ALLOWED = new Set([
   "getLatestBlockhash", "getSignatureStatuses", "getSlot", "getBlockHeight", "getMinimumBalanceForRentExemption",
   "getFeeForMessage", "getEpochInfo", "getVersion", "getGenesisHash", "sendTransaction", "simulateTransaction",
   "isBlockhashValid", "getRecentPrioritizationFees", "getAddressLookupTable",
+  // One transaction by signature: wallets and Anchor read it to report why a sent transaction failed.
+  "getTransaction",
 ]);
 
+/** 20 calls with a signed transaction each fit easily; anything bigger is not from the app. */
+const MAX_BODY = 64 * 1024;
+
 export async function POST(req: Request) {
+  // Charge the first call before reading the body, so malformed or refused requests use budget too.
+  const ip = clientIp(req);
+  if (!(await allow(`rpc:${ip}`, 600, 60))) return bad("too many requests", 429);
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return bad("body too large", 413);
   const body = await req.text();
+  if (body.length > MAX_BODY) return bad("body too large", 413);
   let calls: { method?: string }[];
   try {
     const parsed = JSON.parse(body);
@@ -22,8 +32,8 @@ export async function POST(req: Request) {
     return bad("bad JSON-RPC body");
   }
   if (!calls.length || calls.length > 20 || !calls.every((c) => ALLOWED.has(c?.method ?? ""))) return bad("method not allowed", 403);
-  // The budget is per call, so a batch of 20 costs 20.
-  if (!(await allow(`rpc:${clientIp(req)}`, 600, 60, calls.length))) return bad("too many requests", 429);
+  // The budget is per call, so a batch of 20 costs 20 (one was charged above).
+  if (calls.length > 1 && !(await allow(`rpc:${ip}`, 600, 60, calls.length - 1))) return bad("too many requests", 429);
   const res = await fetch(process.env.RPC_URL ?? DEFAULT_RPC, { method: "POST", headers: { "content-type": "application/json" }, body });
   return new Response(res.body, { status: res.status, headers: { "content-type": "application/json" } });
 }

@@ -1,3 +1,4 @@
+import type { RedisClient } from "bun";
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { MARKETS_CHANNEL } from "@backtake/shared";
@@ -106,13 +107,28 @@ function relay(message: string) {
 }
 
 // Live updates are an extra: if Valkey is down, the API serves everything else and keeps retrying.
+// Bun's client gives up after its reconnect attempts and runs onclose, and a reconnect drops the
+// subscription, so either one rebuilds it on a fresh client; only the newest client may trigger that.
+let live: RedisClient | null = null;
 async function subscribeLive(delay = 1000): Promise<void> {
-  try {
-    await redisSubscriber().subscribe(MARKETS_CHANNEL, relay);
-    console.log("live updates on");
-  } catch (e) {
-    console.error(`live updates unavailable (${(e as Error).message}); retrying in ${delay / 1000}s`);
+  const old = live;
+  const client = (live = redisSubscriber());
+  old?.close();
+  const retry = (why: string) => {
+    if (live !== client) return;
+    console.error(`live updates unavailable (${why}); retrying in ${delay / 1000}s`);
     setTimeout(() => subscribeLive(Math.min(delay * 2, 60_000)), delay);
+  };
+  try {
+    await client.subscribe(MARKETS_CHANNEL, relay);
+    console.log("live updates on");
+    delay = 1000;
+    client.onclose = (e) => retry(e?.message ?? "connection closed");
+    // A reconnect does not restore subscriptions (seen with Valkey restarted under a running API),
+    // so a reconnected client is replaced by a freshly subscribed one.
+    client.onconnect = () => retry("reconnected without its subscription");
+  } catch (e) {
+    retry((e as Error).message);
   }
 }
 subscribeLive();

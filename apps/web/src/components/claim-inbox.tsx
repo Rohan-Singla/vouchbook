@@ -29,45 +29,65 @@ function writeSeen(s: Set<string>) {
 }
 
 /**
- * "You won, claim it": what the connected wallet can collect, checked when a market changes
- * (live updates) and every two minutes. A payout that appears pops up once; the header badge
- * keeps the total until it is claimed. The built-in wallet also claims by itself (AutoClaim).
+ * "You won, claim it" for browser wallets: what the connected wallet can collect, checked when a
+ * market closes (live updates) and every two minutes. A payout that appears pops up once; the
+ * header badge keeps the total until it is claimed. The built-in wallet signs without a prompt, so
+ * AutoClaim collects for it and shows its own notice instead.
  */
 export function ClaimInbox() {
   const wallet = useWallet();
-  const owner = wallet.status === "ready" ? wallet.publicKey : null;
+  const owner = wallet.kind === "browser" && wallet.status === "ready" ? wallet.publicKey : null;
+  const ownerKey = owner?.toBase58() ?? null;
   const [claims, setClaims] = useState<Claim[]>([]);
   const [fresh, setFresh] = useState<Claim[]>([]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const running = useRef(false);
+  // The wallet a check is running for, and whether another check was asked for meanwhile.
+  const running = useRef<string | null>(null);
+  const again = useRef(false);
+  const current = useRef(ownerKey);
+  current.current = ownerKey;
+  // Markets already closed at the last check: a live update for one of them cannot create a payout.
+  const knownClosed = useRef(new Set<number>());
   const ref = useRef<HTMLDivElement>(null);
 
   const check = useCallback(async () => {
-    if (!owner || running.current) return;
-    running.current = true;
+    if (!owner || !ownerKey) return;
+    if (running.current === ownerKey) {
+      again.current = true;
+      return;
+    }
+    running.current = ownerKey;
     try {
-      const closed = (await fetchTakes()).filter((t) => CLOSED.includes(t.phase));
-      const positions = closed.length ? await fetchPositions(closed, owner) : new Map();
-      const due = closed.flatMap((t) => (positions.get(t.id) ? claimsFor(t, positions.get(t.id)!) : [])).filter((c) => c.amount > 0);
-      setClaims(due);
-      const seen = readSeen();
-      const unseen = due.filter((c) => !seen.has(keyOf(c)));
-      if (unseen.length) {
-        setFresh(unseen);
-        unseen.forEach((c) => seen.add(keyOf(c)));
-        writeSeen(seen);
-      }
+      do {
+        again.current = false;
+        const closed = (await fetchTakes()).filter((t) => CLOSED.includes(t.phase));
+        const positions = closed.length ? await fetchPositions(closed, owner) : new Map();
+        const due = closed.flatMap((t) => (positions.get(t.id) ? claimsFor(t, positions.get(t.id)!) : [])).filter((c) => c.amount > 0);
+        // The wallet changed while this ran: its result belongs to the old wallet.
+        if (current.current !== ownerKey) return;
+        knownClosed.current = new Set(closed.map((t) => t.id));
+        setClaims(due);
+        const seen = readSeen();
+        const unseen = due.filter((c) => !seen.has(`${ownerKey}:${keyOf(c)}`));
+        if (unseen.length) {
+          setFresh(unseen);
+          unseen.forEach((c) => seen.add(`${ownerKey}:${keyOf(c)}`));
+          writeSeen(seen);
+        }
+      } while (again.current && current.current === ownerKey);
     } catch {
       // RPC or API hiccup: the next check tries again.
     } finally {
-      running.current = false;
+      if (running.current === ownerKey) running.current = null;
     }
-  }, [owner?.toBase58()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ownerKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setClaims([]);
+    setFresh([]);
+    knownClosed.current = new Set();
     if (!owner) return;
     check();
     const t = setInterval(() => document.visibilityState === "visible" && check(), 120_000);
@@ -75,10 +95,11 @@ export function ClaimInbox() {
   }, [check]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A market resolving, refunding or voiding is what creates a payout; check right after one does.
+  // Updates for markets that were already closed (a claim changing a settled vault) are ignored.
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useLive(owner ? "markets" : null, (m) => {
-    const status = (m as { status?: string }).status;
-    if (!status || status === "open") return;
+    const { status, takeId } = m as { status?: string; takeId?: number };
+    if (!status || status === "open" || (takeId !== undefined && knownClosed.current.has(takeId))) return;
     pending.current ??= setTimeout(() => {
       pending.current = null;
       check();
@@ -165,7 +186,7 @@ export function ClaimInbox() {
               {busy === "all" ? "Claiming…" : `Claim all (${musdc(total)})`}
             </button>
           )}
-          {wallet.kind === "browser" && <p className="mt-3 text-[11px] text-paper-3">Your wallet asks you to approve each claim.</p>}
+          <p className="mt-3 text-[11px] text-paper-3">Your wallet asks you to approve each claim.</p>
           {note && <p className="num mt-2 text-xs text-paper-2">{note}</p>}
         </div>
       )}

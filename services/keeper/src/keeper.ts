@@ -36,9 +36,12 @@ const MAX_WAIT_SECS = 6 * 3600;
 // for these markets), so it stops at 20h.
 const MAX_WAIT_FEAR_GREED_SECS = 20 * 3600;
 const EVIDENCE_DIR = resolve(import.meta.dirname, "../evidence");
-// Identifies this process in keeper_jobs leases, so several keepers can run side by side.
-const OWNER = `${hostname()}:${process.pid}`;
-const LEASE_SECS = 120;
+// Identifies this keeper in keeper_jobs leases, so several keepers can run side by side. Stable across
+// restarts (not the pid), so a restarted keeper picks its own markets straight back up; give each
+// keeper on one host its own KEEPER_ID.
+const OWNER = process.env.KEEPER_ID ?? hostname();
+// Renewed every tick (TICK_MS, 15s by default), so a keeper that dies frees its markets within a minute.
+const LEASE_SECS = 60;
 
 const curatorRegistry = registry(curator);
 const resolverRegistry = registry(resolver);
