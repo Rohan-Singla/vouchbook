@@ -78,7 +78,7 @@ export interface BookState {
   /** Yes/No pairs outstanding, each backed by 1 mUSDC. */
   pairs: number;
   volume: number;
-  /** Fees waiting for the creator and pre-market winners. */
+  /** Taker fees so far; half go to the creator and pre-market winners at resolution. */
   feePot: number;
   auctionYes: number;
   auctionNo: number;

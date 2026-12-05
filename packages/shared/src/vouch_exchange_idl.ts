@@ -716,7 +716,6 @@ export type VouchExchange = {
       "accounts": [
         {
           "name": "config",
-          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -1551,7 +1550,7 @@ export type VouchExchange = {
           {
             "name": "feePot",
             "docs": [
-              "Fees owed to the creator and pre-market winners, split at resolution."
+              "Taker fees so far; at resolution half go to the platform, half to the creator and winners."
             ],
             "type": "u64"
           },

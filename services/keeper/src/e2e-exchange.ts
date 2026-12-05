@@ -192,5 +192,8 @@ for (const kp of [trader, fader, creator]) {
 }
 const vault = await connection.getTokenAccountBalance((await ex.account.config.fetch(P.config())).vault);
 const cfg = await ex.account.config.fetch(P.config());
-console.log(`vault left ${vault.value.uiAmount}, platform fees ${cfg.platformFees.toNumber() / U}`);
-check(Number(vault.value.amount) === cfg.platformFees.toNumber(), "vault holds exactly the platform fees (everything else paid out)");
+// Other wallets (the house market maker) keep deposits here too; every market so far is redeemed.
+const house = await ex.account.trader.fetchNullable(P.trader(loadKeypair("house").publicKey));
+const deposits = house ? house.balance.toNumber() : 0;
+console.log(`vault left ${vault.value.uiAmount}: platform fees ${cfg.platformFees.toNumber() / U}, other deposits ${deposits / U}`);
+check(Number(vault.value.amount) === cfg.platformFees.toNumber() + deposits, "vault holds exactly the platform fees plus open deposits (everything else paid out)");

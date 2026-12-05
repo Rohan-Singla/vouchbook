@@ -199,13 +199,12 @@ pub mod vouch_exchange {
             }
         }
 
-        // Live trades: the taker pays the fee. Half to the platform, half to the market's pot.
+        // Live trades: the taker pays the fee into the market, split with the platform at
+        // resolution. Settling never writes the shared config, so markets settle in parallel.
         let fee = if auction { 0 } else { mul_bps(taker_notional, ctx.accounts.config.taker_fee_bps as u64, false)? };
         if fee > 0 {
             tu.balance = tu.balance.checked_sub(fee).ok_or(ExchangeError::InsufficientBalance)?;
-            let platform = fee / 2;
-            ctx.accounts.config.platform_fees = ctx.accounts.config.platform_fees.checked_add(platform).ok_or(ExchangeError::Overflow)?;
-            market.fee_pot = market.fee_pot.checked_add(fee - platform).ok_or(ExchangeError::Overflow)?;
+            market.fee_pot = market.fee_pot.checked_add(fee).ok_or(ExchangeError::Overflow)?;
         }
         let traded = if auction { q } else { taker_notional };
         market.volume = market.volume.checked_add(traded).ok_or(ExchangeError::Overflow)?;
@@ -254,7 +253,10 @@ pub mod vouch_exchange {
         require!(market.phase == Phase::Auction || market.phase == Phase::Live, ExchangeError::WrongPhase);
         require!(take.id == market.take_id, ExchangeError::WrongTake);
 
-        let pot = market.fee_pot;
+        // Half the market's fees to the platform, half to the pot for the creator and winners.
+        let platform = market.fee_pot / 2;
+        ctx.accounts.config.platform_fees = ctx.accounts.config.platform_fees.checked_add(platform).ok_or(ExchangeError::Overflow)?;
+        let pot = market.fee_pot - platform;
         match (take.status, take.resolution.as_ref()) {
             (TakeStatus::Resolved, Some(r)) => {
                 let outcome = match r.outcome {
@@ -636,7 +638,7 @@ pub struct OperatorMarket<'info> {
 #[derive(Accounts)]
 #[instruction(taker: Order, maker: Order)]
 pub struct SettleMatch<'info> {
-    #[account(mut, seeds = [b"config"], bump = config.bump, has_one = operator)]
+    #[account(seeds = [b"config"], bump = config.bump, has_one = operator)]
     pub config: Account<'info, Config>,
     #[account(mut, seeds = [b"market", market.take_id.to_le_bytes().as_ref()], bump = market.bump)]
     pub market: Account<'info, Market>,
@@ -811,7 +813,7 @@ pub struct Market {
     pub pairs: u64,
     /// mUSDC traded (taker side for live trades, pairs for the auction).
     pub volume: u64,
-    /// Fees owed to the creator and pre-market winners, split at resolution.
+    /// Taker fees so far; at resolution half go to the platform, half to the creator and winners.
     pub fee_pot: u64,
     /// Shares bought in the opening auction, per outcome: the pot is shared pro rata to these.
     pub auction_yes: u64,
