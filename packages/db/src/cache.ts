@@ -1,0 +1,34 @@
+import { redis } from "./index";
+
+/**
+ * Read-through cache in Valkey: returns the cached JSON for `key`, else runs `load`, stores it for
+ * `ttlSecs` and returns it. A Valkey outage falls through to `load`, never fails the request.
+ */
+export async function cached<T>(key: string, ttlSecs: number, load: () => Promise<T>): Promise<T> {
+  try {
+    const hit = await redis().get(key);
+    if (hit !== null) return JSON.parse(hit) as T;
+  } catch {
+    return load();
+  }
+  const value = await load();
+  redis()
+    .set(key, JSON.stringify(value), "EX", ttlSecs)
+    .catch(() => {});
+  return value;
+}
+
+/**
+ * Fixed-window rate limit shared by every API instance: at most `max` hits per `windowSecs` for
+ * `key`. Returns true when this hit is allowed. Fails open if Valkey is down.
+ */
+export async function allow(key: string, max: number, windowSecs: number): Promise<boolean> {
+  try {
+    const bucket = `rl:${key}:${Math.floor(Date.now() / 1000 / windowSecs)}`;
+    const n = await redis().incr(bucket);
+    if (n === 1) await redis().expire(bucket, windowSecs);
+    return n <= max;
+  } catch {
+    return true;
+  }
+}

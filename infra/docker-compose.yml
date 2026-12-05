@@ -1,0 +1,57 @@
+# Local data stack for Vouchbook. Run under OrbStack:
+#   docker --context orbstack compose -f infra/docker-compose.yml up -d
+name: vouchbook
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: vouch
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vouch-local}
+      POSTGRES_DB: vouchbook
+    ports: ["5432:5432"]
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "vouch", "-d", "vouchbook"]
+      interval: 5s
+      retries: 20
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_USER: vouch
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-vouch-local}
+      CLICKHOUSE_DB: vouchbook
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports: ["8123:8123"]
+    volumes: [ch:/var/lib/clickhouse]
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--user", "vouch", "--password", "${CLICKHOUSE_PASSWORD:-vouch-local}", "-q", "SELECT 1"]
+      interval: 5s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:8
+    command: ["valkey-server", "--appendonly", "yes"]
+    ports: ["6379:6379"]
+    volumes: [valkey:/data]
+
+  redpanda:
+    image: redpandadata/redpanda:v24.3.6
+    command:
+      - redpanda start
+      - --mode dev-container
+      - --smp 1
+      - --memory 1G
+      - --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+    ports: ["19092:19092", "9644:9644"]
+    volumes: [redpanda:/var/lib/redpanda/data]
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy"]
+      interval: 5s
+      retries: 30
+
+volumes: { pg: {}, ch: {}, valkey: {}, redpanda: {} }

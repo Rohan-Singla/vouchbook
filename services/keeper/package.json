@@ -3,11 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "tsx --env-file=.env src/keeper.ts",
-    "init-config": "tsx --env-file=.env src/init-config.ts",
-    "take:new": "tsx --env-file=.env src/take-new.ts",
-    "dev:commit": "tsx --env-file=.env src/dev-commit.ts",
-    "typecheck": "tsc -p ."
+    "start": "bun src/keeper.ts",
+    "init-config": "bun src/init-config.ts",
+    "take:new": "bun src/take-new.ts",
+    "dev:commit": "bun src/dev-commit.ts",
+    "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
     "@anchor-lang/core": "1.2.2",
@@ -18,7 +18,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "tsx": "^4.20.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "@types/bun": "^1.3.0"
   }
 }
