@@ -10,7 +10,7 @@ signed. This is the model of Polymarket's CTF Exchange (`Polymarket/ctf-exchange
 - **Deposit once.** A trader deposits mUSDC into the exchange program. Orders are then signed
   messages, not transactions, so placing and cancelling orders costs no fee and needs no
   confirmation beyond the signature. Withdraw any time.
-- **Balances live in the program**, not in our database: a `User` account (free mUSDC) and one
+- **Balances live in the program**, not in our database: a `Trader` account (free mUSDC) and one
   `Position` per market (Yes and No shares). The program holds all mUSDC in one vault; our
   services cannot move it except by settling orders users signed.
 - **1 Yes + 1 No = 1 mUSDC**, always. Every outstanding pair is backed by 1 mUSDC in the vault.
@@ -36,9 +36,10 @@ buy 10.000000 yes at 0.6200
 nonce 1796500000123 expires 1796503600
 ```
 
-`settle` carries the two orders, the transaction carries one Ed25519 signature check per order,
-and the program rebuilds each text from the order fields and requires a matching verified
-signature. Fills are tracked per order (`["order", owner, nonce]`), so an order can fill in parts
+`settle_match` carries the two orders. On an order's first fill the transaction carries an Ed25519
+signature check for it, and the program rebuilds the text from the order fields and requires a
+matching verified signature; it then stores the text's hash in the order's fill account
+(`["fill", owner, nonce]`), and later fills must match that hash. So an order can fill in parts
 and never more than its size. Cancelling is free off chain (the matcher drops it) or final on chain
 (`cancel_order`).
 
@@ -59,14 +60,20 @@ and never more than its size. Cancelling is free off chain (the matcher drops it
 
 ## Fees
 
-Live trades pay **2%** of the taker's notional. Auction fills pay nothing (a reason to join the
-pre-market).
+Live trades pay **2%** (200 bps, `taker_fee_bps` in the exchange config) of the taker's notional.
+Resting orders and auction fills pay nothing (a reason to join the pre-market).
 
-| Share | Goes to |
+The whole fee collects in the market (`fee_pot`). At `resolve_market`:
+
+| Of live notional | Goes to |
 | -- | -- |
-| 1% | Vouchbook (platform; referrals come out of this later) |
-| 0.5% | the creator if the call is right, else pre-market winners |
+| 1% (half the fee) | Vouchbook (platform; referrals come out of this later) |
+| 0.5% | the creator, if the call is right and the take has a linked creator wallet; else pre-market winners |
 | 0.5% | pre-market winners |
 
-Pre-market winners split their part pro-rata to the winning shares they bought in the auction.
-The creator claims with the wallet linked to the take on chain.
+Pre-market winners split their part pro rata to the winning shares they bought in the auction,
+paid with `redeem`. If nobody holds winning auction shares, that part goes to the platform. A void
+market shares the pot over all auction shares, Yes and No.
+
+The creator claims with `claim_creator_fee`, signed by the wallet linked to the take on chain. The
+keeper links it when the post's author listed the market themselves (proven over X login).

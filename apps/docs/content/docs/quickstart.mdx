@@ -1,6 +1,6 @@
 ---
 title: Quickstart
-description: Connect a wallet, get test funds and take a side.
+description: Connect a wallet, get test funds, deposit and take a side.
 icon: Rocket
 ---
 
@@ -23,8 +23,18 @@ Press **Connect wallet** in the header. You have two choices:
 ### Get test funds
 
 Open the wallet menu (the chip in the header) and press **Get test funds**. You receive 1,000
-mUSDC from the pm-AMM faucet and a little SOL for transaction fees. It is rate limited, so once is
+mUSDC from a devnet faucet and a little SOL for transaction fees. It is rate limited, so once is
 usually enough.
+
+</Step>
+
+<Step>
+
+### Deposit
+
+On a market page, open **deposit / withdraw** under the order panel and deposit some mUSDC. This is
+the one transaction you approve before trading; after it, every order is just a signature. You can
+withdraw any time.
 
 </Step>
 
@@ -35,8 +45,8 @@ usually enough.
 Go to **Markets**. Each card shows the creator, the question, the current chance and the price of
 each side.
 
-- **Pre-market** markets take early orders that set the opening odds.
-- **Live** markets trade on pm-AMM.
+- **Pre-market** markets take early orders, which all fill at one opening price when it ends.
+- **Live** markets trade on an order book.
 
 </Step>
 
@@ -45,8 +55,9 @@ each side.
 ### Back or Fade
 
 On the market page, choose **Back** (the creator is right) or **Fade** (the creator is wrong),
-enter an amount and approve the transaction in your wallet. Your order shows up in the activity
-feed within seconds.
+enter the most you will pay per share and how many shares, and sign the order in your wallet. On a
+live market, press **best** to fill straight away; a lower price waits on the book until someone
+meets it.
 
 </Step>
 
@@ -55,13 +66,14 @@ feed within seconds.
 ### Collect
 
 When the deadline passes, the market resolves on its own. If your side won, a **"You won, claim
-it"** notice appears and the header shows how much is waiting. Press **Claim**.
+it"** notice appears and the header shows how much is waiting. Press **Claim**: it lands in your
+balance, and you can withdraw it to your wallet.
 
 </Step>
 
 </Steps>
 
 <Callout type="info">
-  Nobody can claim for you: pm-AMM only pays out to the owner's signature. The built-in X wallet
-  claims on its own within a minute while the site is open.
+  Nobody can claim for you: the exchange only pays out to the owner's signature. The built-in X
+  wallet claims on its own within a minute while the site is open.
 </Callout>

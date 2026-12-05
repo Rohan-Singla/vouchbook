@@ -7,14 +7,19 @@ icon: TriangleExclamationPoint
 - **Devnet only.** Everything is play money.
 - **The resolver is a trusted key.** It cannot record an outcome that disagrees with the price, but
   it is trusted to report the price honestly. See [Resolution](/docs/resolution).
-- **One busy market has a ceiling.** Every trade on a market writes the same pm-AMM account, so
-  Solana processes them one after another: about 55 trades a second per market. Different markets
-  run in parallel. We keep pm-AMM for now; for mainnet or a much busier market, the plan is an
-  off-chain order book with on-chain settlement.
-- **Live shares get nothing from a void.** Only pre-market orders are refunded.
-- **The creator fee is shown, not paid.** On mainnet creators will earn 0.5% of live trading
-  volume when their call is right; on devnet the amount is displayed but the fee still goes to the
-  bet vault.
+- **Our matcher is trusted to be fair and online.** It cannot trade for you or at a worse price
+  than you signed, but it chooses which orders to match and when, and it could delay or skip
+  yours. You can always cancel on chain and withdraw.
+- **Each market settles one trade at a time.** Matching is instant, but each match is its own
+  transaction, and a market's trades settle in order, a second or two apart. Different markets
+  settle side by side.
+- **A void pays 0.5 per share.** Every share, Yes or No, pays half.
+- **No fallback if our keys stop.** Voiding a market needs our curator key, so if our keeper
+  stopped for good, shares could not be redeemed. Your free balance can always be withdrawn.
+- **Thin books.** On devnet a house market maker quotes both sides of every live market; there
+  are no outside market makers yet.
+- **The creator fee needs a linked wallet.** It is paid only when the creator listed the market
+  themselves, signed in with X.
 - **"Confirmed by the creator"** comes from X sign-in, not yet from the on-chain `confirm_take`.
 - **X data** comes from undocumented public embed endpoints and can stop working without notice.
 - **Only six market types.** Arbitrary natural-language calls are not supported.

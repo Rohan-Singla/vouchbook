@@ -1,6 +1,6 @@
 ---
 title: Back and Fade vs Yes and No
-description: What you actually hold, and when you hold tokens.
+description: What you actually hold, in every phase.
 icon: ArrowLeftRight
 ---
 
@@ -16,47 +16,47 @@ that is depends on the creator's side:
 
 The same two buttons are on the market page in every phase.
 
-## What you hold depends on the phase
+## What you hold
+
+First you **deposit** mUSDC into the exchange, once. That is your **balance**: you trade from it,
+winnings land in it, and you can withdraw it to your wallet any time.
 
 <Tabs items={['Pre-market', 'Live', 'After it resolves']}>
 
 <Tab value="Pre-market">
 
-You get **no token**. Your order is a position recorded inside the market's bet vault.
+You hold an **order**, not shares yet. It waits until the pre-market ends, and nothing is taken
+from your balance until then.
 
-- It cannot be sold or transferred.
-- It does **not** turn into Yes or No shares when the market goes live.
-- After resolution, winning pre-market orders split the vault's payout pool in proportion to what
-  each put in.
+- If it fills at the opening price, you get **Yes or No shares**, the same shares live traders
+  hold.
+- If it does not fill, or the market is refunded, it is cancelled and your balance is untouched.
 
 </Tab>
 
 <Tab value="Live">
 
-You get **real SPL tokens**: each market has its own Yes mint and No mint (pm-AMM gives them
-Metaplex names, so wallets can display them).
+You hold **Yes or No shares**, recorded in the exchange program on chain. They are not tokens, so
+your wallet app does not list them; the market page and your portfolio do.
 
-- They appear in your wallet as soon as the buy lands.
-- You can sell them back to the market any time before trading stops.
+- Sell them on the order book any time before trading stops.
 - Each winning share pays exactly 1 mUSDC.
 
 </Tab>
 
 <Tab value="After it resolves">
 
-**Claim** collects everything you are owed in one place:
+**Claim** collects everything you are owed into your balance:
 
-- Your pre-market order's share of the payout pool, if your side won.
-- 1 mUSDC per winning share. Claiming **burns** your shares on both sides in the same transaction;
-  losing shares pay nothing.
-
-You never burn anything yourself; the Claim button does it.
+- 1 mUSDC per winning share. Losing shares pay nothing.
+- If you won shares in the pre-market, a bonus: your part of the market's trading fees.
+- In a void market, 0.5 mUSDC per share, Yes or No.
 
 </Tab>
 
 </Tabs>
 
-<Callout title="Why your wallet may only show mUSDC">
-  If you only placed pre-market orders, there are no share tokens to show. Shares appear only when
-  you buy on a live market.
+<Callout title="Why your wallet only shows mUSDC">
+  Shares live in the exchange program, not as tokens. Your wallet shows the mUSDC you have not
+  deposited; the site shows your balance and shares.
 </Callout>

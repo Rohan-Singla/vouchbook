@@ -6,23 +6,31 @@ icon: CircleQuestionMark
 
 <Accordions type="single">
 
-<Accordion title="I backed a market but I don't see any token in my wallet. Is it broken?">
-No. A pre-market order is a position inside the bet vault, not a token. Tokens (Yes and No shares)
-only appear when you buy on a live market. See [Back and Fade vs Yes and No](/docs/back-and-fade).
+<Accordion title="I bought shares but I don't see any token in my wallet. Is it broken?">
+No. Shares are balances in the Vouchbook exchange program, not tokens, so wallet apps do not list
+them. The market page and your portfolio show them. See
+[Back and Fade vs Yes and No](/docs/back-and-fade).
 </Accordion>
 
-<Accordion title="Does my Back order turn into Yes shares when the market goes live?">
-No. It stays a vault position and is paid from the payout pool if your side wins. If you also buy
-on the live market, you hold both, and one Claim collects both.
+<Accordion title="Why do I deposit before trading?">
+So that every order after it is just a signature: no transaction, no network fee. Your deposit
+is your balance in the exchange program, and you can withdraw it any time.
 </Accordion>
 
-<Accordion title="Do I have to burn my shares to get paid?">
-No. Pressing Claim burns them and pays you in the same transaction.
+<Accordion title="Does my pre-market order turn into shares?">
+Yes, if it fills at the opening price. Those are the same shares live traders hold, so you can sell
+them once the market is live, or hold them to the end. If it does not fill, it is cancelled and
+nothing was taken.
+</Accordion>
+
+<Accordion title="Can Vouchbook trade with my money?">
+No. Funds only move for an order you signed, at your price or better, and the program checks your
+signature on chain. Our matcher can delay or skip an order, but not change it.
 </Accordion>
 
 <Accordion title="Can someone claim my winnings for me?">
-No. pm-AMM only pays out to the owner's signature. The built-in X wallet claims on its own while
-the site is open; with a browser wallet you press Claim.
+No. The exchange only pays out to the owner's signature, into the owner's balance. The built-in X
+wallet claims on its own while the site is open; with a browser wallet you press Claim.
 </Accordion>
 
 <Accordion title="Can I list a call someone else made?">
@@ -37,12 +45,13 @@ we keep a snapshot of the post.
 </Accordion>
 
 <Accordion title="What if nobody takes the other side?">
-The market is refunded when the pre-market ends, and everyone gets their order back in full.
+The market is refunded when the pre-market ends: every order is cancelled, and no money ever
+moved.
 </Accordion>
 
 <Accordion title="What if CoinGecko has no price at the deadline?">
 The keeper keeps trying for 6 hours (20 for Fear & Greed). After that the market is voided and
-pre-market orders are refunded pro rata after a grace period.
+every share, Yes or No, pays 0.5 mUSDC.
 </Accordion>
 
 <Accordion title="Who holds my key if I create a wallet with X?">

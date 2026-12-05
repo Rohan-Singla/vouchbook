@@ -46,6 +46,7 @@ The **resolver** is a disclosed signing key run by our keeper service.
 - It **cannot** record a price and an outcome that disagree: the program computes the outcome from
   the price.
 - It publishes the evidence URL and a hash of the raw response.
-- It **is** still trusted to report the price honestly. There is no on-chain oracle in pm-AMM.
-- If it never resolves, the bet vault's void path refunds every pre-market order pro rata after a
-  grace period. Outside traders holding only live shares get nothing from a void; the UI says so.
+- It **is** still trusted to report the price honestly. There is no on-chain oracle.
+- If no usable price comes within 6 hours of the deadline (20 for Fear & Greed), the market is
+  voided and every share, Yes or No, pays 0.5 mUSDC. Voiding also needs our key: there is no
+  fallback anyone else can trigger.

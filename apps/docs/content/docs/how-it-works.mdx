@@ -6,9 +6,9 @@ icon: Workflow
 
 ```
 pre-market ──────> live ──────────────> resolving ─────────> resolved
-early orders       pool seeds a pm-AMM  trading stopped;     outcome recorded,
-on both sides      market; anyone buys  the price is        winners claim
-set the odds       or sells shares      measured
+orders on both     order book open;     trading stopped;     outcome recorded,
+sides fill at one  anyone buys or       the price is         winners claim
+opening price      sells shares         measured
 ```
 
 <Steps>
@@ -28,14 +28,18 @@ and shows whether it matches.
 
 <Step>
 
-### Pre-market
+### Pre-market: the opening auction
 
-A pm-AMM **bet vault** collects early orders on both sides, and the split sets the opening odds.
-These orders are positions recorded in the vault, not tokens.
+Backers and faders place buy orders, each with the most they will pay per share. Orders wait;
+nothing is taken from your balance yet. The market page shows the price the auction would open at
+right now, and how close it is to the creator's **minimum to go live**.
 
-The market page shows how close the pre-market is to the creator's **minimum to go live**. If the
-total falls short of it, or one side gets no orders, the market is **refunded**: everyone gets their
-order back in full.
+When the pre-market ends, every order that crosses fills at **one opening price**: the one that
+matches the most. Each matched Back and Fade together put in 1 mUSDC and get one share each.
+Auction fills pay no fee.
+
+If nothing crosses, or less than the minimum matches, the market is **refunded**: every order is
+cancelled and no money ever moved.
 
 </Step>
 
@@ -43,12 +47,12 @@ order back in full.
 
 ### Live
 
-When the pre-market ends, the keeper launches the vault. Up to half the pool becomes liquidity for
-a pm-AMM market. That amount is capped so a winning pre-market order never gets back less than it
-put in, whatever outside traders do.
+The market trades on an order book. Buy or sell **Yes and No shares** at any price you choose:
+an order that meets one on the other side fills at once, the rest waits on the book. Shares from
+the pre-market are the same shares, so you can sell them too.
 
-Anyone can now buy or sell **Yes and No shares**, which are real SPL tokens in your wallet. Each
-trade pays a 2% fee.
+Orders are signed messages, so placing or cancelling one costs no transaction. The trade then
+settles on chain. Taking an order from the book pays a 2% fee; waiting orders pay nothing.
 
 </Step>
 
@@ -67,8 +71,9 @@ or No from the recorded price.
 
 ### Resolved
 
-Winners claim. The market page becomes a **receipt**: the resolution price, a CALLED IT or MISSED
-stamp, the evidence link, and a share card that unfurls on X.
+Winners claim: 1 mUSDC per winning share, into their balance. The market page becomes a
+**receipt**: the resolution price, a CALLED IT or MISSED stamp, the evidence link, and a share
+card that unfurls on X.
 
 </Step>
 
@@ -78,6 +83,6 @@ stamp, the evidence link, and a share card that unfurls on X.
 
 | Ending | When | What happens |
 | -- | -- | -- |
-| **Refunded** | The pre-market missed its minimum, one side had no orders, or the opening odds were outside 1% to 99% | Every pre-market order is returned 1:1 |
-| **Cancelled** | An admin pulled the market during its pre-market | It never opens; every order is refunded in full |
-| **Void** | No usable price for 6 hours after the deadline (20 for Fear & Greed) | The vault refunds pre-market orders pro rata after a grace period. Live shares get nothing. |
+| **Refunded** | The opening auction matched less than the minimum, or nothing crossed | Every order is cancelled; no money moved |
+| **Cancelled** | An admin pulled the market during its pre-market | It never opens; every order is cancelled and no money moved |
+| **Void** | No usable price for 6 hours after the deadline (20 for Fear & Greed) | Every share, Yes or No, pays 0.5 mUSDC |

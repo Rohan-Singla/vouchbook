@@ -15,27 +15,25 @@ page) switches all of them at once.
 
 The page also shows what 10 mUSDC pays if you are right.
 
-## Pre-market payouts
+During the pre-market the price shown is an estimate from the waiting orders; once live, it is the
+last traded price.
 
-Pre-market orders on the winning side split the vault's **payout pool** in proportion to what each
-put in. At launch, up to half the pool becomes AMM liquidity, capped at the favourite side's share,
-which guarantees a winning pre-market order never gets back less than it staked.
+## Payouts
 
-## Live payouts
+Each winning share pays exactly **1 mUSDC**, whether you got it in the pre-market or on the live
+market. If you bought Yes at 40¢ and Yes wins, you get 60¢ of profit per share, less any fee you
+paid on the buy.
 
-Each winning share pays exactly **1 mUSDC**. If you bought Yes at 40¢ and Yes wins, you get 60¢ of
-profit per share, before the 2% trading fee you paid on the buy.
+Pre-market winners also get a **bonus** from the market's trading fees (below), split in
+proportion to the winning shares each won in the opening auction.
 
 ## Fees
 
-Each live trade pays a **2% fee**. pm-AMM splits it between its protocol and the market authority,
-which for a bet vault is the vault itself, so that half stays in the market's collateral and is
-split by pre-market winners.
+- **Pre-market**: no fee.
+- **Live**: an order that takes from the book pays **2%** of what it trades. An order that waits on
+  the book pays nothing.
 
-## Creator fee (planned for mainnet)
-
-Creators should earn from calls people trade on, but only when they are right. The plan for the 1%
-that pm-AMM gives the market authority:
+The fees collect in the market until it resolves. Then half goes to Vouchbook and half is shared:
 
 | The creator's call | Creator | Pre-market winners |
 | -- | -- | -- |
@@ -45,11 +43,11 @@ that pm-AMM gives the market authority:
 Pre-market backers and faders always get a share, because their orders are what open the market.
 A creator who makes a popular call and gets it wrong earns nothing from it.
 
-On devnet the fee is **shown, not paid**: each market page shows what the creator has earned or
-missed so far, and each creator page totals it. Paying it needs a change to our registry program so
-it can direct the authority's share at settlement.
+The creator's share is **paid on chain**, to the wallet they listed the market with (they sign in
+with X as the post's author). They collect it with **Claim your creator fee** on the market page.
+A market with no linked creator wallet gives that share to pre-market winners.
 
 ## The chance chart
 
-The chance chart is the odds the creator is right, over time: the order split during the
-pre-market, then each trade's price with the fee taken out.
+The chance chart is the odds the creator is right, over time: the opening auction, then each live
+trade's price.

@@ -12,13 +12,13 @@ and a permanent record of what happened.
 
 - The **creator** lists their own call under their own name; their record is what is at stake.
 - **Followers back them** (agree) or **fade them** (disagree).
-- After a short **pre-market**, the pool becomes a live **pm-AMM** market anyone can trade until the
-  deadline.
+- A short **pre-market** sets the opening price; then the market trades on a live **order book**
+  until just before the deadline.
 - **CoinGecko** price data decides the result, and the market becomes a **receipt**: who called
   it, who took each side, and what happened.
 
 <Callout title="Play money only">
-  Vouchbook runs on **Solana devnet**. Every amount is in mUSDC, pm-AMM's test dollar, which has no
+  Vouchbook runs on **Solana devnet**. Every amount is in mUSDC, a devnet test dollar with no
   value.
 </Callout>
 
@@ -37,11 +37,12 @@ what their backers won or lost.
 | **Back** / **Fade** | Take the creator's side / take the other side. |
 | **Yes** / **No** | The two outcomes of the question. |
 | **Price line** | The level in the question, like $66. |
-| **Pre-market** | The first phase. Orders on both sides set the opening odds. |
-| **Live** | The pm-AMM market is open; buy and sell Yes and No shares. |
+| **Pre-market** | The first phase, an opening auction. Orders on both sides wait, then all fill at one opening price. |
+| **Live** | The order book is open; buy and sell Yes and No shares. |
 | **Resolved** | The result is recorded on chain and winners claim. |
+| **Balance** | mUSDC you deposited to trade. Withdraw it any time. |
 | **Chance** | The current probability the creator is right. A share costs that many cents. |
-| **mUSDC** | pm-AMM's devnet test dollar. |
+| **mUSDC** | The devnet test dollar. |
 
 <Cards>
   <Card title="Try it in five minutes" href="/docs/quickstart" />

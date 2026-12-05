@@ -29,11 +29,13 @@ creator who made the call, and shows **confirmed by the creator**.
    are allowed.
 4. Set the line, which side the creator takes, the deadline, the pre-market length and the
    resolution window.
-   The pre-market can run from 10 minutes to 7 days. A short one opens sooner but collects less
-   money from backers and faders, which is what becomes the market's liquidity.
-   The **minimum to go live** is 10, 50, 100 or 500 mUSDC (default 50). If the pre-market collects
-   less than that across both sides, the market never opens and every order is refunded. It keeps a
-   thin market from being pushed around with a few dollars.
+   The pre-market can run from 10 minutes to 7 days. A short one opens sooner but gathers fewer
+   orders for the opening auction.
+   The **minimum to go live** is 10, 50, 100 or 500 mUSDC (default 50). If the opening auction
+   matches less than that, the market never opens and every order is cancelled. It keeps a thin
+   market from being pushed around with a few dollars.
+   Because you list your own post, the wallet you submit from is linked to the market, and it
+   receives the creator fee if your call is right.
 
 5. Press **Review and submit**. The form lists the exact terms one last time; press **Submit for
    review** to send them, or **Edit** to change something.
@@ -54,8 +56,8 @@ pre-market length before approving. A rejection always carries a reason you can 
 
 ### Opened on chain
 
-Within about 15 seconds of approval, the keeper creates the bet vault and registers the terms on
-chain. The signing key never leaves the keeper.
+Within about 15 seconds of approval, the keeper creates the exchange market and registers the
+terms on chain in one transaction. The signing key never leaves the keeper.
 
 </Step>
 
@@ -66,4 +68,4 @@ chain. The signing key never leaves the keeper.
 - **Hide** takes a market out of the listings. It stays on chain, tradable by link, and resolves by
   its rules.
 - **Cancel** works only during the pre-market. The market never opens for trading and every order
-  is refunded in full once the pre-market ends.
+  is cancelled; no money had moved.

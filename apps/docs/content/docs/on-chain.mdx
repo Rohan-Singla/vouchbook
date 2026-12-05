@@ -7,26 +7,42 @@ icon: Link
 **The rule:** something goes on chain only if a user or a verifier must be able to check it
 without trusting us. That is money, the terms people traded on, and the result.
 
-## Two programs
+## Two programs, both ours
 
-| Piece | Program | Ours? |
+| Piece | Program |
+| -- | -- |
+| Balances, shares, settling trades, payouts, fees | `vouch_exchange` `5PHVkeXQ2LofzNsxaKBTFAiRb1jGYaTFq8eSGoQTtinD` (Anchor 1.2) |
+| Terms, source post, creator quote, resolution evidence | `take_registry` `6DEH1jQgr5ZN2Wm11E4r99JFEVQsVQPkst5mmHSTbsgb` (Anchor 1.2) |
+
+### vouch_exchange: the money
+
+Polymarket's model: orders are matched off chain, and every match is settled on chain. You sign an
+order as a text message your wallet shows you (market, buy or sell, Yes or No, shares, price,
+expiry). Our matcher pairs orders, and our operator key submits each match to the program, which
+checks your signature, your price limit and your remaining size before moving anything.
+
+| Instruction | Signer | Does |
 | -- | -- | -- |
-| Pre-market orders, odds, the live AMM, payouts, refunds, void | [pm-AMM](https://github.com/sparkfun-labs/pm-amm) `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` (bet vaults) | No, integrated |
-| Terms, source post, creator quote, resolution evidence | `take_registry` `6DEH1jQgr5ZN2Wm11E4r99JFEVQsVQPkst5mmHSTbsgb` | Yes (Anchor 1.2) |
+| `deposit` / `withdraw` | you | Moves mUSDC between your wallet and your exchange balance |
+| `settle_match` | operator | Settles one match between two signed orders: shares one way and mUSDC the other, or a new Yes/No pair created from 1 mUSDC, or a pair redeemed for 1 mUSDC |
+| `cancel_order` | you | Cancels one of your orders on chain, whatever the matcher does |
+| `resolve_market` | anyone | Reads the result from `take_registry` and splits the fees |
+| `redeem` | you | Pays your winning shares (and any pre-market bonus) into your balance |
+| `claim_creator_fee` | the creator's linked wallet | Pays the creator's fee for a right call |
 
-### pm-AMM: the money
+Every Yes/No pair is backed by exactly 1 mUSDC held by the program, so a market can always pay out.
 
-pm-AMM ships a primitive called a **bet vault** that matches back-or-fade almost exactly: it
-collects pre-market orders, launches a market at the order-implied odds, and handles payouts, the
-one-sided refund and the "resolver never showed up" void. We did not write or audit our own escrow;
-pm-AMM is the whole money layer.
+**What the operator can and cannot do.** It can only settle orders you signed, at your price or
+better (plus the 2% fee when your order takes from the book), and never more than the size you
+signed. It can delay or skip your order, but it cannot
+move your money any other way. You can cancel on chain and withdraw at any time.
 
 ### take_registry: the accountability
 
 | Instruction | Signer | Does |
 | -- | -- | -- |
 | `init_config` / `set_roles` | admin | Sets the curator and resolver keys |
-| `register_take` | curator | Records terms, post, quote and the linked bet vault (must be owned by pm-AMM) |
+| `register_take` | curator | Records terms, post, quote and the linked exchange market |
 | `confirm_take` | creator wallet | Flips a market from "quoted" to "creator confirmed" |
 | `record_resolution` | resolver | Stores the observed price and evidence; **the program derives the outcome** |
 | `close_without_outcome` | curator | Marks a market refunded, void or cancelled, each only in its valid window |
