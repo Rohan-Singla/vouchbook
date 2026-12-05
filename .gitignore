@@ -17,3 +17,4 @@ next-env.d.ts
 
 # Submission queue (web app), local JSON store
 apps/web/data/
+.claude/worktrees/
