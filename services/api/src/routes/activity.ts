@@ -3,7 +3,8 @@ import { bad, query } from "../lib/http";
 
 /** ?takeId= → every order, trade, claim and refund on the market, newest first (from ClickHouse). */
 export async function GET(req: Request) {
-  const takeId = Number(query(req).get("takeId"));
+  // Number(null) is 0: a missing id must not read as market #0.
+  const takeId = Number(query(req).get("takeId") ?? NaN);
   if (!Number.isInteger(takeId) || takeId < 0) return bad("bad market id");
   const rows = await chQuery<{ signature: string; ts: number; kind: string; wallet: string | null; action: string | null; usdc: number; shares: number }>(
     `SELECT signature, toUnixTimestamp(ts) AS ts, kind, wallet, action, usdc / 1e6 AS usdc, shares / 1e6 AS shares

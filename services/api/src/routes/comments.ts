@@ -6,7 +6,8 @@ import { verifiedXHandle } from "../lib/x-auth";
 
 /** Public: ?takeId= → the market's comments, oldest first. */
 export async function GET(req: Request) {
-  const takeId = Number(query(req).get("takeId"));
+  // Number(null) is 0: a missing id must not read as market #0.
+  const takeId = Number(query(req).get("takeId") ?? NaN);
   if (!Number.isInteger(takeId)) return bad("bad market id");
   const rows = await pg()`
     SELECT c.id, c.take_id, c.parent_id, c.reply_to, c.handle, c.avatar, c.text, c.created_at,

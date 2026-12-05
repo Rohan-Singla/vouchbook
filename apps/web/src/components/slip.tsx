@@ -185,6 +185,8 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
         <VoidRefund take={take} busy={busy} onClaim={run} stake={pos.backStake + pos.fadeStake} />
       )}
 
+      {(take.phase === "refunded" || take.phase === "cancelled") && <NotOpened take={take} />}
+
       {(take.phase === "refunded" || take.phase === "cancelled") && pos?.hasBetPosition && (
         <button
           disabled={!ready || busy || Date.now() / 1000 < take.commitEndTs}
@@ -353,5 +355,24 @@ function MinimumToGoLive({ take }: { take: Take }) {
         and neither side holds more than 99% of the money; otherwise everyone is refunded in full.
       </p>
     </div>
+  );
+}
+
+/** Why a market never opened for trading, for everyone who lands on it afterwards. */
+function NotOpened({ take }: { take: Take }) {
+  const min = Number(take.vault.minTotal.toString()) / 1e6;
+  const total = take.backTotal + take.fadeTotal;
+  const reason =
+    take.phase === "cancelled"
+      ? "It was cancelled during the pre-market."
+      : total < min
+        ? `The pre-market collected ${musdc(total)}, short of the creator's ${musdc(min)} minimum to go live.`
+        : take.backTotal === 0 || take.fadeTotal === 0
+          ? "One side had no orders when the pre-market ended."
+          : "The pre-market was too one-sided to open (odds outside 1% to 99%).";
+  return (
+    <p className="mt-3 text-xs leading-relaxed text-paper-3">
+      This market never opened for trading. {reason} Every pre-market order is refunded in full.
+    </p>
   );
 }
