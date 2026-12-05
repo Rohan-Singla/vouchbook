@@ -315,7 +315,10 @@ export type TakeRegistry = {
           }
         },
         {
-          "name": "betVault"
+          "name": "betVault",
+          "docs": [
+            "curator created it."
+          ]
         },
         {
           "name": "curator",
@@ -463,7 +466,7 @@ export type TakeRegistry = {
     {
       "code": 6002,
       "name": "notABetVault",
-      "msg": "The linked account is not owned by the pm-AMM program"
+      "msg": "The linked account is not a pm-AMM bet vault or a Vouchbook exchange market"
     },
     {
       "code": 6003,

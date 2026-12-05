@@ -9,9 +9,11 @@ skip-lint = false
 
 [programs.localnet]
 take_registry = "6DEH1jQgr5ZN2Wm11E4r99JFEVQsVQPkst5mmHSTbsgb"
+vouch_exchange = "5PHVkeXQ2LofzNsxaKBTFAiRb1jGYaTFq8eSGoQTtinD"
 
 [programs.devnet]
 take_registry = "6DEH1jQgr5ZN2Wm11E4r99JFEVQsVQPkst5mmHSTbsgb"
+vouch_exchange = "5PHVkeXQ2LofzNsxaKBTFAiRb1jGYaTFq8eSGoQTtinD"
 
 [provider]
 cluster = "devnet"

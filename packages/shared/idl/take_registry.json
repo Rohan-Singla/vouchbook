@@ -309,7 +309,10 @@
           }
         },
         {
-          "name": "bet_vault"
+          "name": "bet_vault",
+          "docs": [
+            "curator created it."
+          ]
         },
         {
           "name": "curator",
@@ -457,7 +460,7 @@
     {
       "code": 6002,
       "name": "NotABetVault",
-      "msg": "The linked account is not owned by the pm-AMM program"
+      "msg": "The linked account is not a pm-AMM bet vault or a Vouchbook exchange market"
     },
     {
       "code": 6003,

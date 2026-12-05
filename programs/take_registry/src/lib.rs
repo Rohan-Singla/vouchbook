@@ -10,6 +10,8 @@ declare_id!("6DEH1jQgr5ZN2Wm11E4r99JFEVQsVQPkst5mmHSTbsgb");
 
 /// pm-AMM program (same ID on devnet and mainnet). Every take must point at one of its bet vaults.
 pub const PM_AMM_PROGRAM_ID: Pubkey = pubkey!("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");
+/// Vouchbook's order-book exchange. A take can point at one of its markets instead.
+pub const VOUCH_EXCHANGE_PROGRAM_ID: Pubkey = pubkey!("5PHVkeXQ2LofzNsxaKBTFAiRb1jGYaTFq8eSGoQTtinD");
 
 pub const MAX_HANDLE: usize = 32;
 pub const MAX_URL: usize = 200;
@@ -55,9 +57,9 @@ pub mod take_registry {
         let now = Clock::get()?.unix_timestamp;
         require!(args.commit_end_ts > now, RegistryError::InvalidTerms);
         require!(args.deadline_ts > args.commit_end_ts, RegistryError::InvalidTerms);
-        require_keys_eq!(
-            *ctx.accounts.bet_vault.owner,
-            PM_AMM_PROGRAM_ID,
+        let venue = *ctx.accounts.bet_vault.owner;
+        require!(
+            venue == PM_AMM_PROGRAM_ID || venue == VOUCH_EXCHANGE_PROGRAM_ID,
             RegistryError::NotABetVault
         );
 
@@ -176,7 +178,8 @@ pub struct RegisterTake<'info> {
         bump
     )]
     pub take: Account<'info, Take>,
-    /// CHECK: only its owner is checked (must be the pm-AMM program). The curator created it.
+    /// CHECK: only its owner is checked (a pm-AMM bet vault or a vouch_exchange market). The
+    /// curator created it.
     pub bet_vault: UncheckedAccount<'info>,
     #[account(mut)]
     pub curator: Signer<'info>,
@@ -412,7 +415,7 @@ pub enum RegistryError {
     FieldTooLong,
     #[msg("Terms are invalid (threshold, window or timestamps)")]
     InvalidTerms,
-    #[msg("The linked account is not owned by the pm-AMM program")]
+    #[msg("The linked account is not a pm-AMM bet vault or a Vouchbook exchange market")]
     NotABetVault,
     #[msg("Take is already confirmed by its creator")]
     AlreadyConfirmed,

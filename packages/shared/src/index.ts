@@ -7,3 +7,7 @@ import idl from "../idl/take_registry.json";
 export const takeRegistryIdl = idl;
 export * from "./events";
 export * from "./api-types";
+export * from "./exchange";
+export type { VouchExchange } from "./vouch_exchange_idl";
+import exchangeIdl from "../idl/vouch_exchange.json";
+export const vouchExchangeIdl = exchangeIdl;
