@@ -226,7 +226,7 @@ function Rules({ take }: { take: Take }) {
 export function termsOf(t: Take): Terms {
   return {
     version: 1,
-    asset: t.asset,
+    asset: t.assetRaw,
     network: t.network,
     pool: t.pool,
     comparator: t.comparator,

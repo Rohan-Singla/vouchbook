@@ -1,4 +1,5 @@
 import type { BN } from "@anchor-lang/core";
+import { canonicalToken } from "./palette";
 import { PublicKey } from "@solana/web3.js";
 import type { BetVaultAccount, MarketAccount } from "@pm-amm/sdk";
 import { comparatorFromChain, kindOf, questionText, sourceFromChain, type Comparator, type MarketKind, type Price, type PriceSource } from "@backtake/shared";
@@ -26,7 +27,10 @@ export interface Take {
   confirmed: boolean;
   creatorWallet: PublicKey | null;
   creatorSide: "yes" | "no";
+  /** The coin as people say it: "BTC" for a cbBTC pool, "ETH" for WETH. Display only. */
   asset: string;
+  /** The ticker written on-chain (the pool's base token), which the terms hash covers. */
+  assetRaw: string;
   network: string;
   pool: string;
   /** Market type, derived from the price source and comparison on chain. */
@@ -135,7 +139,8 @@ async function hydrate(raw: RawTake[]): Promise<Take[]> {
       confirmed: variant(t.mode) === "confirmed",
       creatorWallet: t.creatorWallet,
       creatorSide,
-      asset: t.assetSymbol,
+      asset: canonicalToken(t.assetSymbol),
+      assetRaw: t.assetSymbol,
       network: t.network,
       pool: t.pool,
       kind: kindOf(priceSource, comparator),

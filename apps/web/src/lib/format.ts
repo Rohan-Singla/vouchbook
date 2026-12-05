@@ -4,6 +4,8 @@ import { formatPrice, type Price } from "@backtake/shared";
 export function usd(p: Price): string {
   const exact = formatPrice(p);
   const n = Number(exact);
+  // Thousands separators from 1,000 up: "$180,000", "$43,250.5".
+  if (n >= 1000) return `$${n.toLocaleString("en-US", { maximumFractionDigits: 4 })}`;
   if (n >= 1) return `$${exact.includes(".") ? String(Number(n.toFixed(4))) : exact}`;
   // 4 significant digits in plain decimals: toPrecision switches to exponent notation below 1e-6.
   const decimals = Math.min(20, Math.max(0, 3 - Math.floor(Math.log10(n))));

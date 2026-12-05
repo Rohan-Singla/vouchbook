@@ -62,6 +62,7 @@ export function Markets({ limit, filterable = true }: { limit?: number; filterab
   const [token, setToken] = useState<string | null>(null);
   const [kind, setKind] = useState<MarketKind | null>(null);
   const [q, setQ] = useState("");
+  const [coinQ, setCoinQ] = useState("");
 
   if (error && !takes) return <p className="num py-10 text-sm text-fade">Could not reach devnet: {error}</p>;
 
@@ -112,6 +113,8 @@ export function Markets({ limit, filterable = true }: { limit?: number; filterab
   for (const t of listed.filter((t) => inStatus(s, t) && inKind(t))) for (const k of tokensOf(t)) tokenCounts.set(k, (tokenCounts.get(k) ?? 0) + 1);
   const majorSyms: string[] = MAJORS.map((m) => m.sym);
   const others = [...tokenCounts].filter(([k]) => !majorSyms.includes(k) && k !== "FNG").sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const cq = coinQ.trim().toLowerCase();
+  const coinMatch = (...names: string[]) => !cq || names.some((n) => n.toLowerCase().includes(cq));
   const sample = (k: string) => listed.find((t) => t.kind !== "outperform" && tokensOf(t)[0] === k);
 
   // A major coin's live price leads the grid: Bitcoin by default, or the coin you picked.
@@ -129,8 +132,18 @@ export function Markets({ limit, filterable = true }: { limit?: number; filterab
           ))}
         </nav>
         <p className="label mt-6 hidden border-t border-rule pt-5 lg:block">Coins</p>
+        <label className="mt-2 flex items-center gap-2 rounded-[8px] border border-rule px-3 py-1.5 focus-within:border-paper-3">
+          <Icon name="search" />
+          <input
+            value={coinQ}
+            onChange={(e) => setCoinQ(e.target.value)}
+            placeholder="Search coins"
+            aria-label="Search coins"
+            className="w-full bg-transparent text-sm outline-none placeholder:text-paper-3"
+          />
+        </label>
         <nav aria-label="Coins" className="-mx-1 mt-2 flex gap-1 overflow-x-auto pb-1 lg:mx-0 lg:flex-col lg:overflow-visible">
-          {MAJORS.map((m) => {
+          {MAJORS.filter((m) => coinMatch(m.name, m.sym)).map((m) => {
             const img = majors?.find((x) => x.symbol === m.sym)?.image;
             return (
               <SideItem key={m.sym} on={token === m.sym} onClick={() => setToken(token === m.sym ? null : m.sym)} count={tokenCounts.get(m.sym) ?? 0}>
@@ -144,7 +157,7 @@ export function Markets({ limit, filterable = true }: { limit?: number; filterab
               </SideItem>
             );
           })}
-          {others.map(([k, n]) => {
+          {others.filter(([k]) => coinMatch(k)).map(([k, n]) => {
             const t = sample(k);
             return (
               <SideItem key={k} on={token === k} onClick={() => setToken(token === k ? null : k)} count={n}>
@@ -159,10 +172,20 @@ export function Markets({ limit, filterable = true }: { limit?: number; filterab
               </SideItem>
             );
           })}
+          {coinMatch("Fear & Greed", "fng", "sentiment") && (
           <SideItem on={token === "FNG"} onClick={() => setToken(token === "FNG" ? null : "FNG")} count={tokenCounts.get("FNG") ?? 0}>
             <Icon name="gauge" />
             Fear &amp; Greed
           </SideItem>
+          )}
+          {cq && !MAJORS.some((m) => coinMatch(m.name, m.sym)) && !others.some(([k]) => coinMatch(k)) && !coinMatch("Fear & Greed", "fng") && (
+            <p className="px-3 py-2 text-sm text-paper-3">
+              No markets on that coin yet.{" "}
+              <Link href="/create" className="underline underline-offset-2">
+                Create one
+              </Link>
+            </p>
+          )}
         </nav>
         <div className="mt-6 hidden border-t border-rule pt-5 lg:block">
           <OddsFormatPicker stacked />

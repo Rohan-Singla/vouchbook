@@ -1,6 +1,6 @@
 /** Wrapped and bridged tickers count as the coin they track. */
 const ALIAS: Record<string, string> = { WBTC: "BTC", CBBTC: "BTC", TBTC: "BTC", WETH: "ETH", WSOL: "SOL" };
-export const canonicalToken = (sym: string) => ALIAS[sym.toUpperCase()] ?? sym.toUpperCase();
+export const canonicalToken = (sym: string) => ALIAS[sym.toUpperCase()] ?? sym;
 
 /** The big coins, in the order they are listed. */
 export const MAJORS = [
