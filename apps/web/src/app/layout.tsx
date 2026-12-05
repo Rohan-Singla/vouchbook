@@ -64,7 +64,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               </Suspense>
             </div>
           </header>
-          <main className="mx-auto max-w-7xl overflow-x-clip px-5">{children}</main>
+          <main className="mx-auto max-w-7xl overflow-x-clip px-5">
+            {/* Pages read the clock and the wallet, so their content renders in the browser; the shell stays static. */}
+            <Suspense>{children}</Suspense>
+          </main>
           <AutoClaim />
           <footer className="mx-auto mt-24 flex max-w-7xl flex-wrap items-center justify-between gap-3 border-t border-rule px-5 py-6 label">
             <span>
