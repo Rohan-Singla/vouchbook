@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLive } from "./live";
 import type { Take } from "./takes";
 
-export type ActivityKind = "order" | "buy" | "sell" | "claim" | "refund" | "launch" | "resolve" | "void";
+export type ActivityKind = "order" | "buy" | "sell" | "redeem" | "claim" | "refund" | "launch" | "resolve" | "void";
 
 /** One thing that happened on a market, decoded from its pm-AMM transactions. */
 export interface Activity {

@@ -88,6 +88,10 @@ export function decodeTx(tx: ParsedTransactionWithMeta, sig: string, take: TakeI
         // YES<->NO swaps have no ChainEvent kind yet; the web app ignores them too.
         break;
       }
+      case "redeemPair":
+        // Burns `amount` of each side and pays 1 mUSDC per pair.
+        push({ kind: "redeem", usdc: usdcOut(), shares: Number(raw(d.data.amount)) });
+        break;
       case "claimBet":
         push({ kind: "claim", usdc: usdcOut() });
         break;

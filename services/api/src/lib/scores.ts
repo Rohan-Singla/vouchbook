@@ -72,7 +72,7 @@ async function load() {
       `SELECT take_id, wallet,
               sumIf(usdc, kind IN ('order', 'buy') AND action = 'back') AS back_spent,
               sumIf(usdc, kind IN ('order', 'buy') AND action = 'fade') AS fade_spent,
-              sumIf(usdc, kind IN ('sell', 'claim', 'refund')) AS received,
+              sumIf(usdc, kind IN ('sell', 'redeem', 'claim', 'refund')) AS received,
               countIf(kind = 'refund' OR (kind = 'claim' AND side IS NULL)) AS premarket_closed
        FROM market_events FINAL WHERE wallet IS NOT NULL GROUP BY take_id, wallet`,
     ),
@@ -111,11 +111,22 @@ function results() {
   return inflight;
 }
 
+/**
+ * Which side a wallet took on a market. A wallet that put nearly as much against the creator as
+ * for them (the smaller side at least HEDGED_RATIO of the larger) took no real side: it is a
+ * hedger, counted in its own P&L but not as a backer or a fader in the creator's scorecard.
+ */
+const HEDGED_RATIO = 0.8;
+function sideOf(back: number, fade: number): "back" | "fade" | "both" {
+  if (Math.min(back, fade) >= HEDGED_RATIO * Math.max(back, fade)) return "both";
+  return back > fade ? "back" : "fade";
+}
+
 /** Per (market, wallet) results on finished markets, in mUSDC. */
 async function computeResults() {
   const { markets, pos, flows } = await load();
   const byId = new Map(markets.map((m) => [Number(m.take_id), m]));
-  const out: { m: MarketRow; wallet: string; side: "back" | "fade"; spent: number; net: number }[] = [];
+  const out: { m: MarketRow; wallet: string; side: "back" | "fade" | "both"; spent: number; net: number }[] = [];
   for (const f of flows) {
     const m = byId.get(Number(f.take_id));
     if (!m || !finished(m)) continue;
@@ -124,7 +135,7 @@ async function computeResults() {
     const spent = back + fade;
     if (spent <= 0) continue;
     const got = Number(f.received) + claimable(m, pos.get(`${f.take_id}:${f.wallet}`), Number(f.premarket_closed) > 0);
-    out.push({ m, wallet: f.wallet, side: back >= fade ? "back" : "fade", spent: spent / 1e6, net: (got - spent) / 1e6 });
+    out.push({ m, wallet: f.wallet, side: sideOf(back, fade), spent: spent / 1e6, net: (got - spent) / 1e6 });
   }
   return { markets, out };
 }
@@ -154,6 +165,7 @@ export const creatorScores = () =>
       by.set(key, s);
     }
     for (const r of out) {
+      if (r.side === "both") continue;
       const key = r.m.creator_handle.toLowerCase();
       const s = by.get(key)!;
       const side = r.side === "back" ? s.backers : s.faders;

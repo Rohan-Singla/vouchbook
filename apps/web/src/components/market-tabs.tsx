@@ -145,6 +145,12 @@ function describe(r: Activity, take: Take) {
           sold <span className="num text-paper">{n(r.shares)}</span> <Side action={r.action} /> shares for <span className="num">{n(r.usdc)}</span>
         </>
       );
+    case "redeem":
+      return (
+        <>
+          swapped <span className="num text-paper">{n(r.shares)}</span> Yes and No pairs back for <span className="num">{n(r.usdc)}</span>
+        </>
+      );
     case "claim":
       return (
         <>
@@ -180,7 +186,7 @@ function YourPosition({ take, history, onDone }: { take: Take; history: Activity
   if (!pos) return <p className="label py-4">Reading your position…</p>;
   const has = pos.backStake + pos.fadeStake + pos.backShares + pos.fadeShares > 0;
   const spent = history?.filter((r) => r.kind === "order" || r.kind === "buy").reduce((n, r) => n + r.usdc, 0) ?? 0;
-  const got = history?.filter((r) => r.kind === "sell" || r.kind === "claim" || r.kind === "refund").reduce((n, r) => n + r.usdc, 0) ?? 0;
+  const got = history?.filter((r) => r.kind === "sell" || r.kind === "redeem" || r.kind === "claim" || r.kind === "refund").reduce((n, r) => n + r.usdc, 0) ?? 0;
   if (!has && !history?.length) return <p className="py-4 text-sm text-paper-2">No position on this market yet. Use the trade panel to back or fade.</p>;
   const { value, estimate } = markValue(take, pos);
   const pnl = got + value - spent;

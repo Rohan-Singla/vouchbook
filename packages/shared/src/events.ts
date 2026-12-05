@@ -18,15 +18,16 @@ export interface ChainEvent {
   side: "yes" | "no" | null;
   /** The same side relative to the creator's call. */
   action: "back" | "fade" | null;
-  /** mUSDC the wallet paid (order, buy) or received (sell, claim, refund), always >= 0. */
+  /** mUSDC the wallet paid (order, buy) or received (sell, redeem, claim, refund), always >= 0. */
   usdc: number;
-  /** Shares bought or sold, always >= 0. */
+  /** Shares bought or sold (for redeem: pairs, so this many of each side), always >= 0. */
   shares: number;
   /** The market's Yes price after this event, when the event moves it. */
   yesPrice: number | null;
 }
 
-export type ChainEventKind = "order" | "buy" | "sell" | "claim" | "refund" | "launch" | "resolve" | "void";
+/** `redeem`: a matched Yes and No pair swapped back for 1 mUSDC each (pm-AMM `redeem_pair`). */
+export type ChainEventKind = "order" | "buy" | "sell" | "redeem" | "claim" | "refund" | "launch" | "resolve" | "void";
 
 export const CHAIN_EVENTS_TOPIC = "chain.events";
 

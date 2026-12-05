@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   const rows = await chQuery<{ takeId: number; spent: number; received: number; txs: number; lastTs: number }>(
     `SELECT take_id AS takeId,
             sumIf(usdc, kind IN ('order', 'buy')) / 1e6 AS spent,
-            sumIf(usdc, kind IN ('sell', 'claim', 'refund')) / 1e6 AS received,
+            sumIf(usdc, kind IN ('sell', 'redeem', 'claim', 'refund')) / 1e6 AS received,
             uniqExact(signature) AS txs,
             toUnixTimestamp(max(ts)) AS lastTs
      FROM market_events FINAL WHERE wallet = {wallet:String} GROUP BY take_id`,

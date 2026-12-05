@@ -15,7 +15,7 @@ const REFRESH_MS = Number(process.env.REFRESH_MS ?? 45_000);
 const GROUP = process.env.KAFKA_GROUP ?? "projector";
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
-const KINDS = new Set(["order", "buy", "sell", "claim", "refund", "launch", "resolve", "void"]);
+const KINDS = new Set(["order", "buy", "sell", "redeem", "claim", "refund", "launch", "resolve", "void"]);
 function parse(value: Buffer | null): ChainEvent | null {
   try {
     const e = JSON.parse(value?.toString() ?? "") as ChainEvent;
@@ -56,6 +56,11 @@ async function apply(e: ChainEvent): Promise<boolean> {
         case "sell":
           if (yes) d.yes = -e.shares;
           else d.no = -e.shares;
+          d.received = e.usdc;
+          break;
+        case "redeem":
+          d.yes = -e.shares;
+          d.no = -e.shares;
           d.received = e.usdc;
           break;
         case "claim":
