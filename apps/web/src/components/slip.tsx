@@ -136,19 +136,34 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
             )}
           </dl>
 
-          <button
-            disabled={!ready || !valid || busy || (take.phase === "live" && !quote)}
-            onClick={() =>
-              take.phase === "challenge"
-                ? run(`Placed ${amt} on ${action}`, () => client!.send.betCommit(take.betVault, side, amt), tradeText(take, action, amt))
-                : run(`Bought ${action}`, () => client!.send.swap(take.vault.market, quote!.dir, quote!.raw, minOutput(quote!.q)), tradeText(take, action, amt))
-            }
-            className={`mt-5 w-full rounded-[2px] py-3 text-sm font-semibold transition-opacity duration-150 disabled:opacity-40 ${
-              action === "back" ? "bg-back text-on-accent" : "bg-fade text-on-accent"
-            }`}
-          >
-            {busy ? "Signing…" : !valid ? (amt > (wallet.balances?.usdc ?? 0) ? "Not enough mUSDC" : "Enter at least 1") : action === "back" ? `Back with ${amt}` : `Fade with ${amt}`}
-          </button>
+          {wallet.status === "none" ? (
+            <button
+              onClick={wallet.canLogin ? wallet.login : undefined}
+              disabled={!wallet.canLogin}
+              className="mt-5 w-full rounded-[2px] bg-paper py-3 text-sm font-semibold text-ink disabled:opacity-40"
+            >
+              {wallet.canLogin ? "Log in to trade" : "Connect a wallet to trade"}
+            </button>
+          ) : (
+            <button
+              disabled={!ready || !valid || busy || (take.phase === "live" && !quote)}
+              onClick={() =>
+                take.phase === "challenge"
+                  ? run(`Placed ${amt} on ${action}`, () => client!.send.betCommit(take.betVault, side, amt), tradeText(take, action, amt))
+                  : run(`Bought ${action}`, () => client!.send.swap(take.vault.market, quote!.dir, quote!.raw, minOutput(quote!.q)), tradeText(take, action, amt))
+              }
+              className={`mt-5 w-full rounded-[2px] py-3 text-sm font-semibold transition-opacity duration-150 disabled:opacity-40 ${
+                action === "back" ? "bg-back text-on-accent" : "bg-fade text-on-accent"
+              }`}
+            >
+              {busy ? "Signing…" : !ready ? (wallet.status === "error" ? "Wallet not ready" : "Setting up wallet…") : !valid ? (amt > (wallet.balances?.usdc ?? 0) ? "Not enough mUSDC" : "Enter at least 1") : action === "back" ? `Back with ${amt}` : `Fade with ${amt}`}
+            </button>
+          )}
+          {wallet.status === "none" && (
+            <p className="mt-2 text-xs leading-relaxed text-paper-3">
+              {wallet.canLogin ? "Logging in with X gives you a devnet wallet with test mUSDC. Or connect your own wallet from the menu at the top." : "Use the wallet menu at the top."}
+            </p>
+          )}
           {take.phase === "challenge" && (
             <p className="mt-3 text-xs leading-relaxed text-paper-3">
               Pre-market orders set the opening odds. If one side has no orders when the pre-market ends, everyone is refunded.

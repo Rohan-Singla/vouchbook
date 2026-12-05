@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useWallet } from "@/lib/wallet";
 import { shortAddr } from "@/lib/format";
 
-/** Header wallet: balance and address, with a menu to connect a browser wallet or use the built-in one. */
+/** Header wallet: balance and address, with a menu to log in for the built-in wallet or connect a browser wallet. */
 export function WalletChip() {
   const w = useWallet();
   const [open, setOpen] = useState(false);
@@ -20,7 +20,9 @@ export function WalletChip() {
 
   const addr = w.publicKey?.toBase58();
   const label =
-    w.status === "error" ? (
+    w.status === "none" ? (
+      <span className="text-paper">{w.canLogin ? "Log in to trade" : "Connect a wallet"}</span>
+    ) : w.status === "error" ? (
       <span className="text-fade">wallet error</span>
     ) : !addr || w.status !== "ready" ? (
       <span className="text-paper-3">setting up wallet…</span>
@@ -43,7 +45,12 @@ export function WalletChip() {
       </button>
       {open && (
         <div className="absolute right-0 z-30 mt-2 w-72 rounded-[4px] border border-rule bg-ink-2 p-4 text-sm shadow-[0_12px_32px_rgba(0,0,0,0.25)]">
-          <p className="label">{w.kind === "browser" ? `${w.walletName} · devnet` : "Built-in devnet wallet"}</p>
+          <p className="label">{w.kind === "browser" ? `${w.walletName} · devnet` : w.kind === "embedded" ? "Built-in devnet wallet" : "No wallet yet"}</p>
+          {!w.kind && (
+            <p className="mt-2 text-xs leading-relaxed text-paper-3">
+              {w.canLogin ? "Log in with X to get a built-in devnet wallet with test funds, or connect your own wallet." : "Connect a browser wallet to trade."}
+            </p>
+          )}
           {addr && (
             <button
               className="num mt-2 block w-full truncate text-left text-xs text-paper-2 hover:text-paper"
@@ -68,25 +75,39 @@ export function WalletChip() {
           )}
           {w.error && <p className="num mt-2 text-xs text-fade">{w.error}</p>}
 
-          {w.kind === "browser" ? (
+          {w.kind ? (
             <div className="mt-4 space-y-2">
               <button
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true);
-                  setNote((await w.fundBrowser()) ?? "Sent test mUSDC and fee SOL");
+                  setNote((await w.fund()) ?? "Sent test mUSDC and fee SOL");
                   setBusy(false);
                 }}
                 className="w-full rounded-[3px] bg-paper py-2 text-xs font-semibold text-ink disabled:opacity-40"
               >
                 {busy ? "Requesting…" : "Get test funds"}
               </button>
-              <button onClick={() => w.disconnect()} className="w-full rounded-[3px] border border-rule py-2 text-xs text-paper-2 hover:border-paper-3">
-                Disconnect, use the built-in wallet
-              </button>
+              {w.kind === "browser" && (
+                <button onClick={() => w.disconnect()} className="w-full rounded-[3px] border border-rule py-2 text-xs text-paper-2 hover:border-paper-3">
+                  {w.canLogin ? "Disconnect, use the built-in wallet" : "Disconnect"}
+                </button>
+              )}
             </div>
-          ) : (
+          ) : null}
+          {w.kind !== "browser" && (
             <div className="mt-4 space-y-2">
+              {!w.kind && w.canLogin && (
+                <button
+                  onClick={() => {
+                    setOpen(false);
+                    w.login();
+                  }}
+                  className="w-full rounded-[3px] bg-paper py-2 text-xs font-semibold text-ink"
+                >
+                  Log in with X
+                </button>
+              )}
               {w.available.length ? (
                 w.available.map((x) => (
                   <button
@@ -101,7 +122,7 @@ export function WalletChip() {
                 ))
               ) : (
                 <p className="text-xs leading-relaxed text-paper-3">
-                  No browser wallet found. Install Phantom, Solflare or Backpack and set it to devnet, or keep using the built-in wallet.
+                  No browser wallet found. Install Phantom, Solflare or Backpack and set it to devnet{w.kind === "embedded" ? ", or keep using the built-in wallet" : ""}.
                 </p>
               )}
             </div>

@@ -1,33 +1,56 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnchorProvider } from "@anchor-lang/core";
-import { ConnectionProvider, WalletProvider as AdapterProvider, useWallet as useAdapter } from "@solana/wallet-adapter-react";
-import type { Transaction, VersionedTransaction } from "@solana/web3.js";
+import { ConnectionProvider, WalletProvider as AdapterProvider, useConnection, useWallet as useAdapter } from "@solana/wallet-adapter-react";
+import { PublicKey, Transaction, VersionedTransaction, type Connection } from "@solana/web3.js";
 import { PmAmmClient } from "@pm-amm/sdk";
-import { useBurnerWallet } from "./pm-amm/useBurnerWallet";
-import { DEVNET, fundBurner, getBalances, type Balances } from "./pm-amm/burner";
+import { DEVNET, ensureFunded, faucetFund, getBalances, LOW, sponsorSol, type Balances } from "./pm-amm/devnet";
+import { useEmbeddedWallet } from "./embedded-wallet";
+import { useXLogin } from "./x-login";
 import { RPC_URL, WS_URL } from "./chain";
 
-type Burner = ReturnType<typeof useBurnerWallet>;
+/** Where the old in-browser wallet kept its secret key. Only ever removed now, never read. */
+const LEGACY_BURNER_KEY = "backtake-burner";
 
-export interface Wallet extends Burner {
-  /** "browser" when a wallet extension (Phantom, Solflare, Backpack) is connected, else the burner. */
-  kind: "burner" | "browser";
+/** "none": logged out with no browser wallet connected, so there is nothing to trade with. */
+export type WalletStatus = "none" | "loading" | "funding" | "ready" | "error";
+
+export interface Wallet {
+  /**
+   * "browser" when a wallet extension (Phantom, Solflare, Backpack) is connected, else "embedded"
+   * for the Privy wallet that comes with X login, else null.
+   */
+  kind: "embedded" | "browser" | null;
+  publicKey: PublicKey | null;
+  /** Signing pm-AMM client for the active wallet. */
+  client: PmAmmClient | null;
+  connection: Connection;
+  balances: Balances | null;
+  status: WalletStatus;
+  error: string | null;
+  /** Re-read balances (call after a trade). */
+  refresh: () => Promise<void>;
   /** Name of the connected browser wallet. */
   walletName: string | null;
   /** Browser wallets found through Wallet Standard. */
   available: { name: string; icon: string }[];
   connect: (name: string) => Promise<void>;
   disconnect: () => Promise<void>;
-  /** Faucet mUSDC plus fee SOL for a connected browser wallet. */
-  fundBrowser: () => Promise<string | null>;
+  /** Faucet mUSDC plus fee SOL for the active wallet. Returns the reason on failure, null on success. */
+  fund: () => Promise<string | null>;
+  /** True when X login (and with it the embedded wallet) is available. */
+  canLogin: boolean;
+  login: () => void;
+  /** Opens Privy's key export for the embedded wallet. */
+  exportKey: () => Promise<void>;
 }
 
 const Ctx = createContext<Wallet | null>(null);
 
 /**
- * One wallet for the whole app. A connected browser wallet wins; otherwise a devnet burner,
- * created and funded on first visit, so nobody has to install anything to try it.
+ * One wallet for the whole app. A connected browser wallet wins; otherwise the Privy embedded
+ * wallet of the logged-in X user, funded with test money on first use. Logged out with no browser
+ * wallet, there is no wallet and the UI offers to log in.
  */
 export function WalletProvider({ children }: { children: ReactNode }) {
   return (
@@ -40,52 +63,111 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Anchor wallet interface over Privy: transactions go out serialized and come back signed. */
+function embeddedAnchorWallet(publicKey: PublicKey, sign: (tx: Uint8Array) => Promise<Uint8Array>) {
+  const signTransaction = async <T extends Transaction | VersionedTransaction>(tx: T): Promise<T> => {
+    if (tx instanceof VersionedTransaction) return VersionedTransaction.deserialize(await sign(tx.serialize())) as T;
+    // Anchor may already have added partial signatures: keep them, and let the wallet add its own.
+    const bytes = tx.serialize({ requireAllSignatures: false, verifySignatures: false });
+    return Transaction.from(await sign(bytes)) as T;
+  };
+  return {
+    publicKey,
+    signTransaction,
+    signAllTransactions: async <T extends Transaction | VersionedTransaction>(txs: T[]) => {
+      const out: T[] = [];
+      for (const tx of txs) out.push(await signTransaction(tx));
+      return out;
+    },
+  };
+}
+
 function Inner({ children }: { children: ReactNode }) {
-  const burner = useBurnerWallet({ storageKey: "backtake-burner", rpc: RPC_URL });
+  const { connection } = useConnection();
   const ext = useAdapter();
-  const { connection } = burner;
+  const embedded = useEmbeddedWallet();
+  const x = useXLogin();
+
+  // Earlier versions kept a secret key in localStorage. Do not leave it lying around.
+  useEffect(() => {
+    try {
+      localStorage.removeItem(LEGACY_BURNER_KEY);
+    } catch {
+      // storage blocked: nothing to clean
+    }
+  }, []);
 
   const browserKey = ext.connected && ext.publicKey && ext.signTransaction && ext.signAllTransactions ? ext.publicKey : null;
-  const browserClient = useMemo(() => {
-    if (!browserKey || !ext.signTransaction || !ext.signAllTransactions) return null;
-    const wallet = {
-      publicKey: browserKey,
-      signTransaction: ext.signTransaction as <T extends Transaction | VersionedTransaction>(tx: T) => Promise<T>,
-      signAllTransactions: ext.signAllTransactions as <T extends Transaction | VersionedTransaction>(txs: T[]) => Promise<T[]>,
-    };
+  const embeddedAddress = embedded?.address ?? null;
+  const embeddedKey = useMemo(() => (embeddedAddress ? new PublicKey(embeddedAddress) : null), [embeddedAddress]);
+  const kind: Wallet["kind"] = browserKey ? "browser" : embeddedKey ? "embedded" : null;
+  const publicKey = browserKey ?? embeddedKey;
+  const keyStr = publicKey?.toBase58() ?? null;
+  const signEmbedded = embedded?.signTransaction;
+
+  const client = useMemo(() => {
+    let wallet;
+    if (kind === "browser" && browserKey && ext.signTransaction && ext.signAllTransactions) {
+      wallet = {
+        publicKey: browserKey,
+        signTransaction: ext.signTransaction as <T extends Transaction | VersionedTransaction>(tx: T) => Promise<T>,
+        signAllTransactions: ext.signAllTransactions as <T extends Transaction | VersionedTransaction>(txs: T[]) => Promise<T[]>,
+      };
+    } else if (kind === "embedded" && embeddedKey && signEmbedded) {
+      wallet = embeddedAnchorWallet(embeddedKey, signEmbedded);
+    } else return null;
     const provider = new AnchorProvider(connection, wallet, { commitment: "confirmed" });
     return PmAmmClient.fromProvider(provider, DEVNET.programId, DEVNET.usdcMint);
-  }, [browserKey?.toBase58(), connection]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kind, keyStr, connection, signEmbedded]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [browserBalances, setBrowserBalances] = useState<Balances | null>(null);
+  const [balances, setBalances] = useState<Balances | null>(null);
+  const [account, setAccount] = useState<{ status: "funding" | "ready" | "error"; error: string | null }>({ status: "ready", error: null });
   // The key the latest read is for: a read for an account the user has since switched away from
   // must not land on top of the new account's balances.
   const currentKey = useRef<string | null>(null);
-  currentKey.current = browserKey?.toBase58() ?? null;
-  const refreshBrowser = useCallback(async () => {
-    if (!browserKey) return;
-    const key = browserKey.toBase58();
-    const b = await getBalances(connection, browserKey).catch(() => null);
-    if (currentKey.current === key) setBrowserBalances(b);
-  }, [browserKey?.toBase58(), connection]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    setBrowserBalances(null);
-    refreshBrowser();
-  }, [refreshBrowser]);
+  currentKey.current = keyStr;
 
-  const fundBrowser = useCallback(async () => {
-    if (!browserKey) return "no wallet connected";
-    const fund = await fundBurner(connection, browserKey);
-    const sol = await fetch("/api/fund", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ wallet: browserKey.toBase58() }),
-    }).catch(() => null);
-    await refreshBrowser();
-    if (!fund.funded) return fund.reason;
-    if (sol && !sol.ok) return ((await sol.json().catch(() => ({}))) as { error?: string }).error ?? null;
-    return null;
-  }, [browserKey, connection, refreshBrowser]);
+  const refresh = useCallback(async () => {
+    if (!publicKey || !keyStr) return;
+    const b = await getBalances(connection, publicKey);
+    if (currentKey.current === keyStr) setBalances(b);
+  }, [keyStr, connection]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    setBalances(null);
+    if (!publicKey || !keyStr) return;
+    let cancelled = false;
+    if (kind === "browser") {
+      setAccount({ status: "ready", error: null });
+      refresh().catch(() => {});
+      return;
+    }
+    // The embedded wallet is funded on first use (and whenever it runs low), so a new user can trade
+    // right after logging in.
+    setAccount({ status: "funding", error: null });
+    ensureFunded(connection, publicKey)
+      .then(({ balances, fund }) => {
+        if (cancelled) return;
+        setBalances(balances);
+        const empty = balances.sol < LOW.sol || balances.usdc === 0;
+        setAccount(fund && !fund.funded && empty ? { status: "error", error: fund.reason } : { status: "ready", error: null });
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setAccount({ status: "error", error: e instanceof Error ? e.message : String(e) });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [keyStr, kind, connection]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const fund = useCallback(async () => {
+    if (!publicKey) return "no wallet connected";
+    const faucet = await faucetFund(connection, publicKey);
+    const sol = await sponsorSol(publicKey);
+    await refresh().catch(() => {});
+    if (!faucet.funded) return faucet.reason;
+    return sol;
+  }, [keyStr, connection, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const available = useMemo(
     () => ext.wallets.filter((w) => w.readyState === "Installed").map((w) => ({ name: w.adapter.name, icon: w.adapter.icon })),
@@ -99,23 +181,42 @@ function Inner({ children }: { children: ReactNode }) {
     [ext],
   );
 
-  const value: Wallet = browserKey
-    ? {
-        ...burner,
-        kind: "browser",
-        walletName: ext.wallet?.adapter.name ?? null,
-        publicKey: browserKey,
-        client: browserClient,
-        balances: browserBalances,
-        status: "ready",
-        error: null,
-        refresh: refreshBrowser,
-        available,
-        connect,
-        disconnect: ext.disconnect,
-        fundBrowser,
-      }
-    : { ...burner, kind: "burner", walletName: null, available, connect, disconnect: ext.disconnect, fundBrowser };
+  const exportKey = useCallback(async () => {
+    await embedded?.exportKey();
+  }, [embedded]);
+
+  let status: WalletStatus;
+  let error: string | null = null;
+  if (kind) {
+    status = account.status;
+    error = account.error;
+  } else if (embedded?.error) {
+    status = "error";
+    error = embedded.error;
+  } else if (ext.connecting || embedded?.pending || (x.enabled && !x.ready)) {
+    status = "loading";
+  } else {
+    status = "none";
+  }
+
+  const value: Wallet = {
+    kind,
+    publicKey,
+    client,
+    connection,
+    balances,
+    status,
+    error,
+    refresh,
+    walletName: kind === "browser" ? (ext.wallet?.adapter.name ?? null) : null,
+    available,
+    connect,
+    disconnect: ext.disconnect,
+    fund,
+    canLogin: x.enabled,
+    login: x.login,
+    exportKey,
+  };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

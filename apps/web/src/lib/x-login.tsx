@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useContext, type ReactNode } from "react";
 import { PrivyProvider, useIdentityToken, useLogin, useLogout, usePrivy } from "@privy-io/react-auth";
+import { EmbeddedWalletBridge } from "./embedded-wallet";
 
 const APP_ID = process.env.NEXT_PUBLIC_PRIVY_APP_ID;
 
@@ -20,7 +21,10 @@ export interface XLogin {
 const OFF: XLogin = { enabled: false, ready: true, handle: null, avatar: null, idToken: null, login: () => {}, logout: () => {} };
 const Ctx = createContext<XLogin>(OFF);
 
-/** X login through Privy. Login only: no Privy wallets, trading keeps using the app's wallet. */
+/**
+ * X login through Privy. Logging in also gives the user a Privy embedded Solana wallet (see
+ * embedded-wallet.tsx), which is the app's default trading wallet when no browser wallet is connected.
+ */
 export function XLoginProvider({ children }: { children: ReactNode }) {
   if (!APP_ID) return <>{children}</>;
   return (
@@ -29,7 +33,13 @@ export function XLoginProvider({ children }: { children: ReactNode }) {
       config={{
         loginMethods: ["twitter"],
         appearance: { theme: "dark", accentColor: "#c6f24e" },
-        embeddedWallets: { ethereum: { createOnLogin: "off" }, solana: { createOnLogin: "off" } },
+        embeddedWallets: {
+          ethereum: { createOnLogin: "off" },
+          solana: { createOnLogin: "users-without-wallets" },
+          // Devnet play money: trades and background claims sign without a confirmation modal, as
+          // the old in-browser wallet did. This also means Privy needs no Solana RPC config.
+          showWalletUIs: false,
+        },
       }}
     >
       <Inner>{children}</Inner>
@@ -55,7 +65,7 @@ function Inner({ children }: { children: ReactNode }) {
         logout: () => void logout(),
       }}
     >
-      {children}
+      <EmbeddedWalletBridge>{children}</EmbeddedWalletBridge>
     </Ctx.Provider>
   );
 }

@@ -21,7 +21,7 @@ export function AutoClaim() {
   const [toast, setToast] = useState<{ paid: number; markets: number[] } | null>(null);
   const tries = useRef(new Map<string, number>());
   const running = useRef(false);
-  const owner = wallet.kind === "burner" && wallet.status === "ready" ? wallet.publicKey : null;
+  const owner = wallet.kind === "embedded" && wallet.status === "ready" ? wallet.publicKey : null;
   const client = wallet.client;
 
   useEffect(() => {
