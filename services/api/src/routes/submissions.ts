@@ -58,6 +58,10 @@ export async function POST(req: Request) {
   const post = await fetchPost(id);
   if (!post) return bad("could not read that post; it must be public");
   const url = `https://x.com/${post.author.handle}/status/${id}`;
+  // Creators list only their own calls: a joke or sarcastic post listed by someone else would read as
+  // a real call the creator never stood behind.
+  if (xLoginRequired() && submittedBy!.toLowerCase() !== post.author.handle.toLowerCase())
+    return bad(`only @${post.author.handle} can list this post: sign in with X as its author`, 403);
 
   const kind = (b.kind ?? "above") as MarketKind;
   if (!KINDS.includes(kind)) return bad("pick a market type");

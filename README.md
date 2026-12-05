@@ -46,8 +46,9 @@ wallet menu sends 1,000 mUSDC from the pm-AMM faucet plus a little SOL for fees.
 
 ### Create a market
 
-`/create` turns an X post into a market. You connect your X account first (through Privy), so the
-reviewer knows who asked for it. Then:
+`/create` turns a creator's own X post into a market. You sign in with X first (through Privy), and
+**only the post's author can list it**: people post jokes and offhand takes, and nobody should be
+able to turn someone else's into a call they never stood behind. Then:
 
 1. Paste the post link. The post and its author are read through X's public embed data.
 2. Pick the market type (see below).
@@ -76,9 +77,8 @@ source (`CoinGeckoOnchainOhlcv`, `CoinGeckoOnchainHigh`, `CoinGeckoOnchainLow`,
 trading after the line is crossed (the result is known early); that is disclosed on the market.
 Outperforms waits five minutes after the deadline for CoinGecko's prices to settle.
 
-If the connected X account wrote the post, the request is marked as the creator's own, and the
-market shows **confirmed by the creator**. Anyone else's request is a community submission, which
-the creator can confirm later by connecting X and submitting the same post.
+Every market therefore shows **confirmed by the creator**. Without Privy configured (local
+development only) there is no sign-in, and the author check is skipped.
 
 ### Admin dashboard
 
@@ -90,8 +90,7 @@ the creator can confirm later by connecting X and submitting the same post.
   not checked in for 90 seconds, the curator wallet is under 0.5 SOL, a market's pre-market ended
   but it has not opened, a deadline passed 10 minutes ago without a result, a request failed to
   open, or a request whose pre-market no longer fits before its deadline.
-- **Queue**: each request with the X post, who asked (the creator, verified with X, or a community
-  member), and live checks: pool liquidity, the current price against the line, and when the
+- **Queue**: each request with the X post, who asked (the creator, verified with X), and live checks: pool liquidity, the current price against the line, and when the
   pre-market would end if approved now. **Edit first** corrects the quote, the price line or the
   pre-market length before approving. Rejecting needs a reason (one-click presets or your own),
   which the requester sees.
@@ -178,7 +177,7 @@ the opening odds      or sells Yes/No shares  closes is the price
 
 | Piece | Program | Ours? |
 |---|---|---|
-| Pre-market orders, odds, live AMM, payouts, refunds, void | pm-AMM `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` (bet vaults) | no, integrated |
+| Pre-market orders, odds, live AMM, payouts, refunds, void | [pm-AMM](https://github.com/sparkfun-labs/pm-amm) `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` (bet vaults) | no, integrated |
 | Terms, source post, creator quote, resolution evidence | `take_registry` `6DEH1jQgr5ZN2Wm11E4r99JFEVQsVQPkst5mmHSTbsgb` | yes (Anchor 1.2, sBPF v3) |
 
 `take_registry` instructions:

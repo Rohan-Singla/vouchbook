@@ -158,8 +158,9 @@ the key stays server-side.
   the browser, the trade panel, the creator panel and related markets. Becomes a receipt once
   resolved; OG image for X unfurls. Activity comes from the indexer, which decodes each pm-AMM
   instruction of the bet vault and market with the IDL, amounts from token balance changes.
-- `/create`: create a market from an X post. Requires an X login through Privy; if the logged-in
-  account wrote the post, the request is marked as the creator's own.
+- `/create`: a creator lists their own call. Requires an X login through Privy, and the API refuses
+  a post the signed-in account did not write, so jokes and offhand posts never become markets
+  without the creator.
 - `/admin`: the admin dashboard (X login on the `ADMIN_X_HANDLES` allowlist, or the review token;
   not indexed): needs-attention alerts, keeper heartbeat, curator balance, the review queue with live
   price and liquidity checks and edit-before-approve, every market, and an audit trail of decisions.

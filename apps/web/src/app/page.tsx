@@ -64,12 +64,12 @@ export default function Landing() {
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">Calls on X, every day</h2>
             <p className="mt-2 max-w-xl text-sm text-paper-2">
-              People post price targets all the time and rarely answer for them. Any of these can become a market with a deadline,
-              settled by CoinGecko data.
+              People post price targets all the time and rarely answer for them. If one of these is yours, list it as a market
+              with a deadline, settled by CoinGecko data. Only the author of a post can list it.
             </p>
           </div>
           <Link href="/create" className="text-sm text-paper-2 hover:text-paper">
-            Paste your own →
+            List your own call →
           </Link>
         </div>
         <CallsWall />

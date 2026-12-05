@@ -92,6 +92,8 @@ export function SubmitForm() {
   }, []);
   const [post, setPost] = useState<Post | null>(null);
   const [postError, setPostError] = useState<string | null>(null);
+  // Only a post's author can list it (the API refuses anyone else).
+  const notAuthor = !!post && x.enabled && !!x.handle && x.handle.toLowerCase() !== post.author.handle.toLowerCase();
   const [quote, setQuote] = useState("");
 
   const [pool, setPool] = useState<PoolHit | null>(null);
@@ -194,8 +196,8 @@ export function SubmitForm() {
       setResult({
         ok: true,
         msg: body.submission?.byCreator
-          ? "Sent for review, marked as confirmed by you. A reviewer checks it before it goes live; you'll see the status below."
-          : "Sent for review. A reviewer checks it before it goes live; you'll see the status below.",
+          ? "Sent for review. A reviewer checks the terms before it goes live; you'll see the status below."
+          : "Sent for review. A reviewer checks the terms before it goes live; you'll see the status below.",
       });
       setLink("");
       setPool(null);
@@ -210,11 +212,11 @@ export function SubmitForm() {
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
       <div className="space-y-8 lg:col-span-7">
         <XAccount />
-        <Step n={1} title="The post">
+        <Step n={1} title="Your post">
           <input
             value={link}
             onChange={(e) => setLink(e.target.value)}
-            placeholder="https://x.com/someone/status/1234567890"
+            placeholder="https://x.com/you/status/1234567890"
             className="w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2.5 text-sm outline-none placeholder:text-paper-3 focus:border-paper-3"
           />
           {postError && <p className="mt-2 text-sm text-fade">{postError}</p>}
@@ -444,17 +446,18 @@ export function SubmitForm() {
             </p>
           )}
           <button
-            disabled={!ready || busy || (x.enabled && !x.handle)}
+            disabled={!ready || busy || (x.enabled && !x.handle) || notAuthor}
             onClick={submit}
             className="mt-5 w-full rounded-[4px] bg-back py-3 text-sm font-semibold text-on-accent disabled:opacity-40"
           >
             {busy ? "Checking…" : "Create market"}
           </button>
-          {x.enabled && !x.handle && <p className="mt-3 text-sm text-gold">Connect X above to create a market.</p>}
+          {x.enabled && !x.handle && <p className="mt-3 text-sm text-gold">Connect the X account that wrote the post to create a market.</p>}
+          {notAuthor && <p className="mt-3 text-sm text-gold">Only @{post!.author.handle} can list this post.</p>}
           {result && <p className={`mt-3 text-sm ${result.ok ? "text-paper-2" : "text-fade"}`}>{result.msg}</p>}
           <p className="mt-4 text-xs leading-relaxed text-paper-3">
             A reviewer checks every market before it goes live: that the post really makes this call, and that the terms are fair to
-            both sides.
+            both sides. Every market is listed by the creator who made the call.
           </p>
         </div>
 
@@ -628,7 +631,7 @@ function XAccount() {
         </>
       ) : (
         <>
-          <p className="text-sm text-paper-2">Connect your X account to create a market. Your handle is shown to the reviewer.</p>
+          <p className="text-sm text-paper-2">Connect the X account you posted the call from. Only a post&apos;s author can list it.</p>
           <button
             onClick={x.login}
             disabled={!x.ready}
@@ -652,9 +655,9 @@ function CreatorCheck({ author }: { author: string }) {
       <span className="font-medium text-back">✓ You wrote this post.</span> The market will show as confirmed by the creator.
     </p>
   ) : (
-    <p className="mt-3 rounded-[6px] border border-rule px-4 py-3 text-sm text-paper-2">
-      This is @{author}&apos;s post, not yours, so it goes in as a community submission. @{author} can confirm it later by
-      connecting X and submitting the same post.
+    <p className="mt-3 rounded-[6px] border border-gold/50 bg-gold/10 px-4 py-3 text-sm text-paper-2">
+      This is @{author}&apos;s post, and you are signed in as @{x.handle}. Only the author can list a call, so jokes and offhand
+      posts never become markets without the creator. Share this page with @{author} if you want to see it listed.
     </p>
   );
 }
