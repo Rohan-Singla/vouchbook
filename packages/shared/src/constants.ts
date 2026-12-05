@@ -17,3 +17,12 @@ export const MIN_LIVE_SECS_AT_LAUNCH = 300;
 /** Minimum pre-market totals a creator can pick, in mUSDC (the bet vault's `min_total`). */
 export const MIN_TOTALS = [10, 50, 100, 500] as const;
 export const DEFAULT_MIN_TOTAL = 50;
+
+/**
+ * Planned creator fee (mainnet; on devnet it is shown, not paid). pm-AMM sends 1% of every trade
+ * to the market's authority, today the bet vault, where it joins what pre-market winners split.
+ * The plan: when the creator's call is right, half of that (0.5% of live trading volume) goes to
+ * the creator and half to pre-market winners; when it is wrong, all of it goes to pre-market winners.
+ */
+export const CREATOR_FEE_BPS = 50;
+export const creatorFeeOf = (tradedUsdc: number) => (tradedUsdc * CREATOR_FEE_BPS) / 10_000;

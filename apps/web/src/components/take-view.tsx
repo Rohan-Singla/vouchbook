@@ -1,6 +1,6 @@
 "use client";
 import { claimText, sourceText } from "@/lib/market-text";
-import { KIND_LABEL, usesPool, yesRule } from "@backtake/shared";
+import { CREATOR_FEE_BPS, KIND_LABEL, creatorFeeOf, usesPool, yesRule } from "@backtake/shared";
 import { use, useState } from "react";
 import Link from "next/link";
 import { bytesToHex } from "@noble/hashes/utils";
@@ -218,6 +218,9 @@ function Rules({ take }: { take: Take }) {
         </li>
         <li>If the pre-market misses the creator&apos;s minimum to go live, or one side has no orders, every pre-market order is refunded.</li>
         <li>If no usable price exists at the deadline, the market is voided and pre-market orders are refunded pro-rata.</li>
+        <li>
+          <CreatorFee take={take} />
+        </li>
       </ul>
     </section>
   );
@@ -382,5 +385,25 @@ function MarketNews({ take }: { take: Take }) {
         </button>
       )}
     </section>
+  );
+}
+
+/**
+ * The planned creator fee for this market: 0.5% of live trading volume, paid to the creator only if
+ * the call is right, otherwise to pre-market winners. Devnet shows it; mainnet will pay it.
+ */
+function CreatorFee({ take }: { take: Take }) {
+  const fee = creatorFeeOf(take.tradedUsdc);
+  const amount = fee > 0 ? `${fee.toFixed(2)} mUSDC` : "nothing yet";
+  const right = take.resolution ? take.resolution.outcome === take.creatorSide : null;
+  return (
+    <>
+      Creator fee: {CREATOR_FEE_BPS / 100}% of live trading goes to @{take.handle}, but only if the call is right; if it is wrong, it goes to
+      pre-market winners, who also get an equal share when it is right.{" "}
+      <span className="text-paper">
+        {right === null ? `So far: ${amount}.` : right ? `Earned: ${amount}.` : `Missed call: ${amount} went to pre-market winners.`}
+      </span>{" "}
+      <span className="text-paper-3">Planned for mainnet; on devnet it is shown, not paid.</span>
+    </>
   );
 }

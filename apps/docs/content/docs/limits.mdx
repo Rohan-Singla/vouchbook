@@ -12,8 +12,9 @@ icon: TriangleExclamationPoint
   run in parallel. We keep pm-AMM for now; for mainnet or a much busier market, the plan is an
   off-chain order book with on-chain settlement.
 - **Live shares get nothing from a void.** Only pre-market orders are refunded.
-- **Creators do not earn a fee yet.** pm-AMM's creator share of the trading fee goes to the bet
-  vault.
+- **The creator fee is shown, not paid.** On mainnet creators will earn 0.5% of live trading
+  volume when their call is right; on devnet the amount is displayed but the fee still goes to the
+  bet vault.
 - **"Confirmed by the creator"** comes from X sign-in, not yet from the on-chain `confirm_take`.
 - **X data** comes from undocumented public embed endpoints and can stop working without notice.
 - **Only six market types.** Arbitrary natural-language calls are not supported.

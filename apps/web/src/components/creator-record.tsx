@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useLeaderboard } from "@/lib/leaderboard";
 import type { Take } from "@/lib/takes";
 import { useTakes } from "@/lib/use-takes";
+import { creatorFeeOf } from "@backtake/shared";
 import { signed } from "@/lib/format";
 import { compact, joined, useProfile } from "@/lib/creator";
 import { MarketCard } from "./market-card";
@@ -85,7 +86,7 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
 
       <section className="mt-8">
         <h2 className="label">Track record on Vouchbook</h2>
-        <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule md:grid-cols-5">
+        <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule md:grid-cols-3 lg:grid-cols-6">
           <Tile k="Calls listed" v={s ? String(s.listed) : "…"} hint={s ? `${s.open} open now` : undefined} />
           <Tile
             k="Hit rate"
@@ -108,6 +109,11 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
             v={score?.faders.spent ? signed(score.faders.net) : pendingScore ? "…" : "n/a"}
             hint={score?.faders.spent ? `${score.faders.wallets} wallets bet against them` : "the other side of the same markets"}
             tone={score?.faders.spent ? (score.faders.net >= 0 ? "up" : "down") : undefined}
+          />
+          <Tile
+            k="Creator fees"
+            v={s ? `${s.feeEarned.toFixed(2)}` : "…"}
+            hint={s ? `mUSDC earned on right calls${s.feeAtStake > 0 ? `, ${s.feeAtStake.toFixed(2)} riding on open ones` : ""}. Planned for mainnet; shown, not paid` : undefined}
           />
         </dl>
       </section>
@@ -198,7 +204,12 @@ function stats(takes: Take[]) {
     }
     by.set(t.asset, r);
   }
+  // Creator fee: earned on calls that came true, at stake on markets still running.
+  const feeEarned = settled.filter((t) => t.resolution!.outcome === t.creatorSide).reduce((n, t) => n + creatorFeeOf(t.tradedUsdc), 0);
+  const feeAtStake = takes.filter((t) => !t.resolution && ["live", "observing", "resolving"].includes(t.phase)).reduce((n, t) => n + creatorFeeOf(t.tradedUsdc), 0);
   return {
+    feeEarned,
+    feeAtStake,
     listed: takes.length,
     open: takes.filter((t) => ["challenge", "launching", "live", "observing", "resolving"].includes(t.phase)).length,
     settled: settled.length,

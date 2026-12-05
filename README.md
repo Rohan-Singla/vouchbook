@@ -99,7 +99,8 @@ for $0.
 - **The creator's wallet is not linked to their X account.** Creators can and should trade on their
   own markets, but because their wallet is not tied to their X identity, nobody can see which
   trades are theirs, so a creator could quietly fade their own call.
-- **Creators earn nothing yet.** pm-AMM's creator share of the trading fee goes to the vault.
+- **The creator fee is shown, not paid yet.** Each market and creator page shows what the creator
+  earned; on devnet that 1% still goes to the vault for pre-market winners.
 - **Six fixed market types.** Free-form calls are not supported.
 - **X data comes from unofficial public embed endpoints** and can stop working without notice.
 - **About 55 trades a second per market,** because every trade writes the same pm-AMM account.
@@ -108,7 +109,9 @@ for $0.
 
 - **Mainnet** with real USDC, after an audit of `take_registry`.
 - **Trust-minimised resolution:** verify the price on chain instead of trusting one key.
-- **Creator rewards:** a share of each market's trading fee, which needs a registry change.
+- **Creator fee, paid only for being right:** of pm-AMM's 1% market-authority share, the creator
+  gets 0.5% of live trading volume when the call is right and pre-market winners get the other
+  0.5%; when it is wrong, pre-market winners get all of it. Needs a registry change.
 - **Creator identity on chain:** link the creator's wallet to their X account through `confirm_take`.
 - **Sybil resistance:** a minimum number of distinct wallets before a market goes live, and proof of
   personhood for creators.

@@ -27,14 +27,14 @@ const LIMITS = [
   ["A trusted resolver", "A disclosed key reports the CoinGecko price. The program derives the outcome and the evidence is public, but no oracle checks the price on chain."],
   ["Manual review", "An admin approves every market before it opens."],
   ["Thin markets", "A market is only as deep as its pre-market, and one wallet can meet the minimum alone."],
-  ["Creator identity", "Creators can trade their own markets, but their wallet is not linked to their X account, so nobody can see which trades are theirs. Creators earn no fee yet."],
+  ["Creator identity", "Creators can trade their own markets, but their wallet is not linked to their X account, so nobody can see which trades are theirs."],
   ["Six market types", "Above, below, range, hit, outperform and Fear & Greed. Free-form calls are not supported."],
 ];
 
 const NEXT = [
   ["Mainnet", "Real USDC after an audit of the registry program."],
   ["Trust-minimised resolution", "Verify the price on chain instead of trusting one key."],
-  ["Creator rewards", "A share of each market's trading fee for the creator who made the call."],
+  ["Creators paid for being right", "0.5% of live trading volume to the creator, only when the call comes true; pre-market winners get the other half, or all of it when the creator is wrong. Shown on devnet, paid on mainnet."],
   ["Sybil resistance", "A minimum number of distinct wallets before a market goes live."],
   ["Instant markets", "Seeded by market makers, so a call trades the moment it is posted."],
   ["Any call", "Turn a free-form post into terms, with alerts when a market goes live or resolves."],

@@ -57,6 +57,8 @@ export interface Take {
   vault: BetVaultAccount;
   market: MarketAccount | null;
   marketState: MarketState | null;
+  /** mUSDC of live trading (buys and sells), the base of the creator fee. */
+  tradedUsdc: number;
   /** Stakes in mUSDC. */
   backTotal: number;
   fadeTotal: number;
@@ -114,6 +116,7 @@ interface ApiMarket {
   take: Record<string, unknown>;
   vault: Record<string, unknown> | null;
   market: Record<string, unknown> | null;
+  traded?: number;
 }
 
 // Text fields that can look numeric (a handle or quote of digits) and must stay strings.
@@ -136,12 +139,12 @@ function fromApi(m: ApiMarket, now: number): Take[] {
   const take = revive(m.take) as RawTake["account"];
   const vault = revive(m.vault) as BetVaultAccount;
   const market = m.market ? (revive(m.market) as MarketAccount) : null;
-  return [buildTake(new PublicKey(m.pda), take, vault, vault.launched ? market : null, now)];
+  return [{ ...buildTake(new PublicKey(m.pda), take, vault, vault.launched ? market : null, now), tradedUsdc: m.traded ?? 0 }];
 }
 
 type RawTake = { publicKey: PublicKey; account: NonNullable<Awaited<ReturnType<ReturnType<typeof registryReader>["account"]["take"]["fetch"]>>> };
 
-function buildTake(publicKey: PublicKey, t: RawTake["account"], vault: BetVaultAccount, market: MarketAccount | null, now: number): Take {
+function buildTake(publicKey: PublicKey, t: RawTake["account"], vault: BetVaultAccount, market: MarketAccount | null, now: number): Omit<Take, "tradedUsdc"> {
   const creatorSide = variant(t.creatorSide) as "yes" | "no";
   const yes = num(vault.yesTotal) / 1e6;
   const no = num(vault.noTotal) / 1e6;
