@@ -6,6 +6,7 @@
     "infra:up": "docker --context orbstack compose -f infra/docker-compose.yml up -d --wait",
     "infra:down": "docker --context orbstack compose -f infra/docker-compose.yml down",
     "web": "bun --filter @backtake/web dev",
+    "docs": "bun --filter @backtake/docs dev",
     "keeper": "bun --filter @backtake/keeper start",
     "indexer": "bun --filter @backtake/indexer start",
     "projector": "bun --filter @backtake/projector start",

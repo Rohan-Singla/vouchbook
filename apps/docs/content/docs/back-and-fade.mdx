@@ -1,0 +1,62 @@
+---
+title: Back and Fade vs Yes and No
+description: What you actually hold, and when you hold tokens.
+icon: ArrowLeftRight
+---
+
+## Back and Fade are a direction
+
+**Back** means "the creator is right". **Fade** means "the creator is wrong". Which of Yes or No
+that is depends on the creator's side:
+
+| The creator says | Back is | Fade is |
+| -- | -- | -- |
+| "SOL **above** $70 on Friday" (their side is Yes) | Yes | No |
+| "SOL **below** $70 on Friday" (their side is No) | No | Yes |
+
+The same two buttons are on the market page in every phase.
+
+## What you hold depends on the phase
+
+<Tabs items={['Pre-market', 'Live', 'After it resolves']}>
+
+<Tab value="Pre-market">
+
+You get **no token**. Your order is a position recorded inside the market's bet vault.
+
+- It cannot be sold or transferred.
+- It does **not** turn into Yes or No shares when the market goes live.
+- After resolution, winning pre-market orders split the vault's payout pool in proportion to what
+  each put in.
+
+</Tab>
+
+<Tab value="Live">
+
+You get **real SPL tokens**: each market has its own Yes mint and No mint (pm-AMM gives them
+Metaplex names, so wallets can display them).
+
+- They appear in your wallet as soon as the buy lands.
+- You can sell them back to the market any time before trading stops.
+- Each winning share pays exactly 1 mUSDC.
+
+</Tab>
+
+<Tab value="After it resolves">
+
+**Claim** collects everything you are owed in one place:
+
+- Your pre-market order's share of the payout pool, if your side won.
+- 1 mUSDC per winning share. Claiming **burns** your shares on both sides in the same transaction;
+  losing shares pay nothing.
+
+You never burn anything yourself; the Claim button does it.
+
+</Tab>
+
+</Tabs>
+
+<Callout title="Why your wallet may only show mUSDC">
+  If you only placed pre-market orders, there are no share tokens to show. Shares appear only when
+  you buy on a live market.
+</Callout>

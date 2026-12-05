@@ -1,0 +1,31 @@
+---
+title: Market types
+description: Six kinds of call, each resolved by a specific CoinGecko endpoint.
+icon: Shapes
+---
+
+| Type | Yes when | Data |
+| -- | -- | -- |
+| **Above / below** | The mean of the last N one-minute closes is above the line (below, if the creator says No) | Pool OHLCV |
+| **Up or down** | An Above market whose line is the price when the request is made | Pool OHLCV |
+| **Price range** | That mean lands strictly between two lines | Pool OHLCV |
+| **Hit price / Drop to** | Any one-minute high (or low) from the end of the pre-market to the deadline goes past the line | Pool OHLCV |
+| **Outperforms** | Coin A's price change from the end of the pre-market to the deadline beats coin B's | `/coins/{id}/market_chart/range` |
+| **Fear & Greed** | CoinGecko's index for a UTC day is above a level (1 to 99); the deadline is 00:00 UTC after that day | `/global/fear_and_greed_chart` |
+
+## How a type is stored
+
+On chain, a type is a **comparator** plus a **price source**, and both are part of the terms hash:
+
+- Comparators: `Above`, `Below`, `Between { upper }`.
+- Price sources: `CoinGeckoOnchainOhlcv`, `CoinGeckoOnchainHigh`, `CoinGeckoOnchainLow`,
+  `CoinGeckoRelative`, `CoinGeckoFearGreed`.
+
+Prices are stored as `mantissa × 10^expo`, so a BONK line of $0.000002 compares exactly.
+
+## Details worth knowing
+
+- **Hit and Drop-to markets keep trading after the line is crossed**, when the result is already
+  known. The market page says so.
+- **Outperforms** waits five minutes after the deadline for CoinGecko's prices to settle.
+- **Price lines must be strict**: "above $66" resolves Yes only if the price is strictly above $66.

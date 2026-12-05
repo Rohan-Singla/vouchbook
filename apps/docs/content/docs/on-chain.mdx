@@ -1,0 +1,41 @@
+---
+title: What is on chain, and why
+description: The chain holds money and commitments. Everything else lives off chain.
+icon: Link
+---
+
+**The rule:** something goes on chain only if a user or a verifier must be able to check it
+without trusting us. That is money, the terms people traded on, and the result.
+
+## Two programs
+
+| Piece | Program | Ours? |
+| -- | -- | -- |
+| Pre-market orders, odds, the live AMM, payouts, refunds, void | pm-AMM `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` (bet vaults) | No, integrated |
+| Terms, source post, creator quote, resolution evidence | `take_registry` `6DEH1jQgr5ZN2Wm11E4r99JFEVQsVQPkst5mmHSTbsgb` | Yes (Anchor 1.2) |
+
+### pm-AMM: the money
+
+pm-AMM ships a primitive called a **bet vault** that matches back-or-fade almost exactly: it
+collects pre-market orders, launches a market at the order-implied odds, and handles payouts, the
+one-sided refund and the "resolver never showed up" void. We did not write or audit our own escrow;
+pm-AMM is the whole money layer.
+
+### take_registry: the accountability
+
+| Instruction | Signer | Does |
+| -- | -- | -- |
+| `init_config` / `set_roles` | admin | Sets the curator and resolver keys |
+| `register_take` | curator | Records terms, post, quote and the linked bet vault (must be owned by pm-AMM) |
+| `confirm_take` | creator wallet | Flips a market from "quoted" to "creator confirmed" |
+| `record_resolution` | resolver | Stores the observed price and evidence; **the program derives the outcome** |
+| `close_without_outcome` | curator | Marks a market refunded, void or cancelled, each only in its valid window |
+
+Terms are immutable after `register_take`.
+
+## What we deliberately keep off chain
+
+Comments, likes, profiles, watchlists, the review queue, X post snapshots, news, chart prices,
+trade history, volume and leaderboards. None of it moves money, all of it can be rebuilt from the
+chain plus our own records, and putting it on chain would cost a transaction and rent for data
+nobody needs to verify.

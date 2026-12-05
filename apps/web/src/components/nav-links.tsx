@@ -3,6 +3,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useIsAdmin } from "@/lib/use-admin";
 
+/** The docs site (apps/docs) runs separately; set NEXT_PUBLIC_DOCS_URL where it is deployed. */
+const DOCS_URL = process.env.NEXT_PUBLIC_DOCS_URL ?? "http://localhost:3001/docs";
+
 const LINKS = [
   ["/markets", "Markets"],
   ["/portfolio", "Portfolio"],
@@ -24,6 +27,9 @@ export function NavLinks({ mobile = false }: { mobile?: boolean }) {
           </Link>
         );
       })}
+      <a href={DOCS_URL} className="text-paper-2 hover:text-paper">
+        Docs
+      </a>
     </nav>
   );
 }

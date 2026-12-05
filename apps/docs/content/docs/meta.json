@@ -1,0 +1,21 @@
+{
+  "title": "Vouchbook",
+  "pages": [
+    "---Start here---",
+    "index",
+    "quickstart",
+    "---The product---",
+    "how-it-works",
+    "back-and-fade",
+    "market-types",
+    "odds-and-payouts",
+    "resolution",
+    "scorecards",
+    "creating-markets",
+    "---Under the hood---",
+    "on-chain",
+    "architecture",
+    "limits",
+    "faq"
+  ]
+}

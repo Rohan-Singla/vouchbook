@@ -1,0 +1,59 @@
+---
+title: Creating a market
+description: Turn an X post into a market, and how requests are reviewed.
+icon: PenLine
+---
+
+<Steps>
+
+<Step>
+
+### Sign in with X
+
+`/create` asks you to sign in with X (through Privy) so the reviewer knows who asked. If the
+connected account wrote the post, the request is marked as the **creator's own**, and the market
+shows **confirmed by the creator**. Anyone else's request is a community submission.
+
+</Step>
+
+<Step>
+
+### Paste the post and set the terms
+
+1. Paste the post link. The post and its author are read through X's public embed data, and a
+   snapshot is kept in case the post is later deleted.
+2. Pick the [market type](/docs/market-types).
+3. Pick the token with CoinGecko's on-chain search. Only listed coins with enough pool liquidity
+   are allowed.
+4. Set the line, which side the creator takes, the deadline, the pre-market length and the
+   resolution window.
+
+</Step>
+
+<Step>
+
+### Review
+
+An admin checks the request at `/admin`, with live checks of pool liquidity, the current price
+against the line, and when the pre-market would end. They can edit the quote, the line or the
+pre-market length before approving. A rejection always carries a reason you can see.
+
+</Step>
+
+<Step>
+
+### Opened on chain
+
+Within about 15 seconds of approval, the keeper creates the bet vault and registers the terms on
+chain. The signing key never leaves the keeper.
+
+</Step>
+
+</Steps>
+
+## Moderation
+
+- **Hide** takes a market out of the listings. It stays on chain, tradable by link, and resolves by
+  its rules.
+- **Cancel** works only during the pre-market. The market never opens for trading and every order
+  is refunded in full once the pre-market ends.

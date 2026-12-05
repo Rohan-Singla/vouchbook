@@ -1,0 +1,53 @@
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+
+/* Vouchbook palette (brand.md): warm ink and paper, one accent (Back). */
+:root,
+.dark {
+  --color-fd-background: #0e0d0b;
+  --color-fd-foreground: #ede6da;
+  --color-fd-card: #171512;
+  --color-fd-card-foreground: #ede6da;
+  --color-fd-popover: #171512;
+  --color-fd-popover-foreground: #ede6da;
+  --color-fd-muted: #171512;
+  --color-fd-muted-foreground: #a39a8c;
+  --color-fd-secondary: #1d1b17;
+  --color-fd-secondary-foreground: #ede6da;
+  --color-fd-accent: #221f1a;
+  --color-fd-accent-foreground: #ede6da;
+  --color-fd-border: #2a2621;
+  --color-fd-ring: #c6f24e;
+  --color-fd-primary: #c6f24e;
+  --color-fd-primary-foreground: #0e0d0b;
+}
+.dark #nd-sidebar {
+  --color-fd-muted: #1d1b17;
+  --color-fd-secondary: #221f1a;
+  --color-fd-muted-foreground: #a39a8c;
+}
+
+@theme {
+  --font-sans: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --color-back: #c6f24e;
+  --color-fade: #ff6b4a;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
+
+/* Page titles in the serif, like the app's headlines. */
+#nd-page h1 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}

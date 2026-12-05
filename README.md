@@ -225,6 +225,7 @@ from a void; the UI says so.
 ```
 programs/take_registry/   Anchor program (Rust)
 apps/web/                 Next.js 16 app: pages and wallet signing only, no server secrets
+apps/docs/                product docs site (Fumadocs), `bun run docs`, on :3001
 services/api/             Bun + Hono HTTP and WebSocket API; every server secret lives here
 services/indexer/         decodes pm-AMM transactions into events on Redpanda
 services/projector/       applies events to Postgres, refreshes market rows from chain, publishes live updates
@@ -251,7 +252,8 @@ bun run migrate        # create the Postgres and ClickHouse tables
 bun run dev            # api, indexer, projector, keeper and web together
 ```
 
-The web app is on http://localhost:3000 and the API on http://localhost:4000. Each piece also runs
+The web app is on http://localhost:3000 and the API on http://localhost:4000. The product docs
+(`bun run docs`) are on http://localhost:3001/docs. Each piece also runs
 on its own: `bun run api`, `bun run indexer`, `bun run projector`, `bun run keeper`, `bun run web`.
 `infra:up` assumes a Docker context named `orbstack`; edit the script for another Docker.
 

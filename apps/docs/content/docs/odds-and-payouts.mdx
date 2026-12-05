@@ -1,0 +1,38 @@
+---
+title: Odds and payouts
+description: Reading a price, a chance and a payout, and what you get back.
+icon: Percent
+---
+
+Every price on the site can be shown three ways. **Show odds as** (on `/markets` and the market
+page) switches all of them at once.
+
+| Format | Example | Meaning |
+| -- | -- | -- |
+| **Price** | $0.62 | What one share costs. A winning share pays $1. |
+| **Chance** | 62% | The market's probability for that side. |
+| **Decimal payout** | 1.61x | What every 1 staked returns if right. |
+
+The page also shows what 10 mUSDC pays if you are right.
+
+## Pre-market payouts
+
+Pre-market orders on the winning side split the vault's **payout pool** in proportion to what each
+put in. At launch, up to half the pool becomes AMM liquidity, capped at the favourite side's share,
+which guarantees a winning pre-market order never gets back less than it staked.
+
+## Live payouts
+
+Each winning share pays exactly **1 mUSDC**. If you bought Yes at 40¢ and Yes wins, you get 60¢ of
+profit per share, before the 2% trading fee you paid on the buy.
+
+## Fees
+
+Each live trade pays a **2% fee**. pm-AMM splits it between its protocol and the market authority,
+which for a bet vault is the vault itself, so that half stays in the market's collateral.
+Creators do not earn a fee yet.
+
+## The chance chart
+
+The chance chart is the odds the creator is right, over time: the order split during the
+pre-market, then each trade's price with the fee taken out.

@@ -1,0 +1,51 @@
+---
+title: What is Vouchbook
+description: Creators make price calls on X. Here they have to stand behind them.
+icon: BookOpen
+---
+
+Crypto creators post price calls all the time: "SOL closes above $70 on Friday", "WIF reclaims 14
+cents before the hour is out". Almost nobody keeps score.
+
+**Vouchbook turns a call into a Yes/No prediction market** with a deadline, a named price source
+and a permanent record of what happened.
+
+- The **creator** puts money on their own call.
+- **Followers back them** (agree) or **fade them** (disagree).
+- After a short **pre-market**, the pool becomes a live **pm-AMM** market anyone can trade until the
+  deadline.
+- **CoinGecko** price data decides the result, and the market becomes a **receipt**: who called
+  it, who took each side, and what happened.
+
+<Callout title="Play money only">
+  Vouchbook runs on **Solana devnet**. Every amount is in mUSDC, pm-AMM's test dollar, which has no
+  value.
+</Callout>
+
+## Why it exists
+
+A creator's track record today is whatever they choose to remember. Vouchbook makes it a ledger:
+every call has fixed terms written on chain before anyone trades, a result taken from public price
+data, and a scorecard that adds up over time. Hit rate, how confident the market was in them, and
+what their backers won or lost.
+
+## Words we use
+
+| Term | Meaning |
+| -- | -- |
+| **Market** | One call turned into a Yes/No question. The code calls it a *take*. |
+| **Back** / **Fade** | Take the creator's side / take the other side. |
+| **Yes** / **No** | The two outcomes of the question. |
+| **Price line** | The level in the question, like $66. |
+| **Pre-market** | The first phase. Orders on both sides set the opening odds. |
+| **Live** | The pm-AMM market is open; buy and sell Yes and No shares. |
+| **Resolved** | The result is recorded on chain and winners claim. |
+| **Chance** | The current probability the creator is right. A share costs that many cents. |
+| **mUSDC** | pm-AMM's devnet test dollar. |
+
+<Cards>
+  <Card title="Try it in five minutes" href="/docs/quickstart" />
+  <Card title="How a market works" href="/docs/how-it-works" />
+  <Card title="Back and Fade vs Yes and No" href="/docs/back-and-fade" />
+  <Card title="What is on chain, and why" href="/docs/on-chain" />
+</Cards>

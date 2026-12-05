@@ -1,0 +1,35 @@
+---
+title: Scorecards and leaderboard
+description: How a creator's record and a trader's P&L are counted.
+icon: Trophy
+---
+
+Every creator has a page at `/creator/<handle>`, and `/leaderboard` ranks creators and traders.
+Both are computed from the full indexed trade history.
+
+## Creator scorecard
+
+| Number | What it counts |
+| -- | -- |
+| **Calls listed** | Markets on Vouchbook for this creator |
+| **Hit rate** | Of their resolved markets, the share where their side won |
+| **Market confidence** | The average opening chance the pre-market gave their side, over markets that went live. Low confidence plus a high hit rate means bold calls that landed |
+| **Backers won** | Net mUSDC everyone who backed them won or lost on finished markets |
+| **Faders won** | The same for everyone who faded them |
+
+Backers won and Faders won are close to mirror images: one side's gain is the other's loss.
+
+## Trader P&L
+
+For each wallet and each finished market: what it received, plus what it can still claim, minus
+what it spent. A wallet counts as a backer on a market when it put at least as much on the
+creator's side as against it.
+
+## What counts as finished
+
+- **Resolved and settled**, **refunded** and **cancelled** markets count.
+- **Void** markets are left out: nobody was right or wrong.
+- Open markets are left out until they finish.
+
+The page also shows the creator's reach on X (followers, posts, recent likes) from X's public embed
+data, which is unofficial and best effort.

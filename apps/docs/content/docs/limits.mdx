@@ -1,0 +1,19 @@
+---
+title: Known limits
+description: What Vouchbook does not do yet, stated plainly.
+icon: TriangleExclamationPoint
+---
+
+- **Devnet only.** Everything is play money.
+- **The resolver is a trusted key.** It cannot record an outcome that disagrees with the price, but
+  it is trusted to report the price honestly. See [Resolution](/docs/resolution).
+- **One busy market has a ceiling.** Every trade on a market writes the same pm-AMM account, so
+  Solana processes them one after another: about 55 trades a second per market. Different markets
+  run in parallel. We keep pm-AMM for now; for mainnet or a much busier market, the plan is an
+  off-chain order book with on-chain settlement.
+- **Live shares get nothing from a void.** Only pre-market orders are refunded.
+- **Creators do not earn a fee yet.** pm-AMM's creator share of the trading fee goes to the bet
+  vault.
+- **"Confirmed by the creator"** comes from X sign-in, not yet from the on-chain `confirm_take`.
+- **X data** comes from undocumented public embed endpoints and can stop working without notice.
+- **Only six market types.** Arbitrary natural-language calls are not supported.

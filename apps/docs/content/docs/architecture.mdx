@@ -1,0 +1,38 @@
+---
+title: Architecture
+description: How the app, the backend services and the chain fit together.
+icon: Network
+---
+
+```
+   browser ── signs its own transactions ──────────────────────────> Solana devnet
+      │                                                               │      ▲
+      ▼                                                               │      │
+   apps/web (Next.js) ── /api, /rpc, WebSocket ──> services/api       │   keeper
+                                                    │      ▲          ▼
+                                        Postgres, Valkey, ClickHouse <── projector <── Redpanda <── indexer
+```
+
+| Piece | Job |
+| -- | -- |
+| **apps/web** | Pages and wallet signing. Holds no secrets. |
+| **services/api** | REST and WebSocket API (Bun + Hono). Every server secret lives here. Proxies Solana RPC, so the RPC key never reaches a browser. |
+| **services/indexer** | Reads pm-AMM transactions for every market, decodes each order, trade, claim and resolution, and writes them to Redpanda. |
+| **services/projector** | Applies those events to Postgres exactly once, re-reads market state from chain, and pushes live updates through Valkey. |
+| **services/keeper** | Opens approved markets, launches them after the pre-market, reads CoinGecko at the deadline, resolves and settles. Holds the curator and resolver keys. |
+
+## Where data lives
+
+| Store | Holds |
+| -- | -- |
+| **Solana** | Money, terms, results (the source of truth) |
+| **Postgres** | Markets (a copy refreshed from chain), positions, review queue, comments, X post snapshots, keeper jobs |
+| **ClickHouse** | Every order, trade and claim, for activity feeds, volume, P&L and the leaderboard |
+| **Valkey** | Caches, rate limits, and the live-update channel |
+| **Redpanda** | The durable event log between the indexer and everything that reads it, so any store can be rebuilt by replaying it |
+
+## Speed
+
+A trade is a transaction the user signs and sends straight to Solana; the backend is not in its
+path. The backend only makes reading fast: pages load from Postgres and the cache instead of
+scanning the chain, and odds, trades and "You won" notices arrive over a WebSocket.
