@@ -1,6 +1,53 @@
 # Deploying Vouchbook for $0
 
-Two free hosts:
+## What runs today: Vercel plus this laptop
+
+| Piece | Where |
+| -- | -- |
+| Web app (`apps/web`) | Vercel Hobby, project `backtaker`: https://backtaker.vercel.app |
+| Docs (`apps/docs`) | Vercel Hobby, project `backtaker-12gk`: https://backtaker-12gk.vercel.app/docs |
+| API, indexer, projector, keeper and the data stack | this laptop, started by `scripts/serve.sh` |
+| Public HTTPS address for the API | a Cloudflare tunnel from the laptop |
+
+Start, check and stop the backend:
+
+```bash
+scripts/serve.sh           # starts the data stack, the four services and the tunnel; skips what is already running
+scripts/serve.sh status
+scripts/serve.sh stop      # services and tunnel; the data stack keeps running
+```
+
+Logs are in `.serve/*.log`. The script also keeps the Mac from idle-sleeping while the tunnel runs.
+Closing the lid still sleeps it, and then the site has no backend.
+
+**Quick tunnel (no domain, no account):** its address changes every time it starts. When
+`serve.sh` prints a new one, set these two in Vercel (project `backtaker`, Settings > Environment
+Variables, Production) and redeploy. No secret changes.
+
+```
+API_URL=https://<address>.trycloudflare.com
+NEXT_PUBLIC_API_WS_URL=wss://<address>.trycloudflare.com/ws
+```
+
+Cloudflare's docs describe quick tunnels as for testing: no uptime guarantee, at most 200 requests
+in flight, no account and nothing to bill.
+
+**Named tunnel (own domain, address never changes):** add the domain to a Cloudflare account,
+create a tunnel with a public hostname such as `api.vouchbook.space` pointing at
+`http://localhost:4000`, then start the backend with
+`TUNNEL_NAME=<tunnel> TUNNEL_HOST=api.vouchbook.space scripts/serve.sh`. Set the two Vercel values
+to that hostname once.
+
+**Vercel web project variables:** `API_URL`, `NEXT_PUBLIC_API_WS_URL`, `NEXT_PUBLIC_PRIVY_APP_ID`,
+`NEXT_PUBLIC_DOCS_URL` and `PROXY_SECRET` (same value as `services/api/.env`). A production build
+without the first two fails on purpose rather than shipping localhost addresses. The web app's URL
+must also be in the Privy app's allowed origins.
+
+## Option: move the backend to a free VM
+
+Moving the backend off the laptop needs no code change. The steps below use an Oracle Cloud Always
+Free VM, which costs nothing but whose free Arm capacity is often unavailable (it was in Mumbai on
+2026-12-06). Two hosts:
 
 | Piece | Where | Why there |
 | -- | -- | -- |
@@ -19,7 +66,7 @@ Not verified, but worth knowing:
 - Oracle asks for a card at sign-up to verify identity.
 - Free Arm capacity in popular regions is often "out of host capacity". Retry, or pick a less busy home region at sign-up. The home region cannot be changed later.
 
-## 1. The VM
+### 1. The VM
 
 1. **Create the instance.** Sign up at cloud.oracle.com. Create a Compute instance with shape `VM.Standard.A1.Flex`, 2 OCPUs, 12 GB, the Ubuntu 24.04 image, a 100 GB boot volume, and your SSH key.
 2. **Open the web ports at Oracle's network level.** In the instance's VCN, open **Networking > Security List** and add ingress rules for TCP 80 and 443 from `0.0.0.0/0`. Do not open 5432, 6379, 8123, 9644 or 19092. Those ports are bound to `127.0.0.1` in `infra/docker-compose.yml` anyway.
@@ -64,7 +111,7 @@ Not verified, but worth knowing:
 
    The databases start empty. The indexer rebuilds every market's history from chain on its first pass. Review requests, hides, comments and feedback live only in Postgres. To carry them over, run `pg_dump` on the laptop and `psql` on the VM, or simply hide the test markets again on the new site.
 
-## 2. Run the four services under systemd
+### 2. Run the four services under systemd
 
 `/etc/systemd/system/vouchbook@.service`:
 
@@ -96,7 +143,7 @@ journalctl -u vouchbook@keeper -f      # look for "keeper up"
 - `KEEPER_ID` gives the keeper a stable lease owner across restarts. Only the keeper reads it.
 - **Stop the keeper on the laptop first.** Two keepers sharing one curator key fight over leases.
 
-## 3. HTTPS for the API
+### 3. HTTPS for the API
 
 Write `/etc/caddy/Caddyfile`, using the VM's public IP with dashes:
 
@@ -131,7 +178,7 @@ This was tested locally through the Next dev server. It is unverified on Vercel 
 for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w "%{http_code} " -X POST https://<app>.vercel.app/api/feedback -H 'content-type: application/json' -d '{}'; done
 ```
 
-## 4. Vercel
+### 4. Vercel
 
 Import the GitHub repo **twice** at vercel.com/new. Leave the build settings at their defaults; Vercel detects Next.js and Bun on its own.
 
@@ -149,23 +196,13 @@ Import the GitHub repo **twice** at vercel.com/new. Leave the build settings at 
 
 `NEXT_PUBLIC_*` values are built into the page at build time. After changing one, redeploy.
 
-## 5. Privy
+### 5. Privy
 
 In the Privy dashboard, add the app's Vercel URL (for example `https://vouchbook.vercel.app`) to the app's allowed origins. X sign-in will not work from that origin until you do. The exact menu name is not verified.
 
-## 6. Check it end to end
+### 6. Check it end to end
 
 1. Open the Vercel URL. Markets load, and odds update live without a refresh, which means the WebSocket works.
 2. Sign in with X. Open `/create` with one of your own posts and submit it.
 3. Approve it at `/admin`. Within about 15 seconds the keeper opens it; check `journalctl -u vouchbook@keeper`.
 4. Place a pre-market order. It appears in Activity, which shows the indexer and projector are running.
-
-## Fallback: no Oracle account
-
-Run everything on the laptop as in local dev, and expose only the API with a Cloudflare quick tunnel:
-
-```bash
-cloudflared tunnel --url http://localhost:4000
-```
-
-It needs no account. Per Cloudflare's docs, a quick tunnel is for testing only: no uptime guarantee, 200 in-flight requests, and a new random hostname every time it starts. Each restart means updating the two Vercel API variables and redeploying, and the site is down whenever the laptop sleeps.
