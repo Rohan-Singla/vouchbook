@@ -153,16 +153,31 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, m
 
   // The program derives the outcome from `observed`; the vault is resolved from that next tick
   // (or right below), never from a second price read.
-  const observed = priceFromNumber(obs.obs.value);
-  await resolverRegistry.methods
-    .recordResolution({
-      observed: priceToChain(observed),
-      observedAt: new BN(deadline),
-      evidenceHash: Array.from(obs.obs.evidenceHash),
-      evidenceUri: obs.obs.evidenceUrl,
-    })
-    .accounts({ config: configPda(), take: takePda(id), resolver: resolver.publicKey })
-    .rpc();
+  let observed: ReturnType<typeof priceFromNumber>;
+  try {
+    observed = priceFromNumber(obs.obs.value);
+    await resolverRegistry.methods
+      .recordResolution({
+        observed: priceToChain(observed),
+        observedAt: new BN(deadline),
+        evidenceHash: Array.from(obs.obs.evidenceHash),
+        evidenceUri: obs.obs.evidenceUrl,
+      })
+      .accounts({ config: configPda(), take: takePda(id), resolver: resolver.publicKey })
+      .rpc();
+  } catch (e) {
+    // A value the registry refuses (a zero price, an over-long evidence link) would otherwise
+    // retry every tick forever, so it ends in the same void as a missing price.
+    if (now > deadline + (source === "coingecko-fear-greed" ? MAX_WAIT_FEAR_GREED_SECS : MAX_WAIT_SECS)) {
+      await curatorRegistry.methods
+        .closeWithoutOutcome({ void: {} })
+        .accounts({ take: takePda(id), curator: curator.publicKey })
+        .rpc();
+      log(id, `void: could not record ${obs.obs.value}: ${errMsg(e)}`);
+      return;
+    }
+    throw e;
+  }
   log(id, `recorded ${formatPrice(observed)} vs ${formatPrice(priceFromChain(take.threshold))}`);
 
   const recorded = await resolverRegistry.account.take.fetch(takePda(id));

@@ -113,10 +113,14 @@ export async function poolInfo(network: string, pool: string) {
 // ---------- the other market types ----------
 
 const MAIN = "https://pro-api.coingecko.com/api/v3";
-// Evidence links point at the public API, so anyone can open them without a key.
+// Evidence links point at the public API where it serves the endpoint without a key. Fear & Greed
+// is Pro-only on both hosts (checked: the public host answers error_code 10005), so it keeps MAIN.
 const PUBLIC_MAIN = "https://api.coingecko.com/api/v3";
-// Candle pages that end before now never change, so a retry does not fetch them again.
+// Candle pages that end before now never change, so a retry does not fetch them again. Entries
+// are dropped once the take's observation succeeds.
 const pageCache = new Map<string, string>();
+// The index updates once a day, so one read per 15 minutes is plenty while a market waits on it.
+let fngCache: { at: number; raw: string } | null = null;
 const sha = (s: string) => new Uint8Array(createHash("sha256").update(s).digest());
 
 async function getMain(path: string) {
@@ -143,6 +147,7 @@ export type TakeObserveResult = { ok: true; obs: TakeObservation } | { ok: false
 export async function observeExtreme(network: string, pool: string, fromTs: number, deadlineTs: number, which: "high" | "low"): Promise<TakeObserveResult> {
   const key = process.env.COINGECKO_API_KEY;
   const bodies: string[] = [];
+  const pagePaths: string[] = [];
   let extreme: number | null = null;
   let before = deadlineTs;
   let lastPath = "";
@@ -160,6 +165,7 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
       if (before < Date.now() / 1000 - 120) pageCache.set(lastPath, raw);
     }
     bodies.push(raw);
+    pagePaths.push(lastPath);
     const rows: number[][] = JSON.parse(raw)?.data?.attributes?.ohlcv_list ?? [];
     if (!rows.length) break;
     for (const r of rows) {
@@ -173,6 +179,7 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
     before = Math.min(...rows.map((r) => r[0]));
   }
   if (extreme === null) return { ok: false, reason: "no trades between the end of the pre-market and the deadline" };
+  for (const p of pagePaths) pageCache.delete(p);
   const rawBody = bodies.join("\n");
   // The evidence link is the page holding the deciding candle; the hash covers every page read.
   return { ok: true, obs: { value: extreme, evidenceUrl: PUBLIC_BASE + decidingPath, evidenceHash: sha(rawBody), rawBody } };
@@ -181,22 +188,24 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
 /** CoinGecko's Fear and Greed index for the UTC day that ends at `deadlineTs`. Published the next morning. */
 export async function observeFearGreed(deadlineTs: number): Promise<TakeObserveResult> {
   const path = `/global/fear_and_greed_chart?days=30`;
-  const raw = await getMain(path);
+  if (!fngCache || Date.now() - fngCache.at > 15 * 60_000) fngCache = { at: Date.now(), raw: await getMain(path) };
+  const raw = fngCache.raw;
   const day = (deadlineTs - 86400) * 1000;
   const point = (JSON.parse(raw)?.fear_and_greed as [number, number, string][] | undefined)?.find((p) => p[0] === day);
   if (!point) return { ok: false, reason: `the index for ${new Date(day).toISOString().slice(0, 10)} is not published yet` };
-  return { ok: true, obs: { value: point[1], evidenceUrl: PUBLIC_MAIN + path, evidenceHash: sha(raw), rawBody: raw } };
+  return { ok: true, obs: { value: point[1], evidenceUrl: MAIN + path, evidenceHash: sha(raw), rawBody: raw } };
 }
 
-/** A coin's USD price at `ts`: the last CoinGecko point at or before it, at most 15 minutes old. */
+/** A coin's USD price at `ts`: the first CoinGecko point at or after it, at most 65 minutes later. */
 async function coinPriceAt(id: string, ts: number) {
   // For a past window CoinGecko returns hourly points (checked: a 70-minute range three days back
-  // came back with one point), so the last point at or before `ts` can be up to an hour old.
-  const path = `/coins/${id}/market_chart/range?vs_currency=usd&from=${ts - 7200}&to=${ts + 600}`;
+  // came back with one point). Taking the first point at or after `ts`, never one before it, means
+  // no one can place a pre-market order already knowing part of the race.
+  const path = `/coins/${id}/market_chart/range?vs_currency=usd&from=${ts - 600}&to=${ts + 4200}`;
   const raw = await getMain(path);
   const points = (JSON.parse(raw)?.prices as [number, number][] | undefined) ?? [];
-  const before = points.filter((p) => p[0] <= ts * 1000 && p[0] >= (ts - 3900) * 1000).sort((a, b) => b[0] - a[0])[0];
-  return { price: before?.[1] ?? null, raw, path };
+  const after = points.filter((p) => p[0] >= ts * 1000 && p[0] <= (ts + 3900) * 1000).sort((a, b) => a[0] - b[0])[0];
+  return { price: after?.[1] ?? null, raw, path };
 }
 
 /**

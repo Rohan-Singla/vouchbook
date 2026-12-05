@@ -17,6 +17,11 @@ export function usdPair(a: Price, b: Price): [string, string] {
   return usd(a) === usd(b) ? [`$${formatPrice(a)}`, `$${formatPrice(b)}`] : [usd(a), usd(b)];
 }
 
+/** A resolved value, shown in full wherever rounding would put it on one of the market's lines. */
+export function usdObserved(observed: Price, ...lines: (Price | null | undefined)[]): string {
+  return lines.some((l) => l && usd(l) === usd(observed)) ? `$${formatPrice(observed)}` : usd(observed);
+}
+
 export function usdNum(n: number): string {
   if (!Number.isFinite(n)) return "n/a";
   if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;

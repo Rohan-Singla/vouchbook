@@ -76,8 +76,13 @@ export function validateTake(i: OpenTakeInput, now = Math.floor(Date.now() / 100
     if (Buffer.byteLength(value) > max) throw new Error(`${name} is ${Buffer.byteLength(value)} bytes; the registry allows ${max}`);
   }
   if (usesPool(kind)) {
-    const evidenceUrl = publicEvidenceUrl(i.network, i.pool, i.deadlineTs, i.windowSecs);
+    // Hit markets record a 1000-candle page as evidence, whose limit has more digits.
+    let evidenceUrl = publicEvidenceUrl(i.network, i.pool, i.deadlineTs, i.windowSecs);
+    if (kind === "hit-high" || kind === "hit-low") evidenceUrl = evidenceUrl.replace(/limit=\d+/, "limit=1000");
     if (evidenceUrl.length > 200) throw new Error(`evidence URL would be ${evidenceUrl.length} bytes; the registry allows 200`);
+  }
+  if ((kind === "fear-greed" || kind === "outperform") && !process.env.COINGECKO_API_KEY) {
+    throw new Error("this market type is observed through the CoinGecko Pro API, so the keeper needs COINGECKO_API_KEY");
   }
   if (kind === "fear-greed") {
     // The index is one value per UTC day, so the market ends when a day does.

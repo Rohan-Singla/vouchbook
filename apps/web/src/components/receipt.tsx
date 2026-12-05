@@ -2,7 +2,7 @@
 import { claimText, valueText } from "@/lib/market-text";
 import { useState } from "react";
 import { bytesToHex } from "@noble/hashes/utils";
-import { fullTime, musdc, usdPair } from "@/lib/format";
+import { fullTime, musdc, usdObserved } from "@/lib/format";
 import type { Take } from "@/lib/takes";
 
 /** The permanent record of a settled take: what was called, what happened, and the evidence. */
@@ -11,7 +11,7 @@ export function Receipt({ take }: { take: Take }) {
   const right = r.outcome === take.creatorSide;
   // A near-tie must not read as "settled at $67.5 against $67.5".
   const priced = take.kind !== "fear-greed" && take.kind !== "outperform";
-  const shown = priced ? usdPair(take.threshold, r.observed)[1] : valueText(take, r.observed);
+  const shown = priced ? usdObserved(r.observed, take.threshold, take.upper) : valueText(take, r.observed);
   const [copied, setCopied] = useState(false);
 
   const url = typeof window !== "undefined" ? `${window.location.origin}/take/${take.id}` : "";

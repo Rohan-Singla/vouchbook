@@ -3,7 +3,7 @@ import { claimText, valueText } from "@/lib/market-text";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { fetchTake } from "@/lib/takes";
-import { usd, usdPair, utc } from "@/lib/format";
+import { usd, usdObserved, utc } from "@/lib/format";
 
 export const alt = "A market on Vouchbook";
 export const size = { width: 1200, height: 630 };
@@ -44,7 +44,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
                 {claimText(take)} · {utc(take.deadlineTs)}
               </span>
             )}
-            {take && <span>{right === null ? `${pot.toFixed(0)} mUSDC volume · back or fade` : `resolved at ${take.kind === "fear-greed" || take.kind === "outperform" ? valueText(take, take.resolution!.observed) : usdPair(take.threshold, take.resolution!.observed)[1]}`}</span>}
+            {take && <span>{right === null ? `${pot.toFixed(0)} mUSDC volume · back or fade` : `resolved at ${take.kind === "fear-greed" || take.kind === "outperform" ? valueText(take, take.resolution!.observed) : usdObserved(take.resolution!.observed, take.threshold, take.upper)}`}</span>}
           </div>
           {right !== null && (
             <div style={{ display: "flex", border: `4px solid ${right ? BACK : FADE}`, color: right ? BACK : FADE, padding: "10px 22px", fontSize: 34, letterSpacing: 4, transform: "rotate(-3deg)" }}>
