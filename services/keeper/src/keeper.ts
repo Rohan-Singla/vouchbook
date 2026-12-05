@@ -236,6 +236,8 @@ async function observeTake(take: TakeAccount, source: ReturnType<typeof sourceFr
 // only records the reviewer's decision, and this process opens the market.
 interface QueuedSubmission {
   id: string;
+  submitter: string | null;
+  by_creator: boolean;
   handle: string;
   post: string;
   quote: string;
@@ -308,6 +310,8 @@ async function openApproved() {
         // The creator's minimum; an opening auction that matches less is refunded.
         minTotal: s.min_total,
         minLiquidity: 50_000,
+        // Listed by the post's author (proven over X login): their wallet takes the creator's cut.
+        creatorWallet: s.by_creator && s.submitter ? s.submitter : undefined,
       });
       out(`submission ${s.id} listed as take #${t.id}: ${t.question}`);
       await pg()`UPDATE submissions SET status = 'listed', take_id = ${t.id}, error = NULL WHERE id = ${s.id}`;
