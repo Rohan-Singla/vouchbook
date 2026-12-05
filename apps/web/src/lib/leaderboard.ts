@@ -33,13 +33,14 @@ export function useLeaderboard(handle?: string) {
   const [data, setData] = useState<{ creators: CreatorScore[]; traders: TraderScore[]; creator: CreatorScore | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  // Every trade on any market is a live update; refetch at most once per few seconds of them.
+  // Every trade on any market is a live update. Refetch once per burst, after the API's 15s scores
+  // cache has turned over, so the refetch sees the change rather than the entry from before it.
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useLive("markets", () => {
     pending.current ??= setTimeout(() => {
       pending.current = null;
       setTick((t) => t + 1);
-    }, 5_000);
+    }, 16_000);
   });
   useEffect(() => () => clearTimeout(pending.current ?? undefined), []);
   useEffect(() => {

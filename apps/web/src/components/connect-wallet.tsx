@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { onWalletError, useWallet } from "@/lib/wallet";
 
 const Ctx = createContext<() => void>(() => {});
@@ -26,11 +26,22 @@ export function ConnectWalletProvider({ children }: { children: ReactNode }) {
     setOpen(true);
   }, []);
 
-  // A rejected or failed connection only reports through the adapter's error callback.
-  useEffect(() => onWalletError((e) => setError(e.message || "The wallet did not connect. Try again.")), []);
+  // A rejected or failed connection only reports through the adapter's error callback, which also
+  // carries signing and sending errors; only errors after a wallet was picked here are shown.
+  const picked = useRef(false);
+  useEffect(
+    () =>
+      onWalletError((e) => {
+        if (!picked.current) return;
+        picked.current = false;
+        setError(e.message || "The wallet did not connect. Try again.");
+      }),
+    [],
+  );
 
   // Close once a wallet is connected, whichever route got there.
   useEffect(() => {
+    if (w.kind) picked.current = false;
     if (open && w.kind) setOpen(false);
   }, [open, w.kind]);
   useEffect(() => {
@@ -62,7 +73,11 @@ export function ConnectWalletProvider({ children }: { children: ReactNode }) {
               {w.available.map((x) => (
                 <button
                   key={x.name}
-                  onClick={() => w.connect(x.name).catch((e: Error) => setError(e.message))}
+                  onClick={() => {
+                    setError(null);
+                    picked.current = true;
+                    w.connect(x.name).catch((e: Error) => setError(e.message));
+                  }}
                   className="flex w-full items-center gap-3 rounded-[8px] border border-rule px-3 py-2.5 text-sm text-paper hover:border-paper-3"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}

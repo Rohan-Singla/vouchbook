@@ -95,7 +95,7 @@ function claimable(m: MarketRow, p: any, premarketClosed: boolean): number {
   const total = Number(won === "yes" ? m.vault.yesTotal : m.vault.noTotal);
   // Same integer rule as the vault (and the SDK's betPayout); the product can pass 2^53.
   const fromPool =
-    !premarketClosed && stake > 0 && total > 0 ? Number((BigInt(m.vault.payoutPool) * BigInt(Math.trunc(stake))) / BigInt(Math.trunc(total))) : 0;
+    !premarketClosed && stake > 0 && total > 0 ? Number((BigInt(m.vault.payoutPool) * BigInt(won === "yes" ? p.premarket_yes : p.premarket_no)) / BigInt(won === "yes" ? m.vault.yesTotal : m.vault.noTotal)) : 0;
   return fromPool + Number(won === "yes" ? p.yes_shares : p.no_shares);
 }
 

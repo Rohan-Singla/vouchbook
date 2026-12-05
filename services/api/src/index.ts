@@ -127,7 +127,8 @@ async function subscribeLive(delay = 1000): Promise<void> {
   try {
     await client.subscribe(MARKETS_CHANNEL, relay);
     console.log("live updates on");
-    delay = 1000;
+    // Back to a short delay only if the subscription then holds; one that drops at once keeps backing off.
+    setTimeout(() => (delay = 1000), 30_000);
     client.onclose = (e) => retry(e?.message ?? "connection closed");
     // A reconnect does not restore subscriptions (seen with Valkey restarted under a running API),
     // so a reconnected client is replaced by a freshly subscribed one.

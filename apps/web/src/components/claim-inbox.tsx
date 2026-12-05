@@ -5,12 +5,19 @@ import { claimAll, claimsFor, sendClaim, type Claim } from "@/lib/claims";
 import { musdc, shortTime, usd } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { fetchPositions } from "@/lib/position";
-import { fetchTakes, questionOf } from "@/lib/takes";
+import { fetchTakes, questionOf, type Take } from "@/lib/takes";
 import { useWallet } from "@/lib/wallet";
 
 const CLOSED = ["resolved", "refunded", "cancelled", "void"];
 const SEEN_KEY = "vouch-claims-seen";
 const keyOf = (c: Claim) => `${c.take.id}:${c.kind}`;
+
+/** No later on-chain step can create a new payout on this market (see claimsFor). */
+function isFinal(t: Take): boolean {
+  if (t.phase === "void") return t.vault.voided;
+  if (t.phase === "refunded" || t.phase === "cancelled") return Date.now() / 1000 >= t.commitEndTs;
+  return t.vault.settled && (!t.market || t.market.resolved);
+}
 
 // Which payouts this browser has already announced, so a reload does not pop them up again.
 function readSeen(): Set<string> {
@@ -48,7 +55,7 @@ export function ClaimInbox() {
   const again = useRef(false);
   const current = useRef(ownerKey);
   current.current = ownerKey;
-  // Closed markets where this wallet held nothing at the last check: their updates cannot pay it.
+  // Final markets that owed this wallet nothing at the last check: their updates cannot pay it.
   const knownClosed = useRef(new Set<number>());
   const ref = useRef<HTMLDivElement>(null);
 
@@ -67,14 +74,11 @@ export function ClaimInbox() {
         const due = closed.flatMap((t) => (positions.get(t.id) ? claimsFor(t, positions.get(t.id)!) : [])).filter((c) => c.amount > 0);
         // The wallet changed while this ran: its result belongs to the old wallet.
         if (current.current !== ownerKey) return;
-        // A market can still create a payout until it settles or is voided, so only one where this
-        // wallet holds nothing at all is safe to ignore on later updates.
-        knownClosed.current = new Set(
-          closed.filter((t) => {
-            const p = positions.get(t.id);
-            return !p || p.backStake + p.fadeStake + p.backShares + p.fadeShares === 0;
-          }).map((t) => t.id),
-        );
+        // A market can still create a payout until it is final (settled, voided, refund open). Once
+        // it is final and owes this wallet nothing (it lost, or already claimed), updates on it can
+        // be ignored; a losing stake never reaches zero, so holdings alone cannot decide this.
+        const owed = new Set(due.map((c) => c.take.id));
+        knownClosed.current = new Set(closed.filter((t) => isFinal(t) && !owed.has(t.id)).map((t) => t.id));
         setClaims(due);
         const seen = readSeen();
         const unseen = due.filter((c) => !seen.has(`${ownerKey}:${keyOf(c)}`));
@@ -102,7 +106,7 @@ export function ClaimInbox() {
   }, [check]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A market resolving, refunding or voiding is what creates a payout; check right after one does.
-  // Updates for closed markets this wallet holds nothing in (someone else claiming) are ignored.
+  // Updates for final markets that owe this wallet nothing (someone else claiming) are ignored.
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useLive(owner ? "markets" : null, (m) => {
     const { status, takeId } = m as { status?: string; takeId?: number };

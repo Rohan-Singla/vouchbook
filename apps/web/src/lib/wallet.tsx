@@ -68,7 +68,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   return (
     <ConnectionProvider endpoint={RPC_URL} config={{ commitment: "confirmed", wsEndpoint: WS_URL }}>
       {/* Empty list: Wallet Standard wallets register themselves. */}
-      <AdapterProvider wallets={[]} autoConnect localStorageKey="vouch-wallet" onError={(e) => walletErrors.forEach((f) => f(e))}>
+      <AdapterProvider wallets={[]} autoConnect localStorageKey="vouch-wallet" onError={(e) => {
+        console.error(e);
+        walletErrors.forEach((f) => f(e));
+      }}>
         <Inner>{children}</Inner>
       </AdapterProvider>
     </ConnectionProvider>

@@ -37,8 +37,11 @@ const MAX_WAIT_SECS = 6 * 3600;
 const MAX_WAIT_FEAR_GREED_SECS = 20 * 3600;
 const EVIDENCE_DIR = resolve(import.meta.dirname, "../evidence");
 // Identifies this process in keeper_jobs leases, so several keepers can run side by side, even on one
-// host. A restart frees what its dead predecessor on this host held (releaseDeadLeases).
-const OWNER = `${hostname()}:${process.pid}`;
+// host. A restart frees what its dead predecessor on this host held (releaseDeadLeases). Where
+// hostnames or pids repeat across machines (containers that are all pid 1, cloned VMs), set a unique
+// KEEPER_ID per keeper; the pid-based release is then skipped.
+const KEEPER_ID = process.env.KEEPER_ID;
+const OWNER = KEEPER_ID ?? `${hostname()}:${process.pid}`;
 // A lease is renewed only when the sequential tick reaches its market again, which can take a whole
 // tick of devnet transactions plus TICK_MS, so it needs a wide margin.
 const LEASE_SECS = 120;
@@ -361,6 +364,7 @@ async function openApproved() {
  * does not wait out LEASE_SECS on its own markets. Another host's leases are never touched.
  */
 async function releaseDeadLeases() {
+  if (KEEPER_ID) return;
   const host = `${hostname()}:`;
   const rows = await pg()`
     SELECT DISTINCT lease_owner FROM keeper_jobs

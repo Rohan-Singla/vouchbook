@@ -45,10 +45,8 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
   }, [ids]);
 
   const s = useMemo(() => (mine ? stats(mine) : null), [mine]);
-  const { data: board, error: boardError } = useLeaderboard(handle);
+  const { data: board, loading: pendingScore } = useLeaderboard(handle);
   const score = board?.creator ?? null;
-  // "…" only while the scores are loading; once the API answered (or failed), a missing score is n/a.
-  const pendingScore = !board && !boardError;
   const { profile: x, loaded: xLoaded } = useProfile(handle);
   const profile = x ?? posts?.find((p) => p.author.handle.toLowerCase() === handle.toLowerCase())?.author ?? null;
   const reach = posts && posts.length
