@@ -13,10 +13,12 @@
 // once an outcome exists. Every step is re-derived from chain state, so restarts are safe.
 
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { resolve } from "node:path";
 import { BN } from "@anchor-lang/core";
 import type { PublicKey } from "@solana/web3.js";
 import { betOddsBps, mapAnchorError, type BetVaultAccount, type MarketAccount } from "@pm-amm/sdk";
+import { pg } from "@backtake/db";
 import { formatPrice, priceFromNumber, sourceFromChain, MIN_LIVE_SECS_AT_LAUNCH, type MarketKind } from "@backtake/shared";
 import { curator, pmAmm, registry, resolver } from "./env";
 import { forgetPages, observe, observeExtreme, observeFearGreed, observeRelative, publicEvidenceUrl, type TakeObserveResult } from "./price-source";
@@ -34,7 +36,9 @@ const MAX_WAIT_SECS = 6 * 3600;
 // for these markets), so it stops at 20h.
 const MAX_WAIT_FEAR_GREED_SECS = 20 * 3600;
 const EVIDENCE_DIR = resolve(import.meta.dirname, "../evidence");
-const lastObserve = new Map<number, number>();
+// Identifies this process in keeper_jobs leases, so several keepers can run side by side.
+const OWNER = `${hostname()}:${process.pid}`;
+const LEASE_SECS = 120;
 
 const curatorRegistry = registry(curator);
 const resolverRegistry = registry(resolver);
@@ -74,16 +78,33 @@ async function tick() {
     const id = take.id.toNumber();
     const vault = vaults[i];
     const status = variant(take.status);
-    if (!vault || finished(status, vault)) continue;
+    if (!vault || finished(status, vault)) {
+      if (vault) await pg()`UPDATE keeper_jobs SET done = true WHERE take_id = ${id} AND NOT done`;
+      continue;
+    }
+    // Another keeper holding this market's lease is working on it; skip it this tick.
+    if (!(await lease(id))) continue;
     const market = vault.launched ? (marketBy.get(vault.market.toBase58()) ?? null) : null;
     try {
       if (status === "open") await stepOpen(id, take, vault, market, now);
       else if (status === "resolved") await stepResolved(id, take, vault, market);
       else if (status === "void") await stepVoid(id, take.betVault, vault, market, now);
+      await pg()`UPDATE keeper_jobs SET last_error = NULL, attempts = 0, lease_until = NULL WHERE take_id = ${id}`;
     } catch (e) {
       log(id, `${status} step failed: ${errMsg(e)}`);
+      await pg()`UPDATE keeper_jobs SET last_error = ${errMsg(e)}, attempts = attempts + 1, lease_until = NULL WHERE take_id = ${id}`;
     }
   }
+}
+
+/** Takes (or renews) this process's lease on a market's job row; false while another keeper holds it. */
+async function lease(id: number) {
+  const rows = await pg()`
+    INSERT INTO keeper_jobs (take_id, lease_owner, lease_until) VALUES (${id}, ${OWNER}, now() + make_interval(secs => ${LEASE_SECS}))
+    ON CONFLICT (take_id) DO UPDATE SET lease_owner = EXCLUDED.lease_owner, lease_until = EXCLUDED.lease_until, done = false
+    WHERE keeper_jobs.lease_until IS NULL OR keeper_jobs.lease_until < now() OR keeper_jobs.lease_owner = ${OWNER}
+    RETURNING take_id`;
+  return rows.length > 0;
 }
 
 async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, market: MarketAccount | null, now: number) {
@@ -128,8 +149,12 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, m
 
   // Back off to one price read a minute once a take has waited 10 minutes, so a thin pool waiting
   // for a trade does not eat the rate limit other takes need.
-  if (now > deadline + 600 && now - (lastObserve.get(id) ?? 0) < 60) return;
-  lastObserve.set(id, now);
+  if (now > deadline + 600) {
+    const [due] = await pg()`
+      UPDATE keeper_jobs SET last_observe_at = now() WHERE take_id = ${id}
+        AND (last_observe_at IS NULL OR last_observe_at < now() - interval '60 seconds') RETURNING 1`;
+    if (!due) return;
+  }
   // A network or parse error counts as "no price yet", so it still reaches the void path below.
   // CoinGecko's aggregated coin prices land a few minutes late; give them five.
   const source = sourceFromChain(take.priceSource);
@@ -180,7 +205,7 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, m
     }
     throw e;
   }
-  forgetPages(take.pool);
+  await forgetPages(take.pool);
   log(id, `recorded ${formatPrice(observed)} vs ${formatPrice(priceFromChain(take.threshold))}`);
 
   const recorded = await resolverRegistry.account.take.fetch(takePda(id));
@@ -237,11 +262,8 @@ async function stepVoid(id: number, betVault: PublicKey, vault: BetVaultAccount,
   log(id, "bet vault voided, every challenger can reclaim their stake");
 }
 
-// Approved submissions from the web app's review queue. The curator key stays here: the web app
+// Approved submissions from the review queue in Postgres. The curator key stays here: the API
 // only records the reviewer's decision, and this process opens the market.
-const QUEUE_URL = process.env.VOUCHBOOK_URL;
-const REVIEW_TOKEN = process.env.REVIEW_TOKEN;
-
 interface QueuedSubmission {
   id: string;
   handle: string;
@@ -250,26 +272,27 @@ interface QueuedSubmission {
   asset: string;
   network: string;
   pool: string;
-  kind?: MarketKind;
+  kind: MarketKind;
   above: string;
-  upper?: string;
+  upper: string | null;
   side: "yes" | "no";
-  deadlineTs: number;
-  challengeSecs: number;
-  windowSecs: number;
+  deadline_ts: string;
+  challenge_secs: number;
+  window_secs: number;
 }
 
+const INTERRUPTED = "the keeper stopped while opening this; check the markets list before approving it again";
+
 async function openApproved() {
-  if (!QUEUE_URL || !REVIEW_TOKEN) return;
-  const headers = { authorization: `Bearer ${REVIEW_TOKEN}`, "content-type": "application/json" };
-  const res = await fetch(`${QUEUE_URL}/api/review/queue`, { headers });
-  if (!res.ok) throw new Error(`review queue HTTP ${res.status}`);
-  const { submissions, cancels = [] } = (await res.json()) as { submissions: QueuedSubmission[]; cancels?: number[] };
-  for (const id of cancels) {
+  await pg()`INSERT INTO keeper_heartbeat (id, seen_at) VALUES (1, now()) ON CONFLICT (id) DO UPDATE SET seen_at = now()`;
+
+  const cancels = await pg()`SELECT take_id FROM market_cancels WHERE status = 'pending'`;
+  for (const { take_id } of cancels) {
+    const id = Number(take_id);
     // An admin pulled this market during its pre-market. The registry only allows Cancelled
     // before the pre-market ends; tick() then skips it, the vault never launches, and every
     // pre-market order can be refunded 1:1 once the pre-market is over.
-    let error: string | undefined;
+    let error: string | null = null;
     try {
       await curatorRegistry.methods
         .closeWithoutOutcome({ cancelled: {} })
@@ -277,20 +300,25 @@ async function openApproved() {
         .rpc();
       log(id, "cancelled by an admin; pre-market orders are refunded when the pre-market ends");
     } catch (e) {
-      // An earlier tick may have cancelled it and then failed to report back.
+      // An earlier tick may have cancelled it and then failed to record that.
       const now = await curatorRegistry.account.take.fetch(takePda(id)).catch(() => null);
       if (now && variant(now.status) === "cancelled") {
-        log(id, "already cancelled on chain; reporting it");
+        log(id, "already cancelled on chain; recording it");
       } else {
         error = errMsg(e);
         log(id, `cancel failed: ${error}`);
       }
     }
-    const sent = await fetch(`${QUEUE_URL}/api/review/result`, { method: "POST", headers, body: JSON.stringify({ cancelled: id, error }) }).catch(() => null);
-    if (!sent?.ok) log(id, `could not report the cancel back to the web app (HTTP ${sent?.status ?? "unreachable"}); retrying next tick`);
+    await pg()`UPDATE market_cancels SET status = ${error ? "failed" : "done"}, error = ${error} WHERE take_id = ${id} AND status = 'pending'`;
   }
-  for (const s of submissions) {
-    let result: { takeId: number } | { error: string };
+
+  // Claim before opening: the row leaves "approved" in the same statement that locks it, so a
+  // second keeper cannot pick it up, and a crash mid-open leaves it marked rather than re-opened.
+  const claimed = (await pg()`
+    UPDATE submissions SET status = 'failed', error = ${INTERRUPTED}
+    WHERE id IN (SELECT id FROM submissions WHERE status = 'approved' ORDER BY created_at LIMIT 5 FOR UPDATE SKIP LOCKED)
+    RETURNING *`) as QueuedSubmission[];
+  for (const s of claimed) {
     try {
       const t = await openTake({
         handle: s.handle,
@@ -301,25 +329,24 @@ async function openApproved() {
         pool: s.pool,
         kind: s.kind,
         above: s.above,
-        upper: s.upper,
-        deadlineTs: s.deadlineTs,
-        challengeSecs: s.challengeSecs,
-        windowSecs: s.windowSecs,
+        upper: s.upper ?? undefined,
+        deadlineTs: Number(s.deadline_ts),
+        challengeSecs: s.challenge_secs,
+        windowSecs: s.window_secs,
         side: s.side,
         minTotal: 2,
         minLiquidity: 50_000,
       });
       out(`submission ${s.id} listed as take #${t.id}: ${t.question}`);
-      result = { takeId: t.id };
+      await pg()`UPDATE submissions SET status = 'listed', take_id = ${t.id}, error = NULL WHERE id = ${s.id}`;
     } catch (e) {
       out(`submission ${s.id} failed to open: ${errMsg(e)}`);
-      result = { error: errMsg(e) };
+      await pg()`UPDATE submissions SET error = ${errMsg(e).slice(0, 300)} WHERE id = ${s.id}`;
     }
-    await fetch(`${QUEUE_URL}/api/review/result`, { method: "POST", headers, body: JSON.stringify({ id: s.id, ...result }) });
   }
 }
 
-out(`keeper up: curator ${curator.publicKey}, resolver ${resolver.publicKey}, tick ${TICK_MS}ms, review queue ${QUEUE_URL ? "on" : "off"}`);
+out(`keeper up: curator ${curator.publicKey}, resolver ${resolver.publicKey}, tick ${TICK_MS}ms, owner ${OWNER}`);
 for (;;) {
   try {
     await tick();

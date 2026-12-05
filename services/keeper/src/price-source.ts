@@ -5,6 +5,7 @@
 // the previous minute's close, since the price did not move. If there is no candle in the window
 // or in the 60 minutes before it, the observation is unavailable and the take is not resolved.
 
+import { cached, redis } from "@backtake/db";
 import { createHash } from "node:crypto";
 
 export interface Observation {
@@ -116,11 +117,12 @@ const MAIN = "https://pro-api.coingecko.com/api/v3";
 // Evidence links point at the public API where it serves the endpoint without a key. Fear & Greed
 // is Pro-only on both hosts (checked: the public host answers error_code 10005), so it keeps MAIN.
 const PUBLIC_MAIN = "https://api.coingecko.com/api/v3";
-// Candle pages that ended over an hour ago are settled, so a retry does not fetch them again.
-// The keeper drops a pool's pages once its result is recorded (forgetPages).
-const pageCache = new Map<string, string>();
-// The index updates once a day, so one read per 15 minutes is plenty while a market waits on it.
-let fngCache: { at: number; raw: string } | null = null;
+// Candle pages that ended over an hour ago are settled, so a retry does not fetch them again. They
+// live in Valkey (shared by every keeper, kept across restarts) with a set per pool, so the keeper
+// can drop a pool's pages once its result is recorded (forgetPages). A day's TTL bounds the rest.
+const PAGE_TTL_SECS = 86400;
+const pageKey = (path: string) => `keeper:page:${path}`;
+const poolPagesKey = (pool: string) => `keeper:pages:${pool}`;
 const sha = (s: string) => new Uint8Array(createHash("sha256").update(s).digest());
 
 async function getMain(path: string) {
@@ -132,8 +134,9 @@ async function getMain(path: string) {
   return raw;
 }
 
-export function forgetPages(pool: string) {
-  for (const p of pageCache.keys()) if (p.includes(`/pools/${pool}/`)) pageCache.delete(p);
+export async function forgetPages(pool: string) {
+  const keys = await redis().smembers(poolPagesKey(pool));
+  if (keys.length) await redis().del(...keys, poolPagesKey(pool));
 }
 
 export interface TakeObservation {
@@ -159,13 +162,17 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
   const pages = Math.ceil((deadlineTs - fromTs) / 60_000) + 1;
   for (let page = 0; page < pages && before > fromTs; page++) {
     lastPath = `/networks/${network}/pools/${pool}/ohlcv/minute?aggregate=1&currency=usd&token=base&limit=1000&before_timestamp=${before}`;
-    let raw = pageCache.get(lastPath);
-    if (raw === undefined) {
+    let raw = await redis().get(pageKey(lastPath));
+    if (raw === null) {
       const url = key ? `${MAIN}/onchain${lastPath}` : PUBLIC_BASE + lastPath;
       const res = await fetch(url, { headers: key ? { "x-cg-pro-api-key": key } : {} });
       raw = await res.text();
       if (!res.ok) return { ok: false, reason: `HTTP ${res.status} from price source` };
-      if (before < Date.now() / 1000 - 3600 && JSON.parse(raw)?.data?.attributes?.ohlcv_list?.length) pageCache.set(lastPath, raw);
+      if (before < Date.now() / 1000 - 3600 && JSON.parse(raw)?.data?.attributes?.ohlcv_list?.length) {
+        await redis().set(pageKey(lastPath), raw, "EX", PAGE_TTL_SECS);
+        await redis().sadd(poolPagesKey(pool), pageKey(lastPath));
+        await redis().expire(poolPagesKey(pool), PAGE_TTL_SECS);
+      }
     }
     bodies.push(raw);
     const rows: number[][] = JSON.parse(raw)?.data?.attributes?.ohlcv_list ?? [];
@@ -189,8 +196,8 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
 /** CoinGecko's Fear and Greed index for the UTC day that ends at `deadlineTs`. Published the next morning. */
 export async function observeFearGreed(deadlineTs: number): Promise<TakeObserveResult> {
   const path = `/global/fear_and_greed_chart?days=30`;
-  if (!fngCache || Date.now() - fngCache.at > 15 * 60_000) fngCache = { at: Date.now(), raw: await getMain(path) };
-  const raw = fngCache.raw;
+  // The index updates once a day, so one read per 15 minutes is plenty while a market waits on it.
+  const raw = await cached(`keeper:fng`, 900, () => getMain(path));
   const day = (deadlineTs - 86400) * 1000;
   const point = (JSON.parse(raw)?.fear_and_greed as [number, number, string][] | undefined)?.find((p) => p[0] === day);
   if (!point) return { ok: false, reason: `the index for ${new Date(day).toISOString().slice(0, 10)} is not published yet` };

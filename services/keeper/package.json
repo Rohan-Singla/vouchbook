@@ -14,7 +14,8 @@
     "@backtake/shared": "workspace:*",
     "@pm-amm/sdk": "0.2.0",
     "@solana/spl-token": "^0.4.13",
-    "@solana/web3.js": "^1.98.4"
+    "@solana/web3.js": "^1.98.4",
+    "@backtake/db": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
