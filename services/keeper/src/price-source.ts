@@ -116,8 +116,8 @@ const MAIN = "https://pro-api.coingecko.com/api/v3";
 // Evidence links point at the public API where it serves the endpoint without a key. Fear & Greed
 // is Pro-only on both hosts (checked: the public host answers error_code 10005), so it keeps MAIN.
 const PUBLIC_MAIN = "https://api.coingecko.com/api/v3";
-// Candle pages that end before now never change, so a retry does not fetch them again. Entries
-// are dropped once the take's observation succeeds.
+// Candle pages that ended over an hour ago are settled, so a retry does not fetch them again.
+// The keeper drops a pool's pages once its result is recorded (forgetPages).
 const pageCache = new Map<string, string>();
 // The index updates once a day, so one read per 15 minutes is plenty while a market waits on it.
 let fngCache: { at: number; raw: string } | null = null;
@@ -130,6 +130,10 @@ async function getMain(path: string) {
   const raw = await res.text();
   if (!res.ok) throw new Error(`HTTP ${res.status} from ${path.split("?")[0]}`);
   return raw;
+}
+
+export function forgetPages(pool: string) {
+  for (const p of pageCache.keys()) if (p.includes(`/pools/${pool}/`)) pageCache.delete(p);
 }
 
 export interface TakeObservation {
@@ -147,7 +151,6 @@ export type TakeObserveResult = { ok: true; obs: TakeObservation } | { ok: false
 export async function observeExtreme(network: string, pool: string, fromTs: number, deadlineTs: number, which: "high" | "low"): Promise<TakeObserveResult> {
   const key = process.env.COINGECKO_API_KEY;
   const bodies: string[] = [];
-  const pagePaths: string[] = [];
   let extreme: number | null = null;
   let before = deadlineTs;
   let lastPath = "";
@@ -162,10 +165,9 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
       const res = await fetch(url, { headers: key ? { "x-cg-pro-api-key": key } : {} });
       raw = await res.text();
       if (!res.ok) return { ok: false, reason: `HTTP ${res.status} from price source` };
-      if (before < Date.now() / 1000 - 120) pageCache.set(lastPath, raw);
+      if (before < Date.now() / 1000 - 3600 && JSON.parse(raw)?.data?.attributes?.ohlcv_list?.length) pageCache.set(lastPath, raw);
     }
     bodies.push(raw);
-    pagePaths.push(lastPath);
     const rows: number[][] = JSON.parse(raw)?.data?.attributes?.ohlcv_list ?? [];
     if (!rows.length) break;
     for (const r of rows) {
@@ -179,7 +181,6 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
     before = Math.min(...rows.map((r) => r[0]));
   }
   if (extreme === null) return { ok: false, reason: "no trades between the end of the pre-market and the deadline" };
-  for (const p of pagePaths) pageCache.delete(p);
   const rawBody = bodies.join("\n");
   // The evidence link is the page holding the deciding candle; the hash covers every page read.
   return { ok: true, obs: { value: extreme, evidenceUrl: PUBLIC_BASE + decidingPath, evidenceHash: sha(rawBody), rawBody } };

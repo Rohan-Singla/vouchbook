@@ -5,6 +5,7 @@ import { PublicKey } from "@solana/web3.js";
 import { KIND_LABEL, MIN_LIVE_SECS_AT_LAUNCH, usesPool, type MarketKind } from "@backtake/shared";
 import { submissionQuestion } from "@/lib/submission-text";
 import { connection, explorer, registryReader } from "@/lib/chain";
+import { valueText } from "@/lib/market-text";
 import { ago, countdown, fullTime, musdc, shortAddr, shortTime, usd, usdNum } from "@/lib/format";
 import { questionOf, type Take } from "@/lib/takes";
 import { useNow, useTakes } from "@/lib/use-takes";
@@ -735,7 +736,7 @@ function MarketsTable({ takes, now, mod, moderate }: { takes: Take[] | null; now
               <td className="num py-3 text-right">
                 {t.resolution ? (
                   <span className={t.resolution.outcome === t.creatorSide ? "text-back" : "text-fade"}>
-                    {t.resolution.outcome === "yes" ? "Yes" : "No"} at {usd(t.resolution.observed)}
+                    {t.resolution.outcome === "yes" ? "Yes" : "No"} at {valueText(t, t.resolution.observed)}
                   </span>
                 ) : (
                   <span className="text-paper-3">n/a</span>

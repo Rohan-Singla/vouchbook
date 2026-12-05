@@ -19,7 +19,7 @@ import type { PublicKey } from "@solana/web3.js";
 import { betOddsBps, mapAnchorError, type BetVaultAccount, type MarketAccount } from "@pm-amm/sdk";
 import { formatPrice, priceFromNumber, sourceFromChain, MIN_LIVE_SECS_AT_LAUNCH, type MarketKind } from "@backtake/shared";
 import { curator, pmAmm, registry, resolver } from "./env";
-import { observe, observeExtreme, observeFearGreed, observeRelative, publicEvidenceUrl, type TakeObserveResult } from "./price-source";
+import { forgetPages, observe, observeExtreme, observeFearGreed, observeRelative, publicEvidenceUrl, type TakeObserveResult } from "./price-source";
 import { openTake } from "./open-take";
 import { allTakes, configPda, priceFromChain, priceToChain, takePda, variant } from "./registry";
 
@@ -167,8 +167,10 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, m
       .rpc();
   } catch (e) {
     // A value the registry refuses (a zero price, an over-long evidence link) would otherwise
-    // retry every tick forever, so it ends in the same void as a missing price.
-    if (now > deadline + (source === "coingecko-fear-greed" ? MAX_WAIT_FEAR_GREED_SECS : MAX_WAIT_SECS)) {
+    // retry every tick forever, so it ends in the same void as a missing price. RPC trouble has
+    // no program error code and is retried, however late.
+    const refused = observed! === undefined || (e as { error?: { errorCode?: unknown } }).error?.errorCode !== undefined;
+    if (refused && now > deadline + (source === "coingecko-fear-greed" ? MAX_WAIT_FEAR_GREED_SECS : MAX_WAIT_SECS)) {
       await curatorRegistry.methods
         .closeWithoutOutcome({ void: {} })
         .accounts({ take: takePda(id), curator: curator.publicKey })
@@ -178,6 +180,7 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, m
     }
     throw e;
   }
+  forgetPages(take.pool);
   log(id, `recorded ${formatPrice(observed)} vs ${formatPrice(priceFromChain(take.threshold))}`);
 
   const recorded = await resolverRegistry.account.take.fetch(takePda(id));

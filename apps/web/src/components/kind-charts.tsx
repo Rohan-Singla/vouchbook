@@ -49,7 +49,7 @@ export function RelativePanel({ take }: { take: Take }) {
   const sym = relativeSymbols(take.asset);
   const [coins, setCoins] = useState<{ id: string; changePct: number | null }[] | null>(null);
   useEffect(() => {
-    fetch(`/api/relative?ids=${a},${b}&from=${take.commitEndTs}`)
+    fetch(`/api/relative?ids=${a},${b}&from=${take.commitEndTs}&to=${take.deadlineTs}`)
       .then((r) => (r.ok ? r.json() : { coins: [] }))
       .then((x) => setCoins(x.coins))
       .catch(() => setCoins([]));
