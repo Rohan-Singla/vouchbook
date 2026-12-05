@@ -493,6 +493,22 @@
         "variants": [
           {
             "name": "Above"
+          },
+          {
+            "name": "Below"
+          },
+          {
+            "name": "Between",
+            "fields": [
+              {
+                "name": "upper",
+                "type": {
+                  "defined": {
+                    "name": "Price"
+                  }
+                }
+              }
+            ]
           }
         ]
       }
@@ -566,6 +582,18 @@
         "variants": [
           {
             "name": "CoinGeckoOnchainOhlcv"
+          },
+          {
+            "name": "CoinGeckoFearGreed"
+          },
+          {
+            "name": "CoinGeckoRelative"
+          },
+          {
+            "name": "CoinGeckoOnchainHigh"
+          },
+          {
+            "name": "CoinGeckoOnchainLow"
           }
         ]
       }

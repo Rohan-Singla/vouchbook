@@ -499,6 +499,22 @@ export type TakeRegistry = {
         "variants": [
           {
             "name": "above"
+          },
+          {
+            "name": "below"
+          },
+          {
+            "name": "between",
+            "fields": [
+              {
+                "name": "upper",
+                "type": {
+                  "defined": {
+                    "name": "price"
+                  }
+                }
+              }
+            ]
           }
         ]
       }
@@ -572,6 +588,18 @@ export type TakeRegistry = {
         "variants": [
           {
             "name": "coinGeckoOnchainOhlcv"
+          },
+          {
+            "name": "coinGeckoFearGreed"
+          },
+          {
+            "name": "coinGeckoRelative"
+          },
+          {
+            "name": "coinGeckoOnchainHigh"
+          },
+          {
+            "name": "coinGeckoOnchainLow"
           }
         ]
       }

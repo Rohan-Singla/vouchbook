@@ -47,6 +47,9 @@ pub mod take_registry {
         require!(args.pool.len() <= MAX_POOL, RegistryError::FieldTooLong);
         require!(args.quote.len() <= MAX_QUOTE, RegistryError::FieldTooLong);
         require!(args.threshold.mantissa > 0, RegistryError::InvalidTerms);
+        if let Comparator::Between { upper } = args.comparator {
+            require!(upper.gt(&args.threshold)?, RegistryError::InvalidTerms);
+        }
         require!(args.observation_window_secs > 0, RegistryError::InvalidTerms);
 
         let now = Clock::get()?.unix_timestamp;
@@ -111,15 +114,7 @@ pub mod take_registry {
 
         // The outcome is derived here from the recorded observation, so the resolver cannot
         // record a price and an outcome that disagree with the published rule.
-        let outcome = match take.comparator {
-            Comparator::Above => {
-                if args.observed.gt(&take.threshold)? {
-                    Outcome::Yes
-                } else {
-                    Outcome::No
-                }
-            }
-        };
+        let outcome = if take.comparator.holds(&args.observed, &take.threshold)? { Outcome::Yes } else { Outcome::No };
 
         take.status = TakeStatus::Resolved;
         take.resolution = Some(Resolution {
@@ -332,13 +327,40 @@ pub enum Outcome {
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
 pub enum Comparator {
-    /// Strictly above the threshold at the deadline. "Touches" is a different contract.
+    /// Strictly above the threshold. With a high-water source this is "trades above X at any point".
     Above,
+    /// Strictly below the threshold. With a low-water source this is "trades below X at any point".
+    Below,
+    /// Strictly above the threshold and strictly below `upper`.
+    Between { upper: Price },
+}
+
+impl Comparator {
+    /// Whether the observed value makes the market resolve Yes.
+    pub fn holds(&self, observed: &Price, threshold: &Price) -> Result<bool> {
+        Ok(match self {
+            Comparator::Above => observed.gt(threshold)?,
+            Comparator::Below => threshold.gt(observed)?,
+            Comparator::Between { upper } => observed.gt(threshold)? && upper.gt(observed)?,
+        })
+    }
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Debug, InitSpace)]
 pub enum PriceSource {
+    /// `pool` is a pool address; the value is the mean of its 1-minute closes over the window.
     CoinGeckoOnchainOhlcv,
+    /// `pool` is "fear-and-greed"; the value is CoinGecko's Fear and Greed index for the UTC day
+    /// that ends at the deadline.
+    CoinGeckoFearGreed,
+    /// `pool` is "coinA,coinB" (CoinGecko coin ids); the value is A's price change divided by B's,
+    /// from the end of the pre-market to the deadline, so above 1 means A outperformed B.
+    CoinGeckoRelative,
+    /// `pool` is a pool address; the value is the highest 1-minute high from the end of the
+    /// pre-market to the deadline ("hits a price" markets).
+    CoinGeckoOnchainHigh,
+    /// `pool` is a pool address; the value is the lowest 1-minute low over the same span.
+    CoinGeckoOnchainLow,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
@@ -410,6 +432,20 @@ mod tests {
 
     fn p(mantissa: u64, expo: i8) -> Price {
         Price { mantissa, expo }
+    }
+
+    #[test]
+    fn comparators_follow_their_rules() {
+        let line = p(60, 0);
+        assert!(Comparator::Above.holds(&p(6001, -2), &line).unwrap());
+        assert!(!Comparator::Above.holds(&p(60, 0), &line).unwrap()); // exactly at the line is No
+        assert!(Comparator::Below.holds(&p(5999, -2), &line).unwrap());
+        assert!(!Comparator::Below.holds(&p(60, 0), &line).unwrap());
+        let range = Comparator::Between { upper: p(65, 0) };
+        assert!(range.holds(&p(62, 0), &line).unwrap());
+        assert!(!range.holds(&p(60, 0), &line).unwrap()); // both edges are outside
+        assert!(!range.holds(&p(65, 0), &line).unwrap());
+        assert!(!range.holds(&p(70, 0), &line).unwrap());
     }
 
     #[test]
