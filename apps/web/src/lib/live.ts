@@ -2,7 +2,8 @@
 import { useEffect, useRef } from "react";
 
 // Not a secret: where the API's WebSocket listens. Next's rewrites do not carry WebSockets.
-const WS_URL = process.env.NEXT_PUBLIC_API_WS_URL ?? "ws://localhost:4000/ws";
+// The localhost default is for development only; a production page never opens a socket to the visitor's machine.
+const WS_URL = process.env.NEXT_PUBLIC_API_WS_URL ?? (process.env.NODE_ENV === "development" ? "ws://localhost:4000/ws" : null);
 
 type Listener = (msg: unknown) => void;
 const listeners = new Map<string, Set<Listener>>();
@@ -11,7 +12,7 @@ let retry = 1000;
 
 /** One socket per tab, shared by every hook; reconnects with backoff and resubscribes. */
 function connect() {
-  if (socket || typeof window === "undefined") return;
+  if (socket || typeof window === "undefined" || !WS_URL) return;
   const ws = new WebSocket(WS_URL);
   socket = ws;
   ws.onopen = () => {

@@ -4,6 +4,13 @@ import type { NextConfig } from "next";
 // cookie reaches it and no API key or RPC URL ever ships in the page.
 const API_URL = process.env.API_URL ?? "http://localhost:4000";
 
+// A production build without these would ship localhost addresses: the browser would try to reach
+// the visitor's own machine (Chrome asks for permission) and the live site would have no backend.
+if (process.env.NODE_ENV === "production") {
+  const missing = ["API_URL", "NEXT_PUBLIC_API_WS_URL"].filter((k) => !process.env[k]);
+  if (missing.length) throw new Error(`set ${missing.join(", ")} before building for production`);
+}
+
 const nextConfig: NextConfig = {
   async rewrites() {
     return [
