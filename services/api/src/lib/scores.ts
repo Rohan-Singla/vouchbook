@@ -93,12 +93,26 @@ function claimable(m: MarketRow, p: any, premarketClosed: boolean): number {
   const won = outcomeOf(m)!;
   const stake = won === "yes" ? yesStake : noStake;
   const total = Number(won === "yes" ? m.vault.yesTotal : m.vault.noTotal);
-  const fromPool = !premarketClosed && stake > 0 && total > 0 ? Math.floor((Number(m.vault.payoutPool) * stake) / total) : 0;
+  // Same integer rule as the vault (and the SDK's betPayout); the product can pass 2^53.
+  const fromPool =
+    !premarketClosed && stake > 0 && total > 0 ? Number((BigInt(m.vault.payoutPool) * BigInt(Math.trunc(stake))) / BigInt(Math.trunc(total))) : 0;
   return fromPool + Number(won === "yes" ? p.yes_shares : p.no_shares);
 }
 
+/**
+ * Both score lists come from one results() pass: callers arriving while it runs share it, so a
+ * cache expiry under load costs one set of scans, not one per request.
+ */
+let inflight: ReturnType<typeof computeResults> | null = null;
+function results() {
+  inflight ??= computeResults().finally(() => {
+    inflight = null;
+  });
+  return inflight;
+}
+
 /** Per (market, wallet) results on finished markets, in mUSDC. */
-async function results() {
+async function computeResults() {
   const { markets, pos, flows } = await load();
   const byId = new Map(markets.map((m) => [Number(m.take_id), m]));
   const out: { m: MarketRow; wallet: string; side: "back" | "fade"; spent: number; net: number }[] = [];

@@ -71,6 +71,8 @@ function clientIpOf(req: Request, srv: Bun.Server<unknown>): string {
 
 const server = Bun.serve<{ topics: Set<string> }>({
   port: Number(process.env.PORT ?? 4000),
+  // Nothing the app sends is near this; a cap here also covers chunked bodies with no content-length.
+  maxRequestBodySize: 1024 * 1024,
   fetch(req, srv) {
     if (new URL(req.url).pathname === "/ws") {
       return srv.upgrade(req, { data: { topics: new Set() } }) ? undefined : new Response("upgrade failed", { status: 400 });
@@ -114,10 +116,13 @@ async function subscribeLive(delay = 1000): Promise<void> {
   const old = live;
   const client = (live = redisSubscriber());
   old?.close();
+  let retried = false;
   const retry = (why: string) => {
-    if (live !== client) return;
+    // onclose and onconnect can both fire for one client; it is replaced once.
+    if (live !== client || retried) return;
+    retried = true;
     console.error(`live updates unavailable (${why}); retrying in ${delay / 1000}s`);
-    setTimeout(() => subscribeLive(Math.min(delay * 2, 60_000)), delay);
+    setTimeout(() => live === client && subscribeLive(Math.min(delay * 2, 60_000)), delay);
   };
   try {
     await client.subscribe(MARKETS_CHANNEL, relay);

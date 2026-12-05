@@ -48,7 +48,7 @@ export function ClaimInbox() {
   const again = useRef(false);
   const current = useRef(ownerKey);
   current.current = ownerKey;
-  // Markets already closed at the last check: a live update for one of them cannot create a payout.
+  // Closed markets where this wallet held nothing at the last check: their updates cannot pay it.
   const knownClosed = useRef(new Set<number>());
   const ref = useRef<HTMLDivElement>(null);
 
@@ -67,7 +67,14 @@ export function ClaimInbox() {
         const due = closed.flatMap((t) => (positions.get(t.id) ? claimsFor(t, positions.get(t.id)!) : [])).filter((c) => c.amount > 0);
         // The wallet changed while this ran: its result belongs to the old wallet.
         if (current.current !== ownerKey) return;
-        knownClosed.current = new Set(closed.map((t) => t.id));
+        // A market can still create a payout until it settles or is voided, so only one where this
+        // wallet holds nothing at all is safe to ignore on later updates.
+        knownClosed.current = new Set(
+          closed.filter((t) => {
+            const p = positions.get(t.id);
+            return !p || p.backStake + p.fadeStake + p.backShares + p.fadeShares === 0;
+          }).map((t) => t.id),
+        );
         setClaims(due);
         const seen = readSeen();
         const unseen = due.filter((c) => !seen.has(`${ownerKey}:${keyOf(c)}`));
@@ -95,7 +102,7 @@ export function ClaimInbox() {
   }, [check]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A market resolving, refunding or voiding is what creates a payout; check right after one does.
-  // Updates for markets that were already closed (a claim changing a settled vault) are ignored.
+  // Updates for closed markets this wallet holds nothing in (someone else claiming) are ignored.
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   useLive(owner ? "markets" : null, (m) => {
     const { status, takeId } = m as { status?: string; takeId?: number };

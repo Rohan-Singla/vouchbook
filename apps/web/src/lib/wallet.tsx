@@ -48,6 +48,18 @@ export interface Wallet {
 const Ctx = createContext<Wallet | null>(null);
 
 /**
+ * Connection errors from browser wallets (a rejected popup, a locked wallet). select() returns at
+ * once and the adapter connects afterwards, so its errors only arrive here.
+ */
+const walletErrors = new Set<(e: Error) => void>();
+export function onWalletError(f: (e: Error) => void) {
+  walletErrors.add(f);
+  return () => {
+    walletErrors.delete(f);
+  };
+}
+
+/**
  * One wallet for the whole app. A connected browser wallet wins; otherwise the Privy embedded
  * wallet of the logged-in X user, funded with test money on first use. Logged out with no browser
  * wallet, there is no wallet and the UI offers to log in.
@@ -56,7 +68,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   return (
     <ConnectionProvider endpoint={RPC_URL} config={{ commitment: "confirmed", wsEndpoint: WS_URL }}>
       {/* Empty list: Wallet Standard wallets register themselves. */}
-      <AdapterProvider wallets={[]} autoConnect localStorageKey="vouch-wallet">
+      <AdapterProvider wallets={[]} autoConnect localStorageKey="vouch-wallet" onError={(e) => walletErrors.forEach((f) => f(e))}>
         <Inner>{children}</Inner>
       </AdapterProvider>
     </ConnectionProvider>

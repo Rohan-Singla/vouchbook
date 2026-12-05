@@ -36,12 +36,12 @@ const MAX_WAIT_SECS = 6 * 3600;
 // for these markets), so it stops at 20h.
 const MAX_WAIT_FEAR_GREED_SECS = 20 * 3600;
 const EVIDENCE_DIR = resolve(import.meta.dirname, "../evidence");
-// Identifies this keeper in keeper_jobs leases, so several keepers can run side by side. Stable across
-// restarts (not the pid), so a restarted keeper picks its own markets straight back up; give each
-// keeper on one host its own KEEPER_ID.
-const OWNER = process.env.KEEPER_ID ?? hostname();
-// Renewed every tick (TICK_MS, 15s by default), so a keeper that dies frees its markets within a minute.
-const LEASE_SECS = 60;
+// Identifies this process in keeper_jobs leases, so several keepers can run side by side, even on one
+// host. A restart frees what its dead predecessor on this host held (releaseDeadLeases).
+const OWNER = `${hostname()}:${process.pid}`;
+// A lease is renewed only when the sequential tick reaches its market again, which can take a whole
+// tick of devnet transactions plus TICK_MS, so it needs a wide margin.
+const LEASE_SECS = 120;
 
 const curatorRegistry = registry(curator);
 const resolverRegistry = registry(resolver);
@@ -356,7 +356,37 @@ async function openApproved() {
   }
 }
 
+/**
+ * Leases held by keepers on this host whose process is gone (a restart): released, so this keeper
+ * does not wait out LEASE_SECS on its own markets. Another host's leases are never touched.
+ */
+async function releaseDeadLeases() {
+  const host = `${hostname()}:`;
+  const rows = await pg()`
+    SELECT DISTINCT lease_owner FROM keeper_jobs
+    WHERE lease_until > now() AND (starts_with(lease_owner, ${host}) OR lease_owner = ${hostname()})`;
+  const dead = rows
+    .map((r: { lease_owner: string }) => r.lease_owner)
+    .filter((owner: string) => {
+      // A bare hostname is an owner from before leases carried the pid; nothing uses it any more.
+      if (owner === hostname()) return true;
+      const pid = Number(owner.slice(host.length));
+      if (!Number.isInteger(pid) || pid === process.pid) return false;
+      try {
+        process.kill(pid, 0);
+        return false;
+      } catch (e) {
+        return (e as NodeJS.ErrnoException).code === "ESRCH";
+      }
+    });
+  if (dead.length) {
+    await pg()`UPDATE keeper_jobs SET lease_until = NULL WHERE lease_owner IN ${pg()(dead)}`;
+    out(`released leases of stopped keepers: ${dead.join(", ")}`);
+  }
+}
+
 out(`keeper up: curator ${curator.publicKey}, resolver ${resolver.publicKey}, tick ${TICK_MS}ms, owner ${OWNER}`);
+await releaseDeadLeases().catch((e) => out(`could not release old leases: ${(e as Error).message}`));
 for (;;) {
   try {
     await tick();

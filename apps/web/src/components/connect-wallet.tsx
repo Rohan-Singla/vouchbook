@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { useWallet } from "@/lib/wallet";
+import { onWalletError, useWallet } from "@/lib/wallet";
 
 const Ctx = createContext<() => void>(() => {});
 
@@ -25,6 +25,9 @@ export function ConnectWalletProvider({ children }: { children: ReactNode }) {
     setError(null);
     setOpen(true);
   }, []);
+
+  // A rejected or failed connection only reports through the adapter's error callback.
+  useEffect(() => onWalletError((e) => setError(e.message || "The wallet did not connect. Try again.")), []);
 
   // Close once a wallet is connected, whichever route got there.
   useEffect(() => {

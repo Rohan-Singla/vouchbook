@@ -45,8 +45,10 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
   }, [ids]);
 
   const s = useMemo(() => (mine ? stats(mine) : null), [mine]);
-  const { data: board } = useLeaderboard(handle);
+  const { data: board, error: boardError } = useLeaderboard(handle);
   const score = board?.creator ?? null;
+  // "…" only while the scores are loading; once the API answered (or failed), a missing score is n/a.
+  const pendingScore = !board && !boardError;
   const { profile: x, loaded: xLoaded } = useProfile(handle);
   const profile = x ?? posts?.find((p) => p.author.handle.toLowerCase() === handle.toLowerCase())?.author ?? null;
   const reach = posts && posts.length
@@ -94,18 +96,18 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
           />
           <Tile
             k="Market confidence"
-            v={score?.avgConfidence != null ? `${Math.round(score.avgConfidence * 100)}%` : score ? "n/a" : "…"}
+            v={score?.avgConfidence != null ? `${Math.round(score.avgConfidence * 100)}%` : pendingScore ? "…" : "n/a"}
             hint="average chance the market gave them when trading opened"
           />
           <Tile
             k="Backers won"
-            v={score ? (score.backers.spent ? signed(score.backers.net) : "n/a") : "…"}
+            v={score?.backers.spent ? signed(score.backers.net) : pendingScore ? "…" : "n/a"}
             hint={score?.backers.spent ? `${score.backers.wallets} wallets paid in ${Math.round(score.backers.spent)} mUSDC` : "finished markets, orders and trades"}
             tone={score?.backers.spent ? (score.backers.net >= 0 ? "up" : "down") : undefined}
           />
           <Tile
             k="Faders won"
-            v={score ? (score.faders.spent ? signed(score.faders.net) : "n/a") : "…"}
+            v={score?.faders.spent ? signed(score.faders.net) : pendingScore ? "…" : "n/a"}
             hint={score?.faders.spent ? `${score.faders.wallets} wallets bet against them` : "the other side of the same markets"}
             tone={score?.faders.spent ? (score.faders.net >= 0 ? "up" : "down") : undefined}
           />

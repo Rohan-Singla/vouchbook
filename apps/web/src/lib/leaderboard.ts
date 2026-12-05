@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLive } from "./live";
 
 /** Mirrors CreatorScore in services/api/src/lib/scores.ts. */
@@ -33,7 +33,15 @@ export function useLeaderboard(handle?: string) {
   const [data, setData] = useState<{ creators: CreatorScore[]; traders: TraderScore[]; creator: CreatorScore | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  useLive("markets", () => setTick((t) => t + 1));
+  // Every trade on any market is a live update; refetch at most once per few seconds of them.
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useLive("markets", () => {
+    pending.current ??= setTimeout(() => {
+      pending.current = null;
+      setTick((t) => t + 1);
+    }, 5_000);
+  });
+  useEffect(() => () => clearTimeout(pending.current ?? undefined), []);
   useEffect(() => {
     let live = true;
     fetch(handle ? `/api/leaderboard?handle=${encodeURIComponent(handle)}` : "/api/leaderboard")
@@ -44,5 +52,5 @@ export function useLeaderboard(handle?: string) {
       live = false;
     };
   }, [handle, tick]);
-  return { data, error };
+  return { data, error, loading: !data && !error };
 }
