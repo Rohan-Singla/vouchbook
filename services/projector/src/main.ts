@@ -44,8 +44,9 @@ async function apply(e: ChainEvent): Promise<boolean> {
       const yes = e.side === "yes";
       switch (e.kind) {
         case "order":
-          if (yes) d.pmYes = e.usdc;
-          else d.pmNo = e.usdc;
+          // An opening-auction fill: a pre-market stake that also holds shares.
+          if (yes) (d.pmYes = e.usdc), (d.yes = e.shares);
+          else (d.pmNo = e.usdc), (d.no = e.shares);
           d.spent = e.usdc;
           break;
         case "buy":

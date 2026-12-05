@@ -29,10 +29,15 @@ export interface ChainEvent {
 /** `redeem`: a matched Yes and No pair swapped back for 1 mUSDC each (pm-AMM `redeem_pair`). */
 export type ChainEventKind = "order" | "buy" | "sell" | "redeem" | "claim" | "refund" | "launch" | "resolve" | "void";
 
-export const CHAIN_EVENTS_TOPIC = "chain.events";
+/** Server-side settings; a second deployment on the same infrastructure (the order-book branch) sets its own. */
+const serverEnv = (k: string) => (typeof process !== "undefined" ? process.env?.[k] : undefined);
+
+export const CHAIN_EVENTS_TOPIC = serverEnv("CHAIN_EVENTS_TOPIC") ?? "chain.events";
 
 /** Valkey channels the projector publishes on and the API's WebSocket relays. */
 export const marketChannel = (takeId: number) => `market:${takeId}`;
 export const MARKETS_CHANNEL = "markets";
+/** The Valkey pub/sub channel behind MARKETS_CHANNEL. Pub/sub ignores the database number, so two deployments sharing one Valkey need different names. */
+export const LIVE_CHANNEL = serverEnv("LIVE_CHANNEL") ?? MARKETS_CHANNEL;
 /** Valkey key holding the market's latest snapshot (the API's /markets reads these). */
 export const marketKey = (takeId: number) => `market:${takeId}`;

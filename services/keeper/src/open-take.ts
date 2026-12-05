@@ -1,13 +1,16 @@
-// Open a take: validate the terms, create its pm-AMM bet vault, then register them on-chain.
+// Open a take: validate the terms, then create its order-book market and register the take, in one
+// transaction.
 // Used by the take:new CLI and by the keeper for approved submissions.
 //
 // Timeline:
 //   now ── challenge ──> commitEnd ── live trading ──> tradingEnd = deadline - window ── observation ──> deadline
 
 import { BN } from "@anchor-lang/core";
-import { PublicKey } from "@solana/web3.js";
-import { MIN_LIVE_SECS_AT_LAUNCH, parsePrice, partsOf, sourceToChain, termsHash, termsQuestion, usesPool, type MarketKind, type Price, type Terms } from "@backtake/shared";
-import { curator, fetchVault, pmAmm, registry, resolver } from "./env";
+import { PublicKey, Transaction } from "@solana/web3.js";
+import { pg } from "@backtake/db";
+import { MIN_LIVE_SECS_AT_LAUNCH, exchangePdas, parsePrice, partsOf, sourceToChain, termsHash, termsQuestion, usesPool, type MarketKind, type Price, type Terms } from "@backtake/shared";
+import { curator, registry } from "./env";
+import { exchange } from "./exchange";
 import { configPda, priceToChain, takePda } from "./registry";
 import { poolInfo, publicEvidenceUrl } from "./price-source";
 
@@ -137,36 +140,12 @@ export async function openTake(i: OpenTakeInput): Promise<OpenedTake> {
   }
   const { source, comparator } = partsOf(kind);
 
-  const tradingEndTarget = i.deadlineTs - i.windowSecs;
-  const deadlineLabel = new Date(i.deadlineTs * 1000).toISOString().slice(5, 16).replace("T", " ");
-  const vaultName = `@${handle} ${i.asset}>${i.above} ${deadlineLabel}`.slice(0, 64);
+  // The pre-market (opening auction) runs to commitEnd, live trading to deadline - window.
+  const commitEndTs = Math.floor(Date.now() / 1000) + i.challengeSecs;
+  const tradingEndTs = i.deadlineTs - i.windowSecs;
+  if (tradingEndTs - commitEndTs < MIN_LIVE_SECS_AT_LAUNCH) throw new Error("live trading would be too short; move the deadline or shorten the pre-market");
 
-  // 1. Bet vault. The chain stamps commit_end_ts / market_end_ts from its own clock, so read them
-  // back and build the terms from what was actually created. The pool lookup above can take
-  // seconds, so size the live phase from a fresh clock reading, with a 30s margin for the
-  // transaction landing and chain clock skew.
-  const nowAtCreate = Math.floor(Date.now() / 1000);
-  const marketDurationSecs = tradingEndTarget - (nowAtCreate + i.challengeSecs) - 30;
-  if (marketDurationSecs < MIN_LIVE_SECS_AT_LAUNCH + 30) {
-    throw new Error(`live trading would last ${marketDurationSecs}s after the pool lookup; move the deadline or shorten the challenge`);
-  }
-  const amm = pmAmm(curator);
-  const { betVaultPda } = await amm.send.createBetVault({
-    name: vaultName,
-    commitDurationSecs: i.challengeSecs,
-    marketDurationSecs,
-    minTotal: i.minTotal,
-    lpBps: 5000,
-    // The keeper resolves with RESOLVER_KEY, so the vault must name that key, not the curator.
-    resolver: resolver.publicKey,
-    voidGraceSecs: 24 * 3600,
-  });
-  const vault = await fetchVault(amm, new PublicKey(betVaultPda));
-  const commitEndTs = vault.commitEndTs.toNumber();
-  const tradingEndTs = vault.marketEndTs.toNumber();
-  if (tradingEndTs > tradingEndTarget) throw new Error(`vault trading end ${tradingEndTs} is after window start ${tradingEndTarget}`);
-
-  // 2. Registry.
+  // Terms, exactly as registered; the hash covers them.
   const terms: Terms = {
     version: 1,
     asset: i.asset,
@@ -183,7 +162,14 @@ export async function openTake(i: OpenTakeInput): Promise<OpenedTake> {
   const program = registry(curator);
   const config = await program.account.config.fetch(configPda());
   const id = config.takeCount.toNumber();
-  const signature = await program.methods
+  const market = exchangePdas.market(id);
+  // One transaction: if another take is registered first, the take address no longer matches
+  // the count and both instructions fail together, so a market never points at the wrong take.
+  const createMarket = await exchange(curator)
+    .methods.createMarket(new BN(id), new BN(commitEndTs), new BN(tradingEndTs))
+    .accountsPartial({ operator: curator.publicKey })
+    .instruction();
+  const register = await program.methods
     .registerTake({
       creatorHandle: handle,
       postUrl: i.post,
@@ -201,14 +187,18 @@ export async function openTake(i: OpenTakeInput): Promise<OpenedTake> {
       termsHash: Array.from(termsHash(terms)),
       quote: i.quote,
     })
-    .accounts({ betVault: new PublicKey(betVaultPda) })
-    .rpc();
+    .accountsPartial({ take: takePda(id), betVault: market })
+    .instruction();
+  const signature = await program.provider.sendAndConfirm!(new Transaction().add(createMarket, register), [curator]);
+  await pg()`
+    INSERT INTO book_markets (take_id, market, min_total, auction_end_ts, trading_end_ts)
+    VALUES (${id}, ${market.toBase58()}, ${i.minTotal}, ${commitEndTs}, ${tradingEndTs})`;
 
   return {
     id,
     question: termsQuestion(terms),
     take: takePda(id).toBase58(),
-    betVault: betVaultPda.toString(),
+    betVault: market.toBase58(),
     commitEndTs,
     tradingEndTs,
     deadlineTs: i.deadlineTs,

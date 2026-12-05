@@ -13,7 +13,8 @@ import { ammReader, connection, fetchTakes, marketYesPrice, takeCount, variant, 
 import { Partitioners } from "kafkajs";
 import { kafka, pg } from "@backtake/db";
 import { CHAIN_EVENTS_TOPIC, type ChainEvent } from "@backtake/shared";
-import { decodeTx, type TakeInfo } from "./decode";
+import { type TakeInfo } from "./decode";
+import { decodeExchangeTx } from "./decode-exchange";
 
 const POLL_MS = Number(process.env.POLL_MS ?? 4000);
 /** Settled takes still see claims, just rarely; they are polled on this slower beat. */
@@ -36,19 +37,20 @@ const takes = new Map<number, Followed>();
 const cursors = new Map<string, string>();
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
+/** Exchange takes: `vault` is the exchange market account, which every trade and claim touches. */
 function infoOf(t: ChainTake): Followed {
   const prev = takes.get(t.id);
-  const launched = !!t.vault?.launched;
+  const outcome = t.exchange?.outcome ? (variant(t.exchange.outcome) as "yes" | "no") : null;
   return {
     id: t.id,
     vault: t.take.betVault.toBase58(),
-    market: launched ? t.vault!.market.toBase58() : (prev?.market ?? null),
+    market: null,
     creatorSide: variant(t.take.creatorSide) as "yes" | "no",
-    yesMint: t.market?.yesMint.toBase58() ?? null,
-    noMint: t.market?.noMint.toBase58() ?? null,
-    winner: t.market?.winningSide === 1 ? "yes" : t.market?.winningSide === 2 ? "no" : null,
+    yesMint: null,
+    noMint: null,
+    winner: outcome,
     status: variant(t.take.status),
-    priceBps: launched ? t.vault!.priceBps : null,
+    priceBps: null,
     lastPolled: prev?.lastPolled ?? 0,
     lastActive: prev?.lastActive ?? 0,
   };
@@ -174,21 +176,13 @@ async function syncTake(take: Followed): Promise<number> {
     const events: ChainEvent[] = [];
     txs.forEach((tx, j) => {
       if (!tx) return;
-      const evs = decodeTx(tx, ok[j].sig, take, (m) => (market = m));
+      const evs = decodeExchangeTx(tx, ok[j].sig, take);
       for (const e of evs) {
         // Claims after a resolve in the same pass need the winner before the next registry read.
         if (e.kind === "resolve") take.winner = e.side;
-        // The launch price is fixed on the vault at launch, so it is exact whenever known.
-        if (e.kind === "launch" && take.priceBps !== null) e.yesPrice = take.priceBps / 10_000;
-        // Pre-market odds after each order are the running totals, exact when counted from zero.
-        if (e.kind === "order" && totals && e.side) {
-          totals[e.side] += e.usdc;
-          e.yesPrice = totals.yes / (totals.yes + totals.no);
-        }
       }
       events.push(...evs);
     });
-    if (i + CHUNK >= ordered.length) await attachHeadPrice(take, events);
     await produce(events);
     take.totals = totals; // only once produced, so a failed chunk is not counted twice
     produced += events.length;
@@ -212,8 +206,14 @@ async function syncTake(take: Followed): Promise<number> {
 }
 
 let running = true;
+/** Registry take count at the last full read; most takes may be pm-AMM ones this version skips. */
+let seenCount = -1;
 async function cycle() {
-  if ((await takeCount()) !== takes.size) await refreshRegistry();
+  const count = await takeCount();
+  if (count !== seenCount) {
+    await refreshRegistry();
+    seenCount = count;
+  }
   const now = Date.now();
   const due = [...takes.values()].filter(
     (t) => t.status === "open" || now - t.lastActive < 10 * 60_000 || now - t.lastPolled >= IDLE_POLL_MS,

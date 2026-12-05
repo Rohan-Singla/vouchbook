@@ -20,7 +20,10 @@ for (const f of files("postgres")) {
 
 // ClickHouse has no transactional DDL; every statement is written IF NOT EXISTS, so rerunning is safe.
 for (const f of files("clickhouse")) {
-  const sql = readFileSync(join(root, "clickhouse", f), "utf8").replace(/--.*$/gm, "");
+  // CHAIN_EVENTS_TOPIC lets a second deployment on the same Redpanda read its own topic.
+  const topic = process.env.CHAIN_EVENTS_TOPIC;
+  let sql = readFileSync(join(root, "clickhouse", f), "utf8").replace(/--.*$/gm, "");
+  if (topic) sql = sql.replaceAll("'chain.events'", `'${topic}'`).replaceAll("'clickhouse-market-events'", `'clickhouse-market-events-${topic}'`);
   for (const stmt of sql.split(";").map((s) => s.trim()).filter(Boolean)) await ch().command({ query: stmt });
   console.log(`applied clickhouse/${f}`);
 }

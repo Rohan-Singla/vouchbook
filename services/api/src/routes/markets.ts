@@ -11,14 +11,14 @@ export async function GET(req: Request) {
   if (raw !== null) {
     const id = Number(raw);
     if (!Number.isInteger(id) || id < 0) return bad("bad market id");
-    const [row] = await pg()`SELECT take_id, take_pda, terms, vault, market FROM markets WHERE take_id = ${id}`;
+    const [row] = await pg()`SELECT take_id, take_pda, terms, vault, market, exchange FROM markets WHERE take_id = ${id}`;
     if (!row) return bad("no such market", 404);
     return Response.json({ market: toMarket(row, await traded()) }, { headers: { "cache-control": "no-store" } });
   }
   // Every viewer polls this; two seconds of sharing turns N reads into one.
   const markets = await cached("api:markets", 2, async () => {
     const t = await traded();
-    return (await pg()`SELECT take_id, take_pda, terms, vault, market FROM markets ORDER BY take_id DESC`).map((r: any) => toMarket(r, t));
+    return (await pg()`SELECT take_id, take_pda, terms, vault, market, exchange FROM markets ORDER BY take_id DESC`).map((r: any) => toMarket(r, t));
   });
   return Response.json({ markets }, { headers: { "cache-control": "no-store" } });
 }
@@ -28,6 +28,7 @@ const toMarket = (r: any, t: Record<string, number>) => ({
   pda: r.take_pda,
   take: r.terms,
   vault: r.vault,
+  exchange: r.exchange,
   market: r.market,
   traded: t[String(r.take_id)] ?? 0,
 });

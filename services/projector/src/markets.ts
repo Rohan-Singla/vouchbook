@@ -1,6 +1,6 @@
-import { fetchTakes, marketYesPrice, toJson, variant, vaultYesPrice, type ChainTake } from "@backtake/chain";
+import { fetchTakes, toJson, variant, type ChainTake } from "@backtake/chain";
 import { pg, redis } from "@backtake/db";
-import { comparatorFromChain, kindOf, MARKETS_CHANNEL, sourceFromChain } from "@backtake/shared";
+import { comparatorFromChain, kindOf, LIVE_CHANNEL, sourceFromChain } from "@backtake/shared";
 
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
@@ -22,33 +22,47 @@ const plain = (row: Record<string, unknown>) =>
  * upsert leaves them alone. A read older than the stored one (`last_slot`) is ignored.
  */
 async function upsert(t: ChainTake): Promise<Record<string, unknown> | null> {
-  const { take, vault, market } = t;
-  if (!vault) return null; // a take always has a vault; a missing one is an RPC hiccup
+  const { take, exchange } = t;
+  if (!exchange) return null;
   const creatorSide = variant(take.creatorSide) as "yes" | "no";
-  const yes = vault.yesTotal.toNumber() / 1e6;
-  const no = vault.noTotal.toNumber() / 1e6;
   const { comparator } = comparatorFromChain(take.comparator);
   const kind = kindOf(sourceFromChain(take.priceSource), comparator);
-  const yesPrice = market ? marketYesPrice(market) : vaultYesPrice(vault);
+  const phase = variant(exchange.phase);
+  // Yes price: the last match (live), or what the opening auction would clear at now (pre-market).
+  // Stakes: mUSDC committed to each side, resting pre-market orders before the auction, the
+  // auction's fills after it.
+  const [book] = await pg()`SELECT phase, clearing_bps FROM book_markets WHERE take_id = ${t.id}`;
+  const [last] = await pg()`SELECT yes_price_bps FROM fills WHERE take_id = ${t.id} AND status = 'settled' ORDER BY id DESC LIMIT 1`;
+  let yes = 0;
+  let no = 0;
+  if (phase === "auction" && book?.phase !== "refunded") {
+    const open = await pg()`SELECT outcome, COALESCE(sum((size - filled)::numeric * price_bps / 10000), 0)::float8 AS usdc
+      FROM orders WHERE take_id = ${t.id} AND status = 'open' AND side = 'buy' GROUP BY outcome`;
+    for (const r of open) (r.outcome === "yes" ? (yes = r.usdc / 1e6) : (no = r.usdc / 1e6));
+  } else if (book?.clearing_bps) {
+    yes = (exchange.auctionYes.toNumber() * book.clearing_bps) / 1e10;
+    no = (exchange.auctionNo.toNumber() * (10_000 - book.clearing_bps)) / 1e10;
+  }
+  const outcome = exchange.outcome ? variant(exchange.outcome) : null;
+  const yesPrice = outcome ? (outcome === "yes" ? 1 : 0) : last ? last.yes_price_bps / 10_000 : yes + no > 0 ? yes / (yes + no) : null;
   // Objects, not JSON strings: Bun's driver encodes an object as jsonb, while a string would be
   // stored as one jsonb string value.
   const terms = toJson(take) as object;
-  const vaultJson = toJson(vault) as object;
-  const marketJson = market ? (toJson(market) as object) : null;
+  const exchangeJson = { ...(toJson(exchange) as object), book: book ? { phase: book.phase, clearingBps: book.clearing_bps } : null };
   const resolution = take.resolution ? (toJson(take.resolution) as object) : null;
 
   const rows = await pg()`
     INSERT INTO markets (take_id, take_pda, bet_vault, market_pda, kind, status, creator_handle, creator_side, asset,
-                         post_url, commit_end_ts, deadline_ts, terms, vault, market, yes_price, back_total, fade_total,
+                         post_url, commit_end_ts, deadline_ts, terms, exchange, yes_price, back_total, fade_total,
                          resolution, last_slot, updated_at)
-    VALUES (${t.id}, ${t.pda.toBase58()}, ${take.betVault.toBase58()}, ${vault.launched ? vault.market.toBase58() : null},
+    VALUES (${t.id}, ${t.pda.toBase58()}, ${take.betVault.toBase58()}, ${take.betVault.toBase58()},
             ${kind}, ${variant(take.status)}, ${take.creatorHandle}, ${creatorSide}, ${take.assetSymbol}, ${take.postUrl},
-            ${take.commitEndTs.toNumber()}, ${take.deadlineTs.toNumber()}, ${terms}::jsonb, ${vaultJson}::jsonb,
-            ${marketJson}::jsonb, ${yesPrice}, ${creatorSide === "yes" ? yes : no}, ${creatorSide === "yes" ? no : yes},
+            ${take.commitEndTs.toNumber()}, ${take.deadlineTs.toNumber()}, ${terms}::jsonb, ${exchangeJson}::jsonb,
+            ${yesPrice}, ${creatorSide === "yes" ? yes : no}, ${creatorSide === "yes" ? no : yes},
             ${resolution}::jsonb, ${t.slot}, now())
     ON CONFLICT (take_id) DO UPDATE SET
-      market_pda = EXCLUDED.market_pda, kind = EXCLUDED.kind, status = EXCLUDED.status, terms = EXCLUDED.terms,
-      vault = EXCLUDED.vault, market = EXCLUDED.market, yes_price = EXCLUDED.yes_price,
+      kind = EXCLUDED.kind, status = EXCLUDED.status, terms = EXCLUDED.terms,
+      exchange = EXCLUDED.exchange, yes_price = EXCLUDED.yes_price,
       back_total = EXCLUDED.back_total, fade_total = EXCLUDED.fade_total, resolution = EXCLUDED.resolution,
       last_slot = EXCLUDED.last_slot, updated_at = now()
     WHERE markets.last_slot <= EXCLUDED.last_slot
@@ -78,7 +92,7 @@ async function publish(row: Record<string, unknown>, force: boolean) {
     lastSlot: row.last_slot,
   });
   // One channel: the API fans each update out to per-market WebSocket topics itself.
-  await redis().publish(MARKETS_CHANNEL, update);
+  await redis().publish(LIVE_CHANNEL, update);
 }
 
 /**
