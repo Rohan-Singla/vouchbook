@@ -3,7 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { type MarketKind } from "@backtake/shared";
 import { useTakes } from "@/lib/use-takes";
-import type { Take } from "@/lib/takes";
+import { volumeOf, type Take } from "@/lib/takes";
 import { useBookmarks } from "@/lib/prefs";
 import { useModeration } from "@/lib/use-moderation";
 import { useMajors } from "@/lib/use-majors";
@@ -46,7 +46,7 @@ const SORTS: { key: string; label: string; hint: string }[] = [
   { key: "ending", label: "Ending", hint: "open markets whose next clock runs out first" },
 ];
 
-const volume = (t: Take) => t.backTotal + t.fadeTotal;
+const volume = volumeOf;
 
 /** The tokens a market is about: one, both sides of a race, or the index for Fear & Greed. */
 const tokensOf = (t: Take): string[] =>

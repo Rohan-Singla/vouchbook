@@ -7,7 +7,7 @@ import { submissionQuestion } from "@/lib/submission-text";
 import { connection, explorer, registryReader } from "@/lib/chain";
 import { valueText } from "@/lib/market-text";
 import { ago, countdown, fullTime, musdc, shortAddr, shortTime, usd, usdNum } from "@/lib/format";
-import { questionOf, type Take } from "@/lib/takes";
+import { questionOf, volumeOf, type Take } from "@/lib/takes";
 import { useNow, useTakes } from "@/lib/use-takes";
 import { useXLogin } from "@/lib/x-login";
 import { refreshModeration } from "@/lib/use-moderation";
@@ -431,7 +431,7 @@ function Overview({ rows, takes, wallets, alerts, setTab, now }: { rows: Submiss
   const open = takes?.filter((t) => ["challenge", "launching", "live", "observing", "resolving"].includes(t.phase)) ?? [];
   const pre = open.filter((t) => t.phase === "challenge" || t.phase === "launching").length;
   const live = open.filter((t) => t.phase === "live").length;
-  const volume = takes?.reduce((n, t) => n + t.backTotal + t.fadeTotal, 0) ?? null;
+  const volume = takes?.reduce((n, t) => n + volumeOf(t), 0) ?? null;
   const resolved = takes?.filter((t) => t.resolution) ?? [];
   const called = resolved.filter((t) => t.resolution!.outcome === t.creatorSide).length;
 
@@ -440,7 +440,7 @@ function Overview({ rows, takes, wallets, alerts, setTab, now }: { rows: Submiss
       <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule md:grid-cols-4">
         <Tile k="To review" v={String(pending.length)} hint={oldest ? `oldest waiting ${ago(oldest, now)}` : "queue is empty"} tone={pending.length ? "gold" : undefined} />
         <Tile k="Markets open" v={takes ? String(open.length) : "…"} hint={takes ? `${pre} in pre-market, ${live} live` : undefined} />
-        <Tile k="Pre-market volume" v={volume !== null ? musdc(Math.round(volume)) : "…"} hint={takes ? `${takes.length} markets all time` : undefined} />
+        <Tile k="Volume" v={volume !== null ? musdc(Math.round(volume)) : "…"} hint={takes ? `${takes.length} markets all time` : undefined} />
         <Tile
           k="Curator wallet"
           v={wallets ? `${wallets.curatorSol.toFixed(2)} SOL` : "…"}

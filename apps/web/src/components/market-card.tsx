@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { relativeSymbols } from "@backtake/shared";
-import { backOdds, questionOf, type Take } from "@/lib/takes";
+import { backOdds, questionOf, volumeOf, type Take } from "@/lib/takes";
 import { musdc, shortTime, usd } from "@/lib/format";
 import { formatOdds, useOddsFormat } from "@/lib/prefs";
 import { canonicalToken, MAJORS } from "@/lib/palette";
@@ -14,7 +14,7 @@ import { CreatorLine } from "./creator-chip";
 
 const TRADING: Take["phase"][] = ["challenge", "live"];
 const compactNum = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(Math.round(n)));
-const volume = (t: Take) => t.backTotal + t.fadeTotal;
+const volume = volumeOf;
 
 /**
  * A market in the grid, laid out like a prediction-market card: the question, the Yes chance,

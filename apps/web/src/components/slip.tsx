@@ -6,7 +6,7 @@ import { explorer } from "@/lib/chain";
 import { musdc, pct } from "@/lib/format";
 import { formatOdds, useOddsFormat } from "@/lib/prefs";
 import { useBook, useExchange, type BookLevel, type BookView } from "@/lib/exchange";
-import { backOdds, sideFor, type Take } from "@/lib/takes";
+import { backOdds, sideFor, volumeOf, type Take } from "@/lib/takes";
 import { useWallet } from "@/lib/wallet";
 import { OddsBar } from "./odds-bar";
 import { ShareLink } from "./share-link";
@@ -110,7 +110,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
     <div className="slip p-5">
       <div className="flex items-baseline justify-between">
         <span className="label">Trade</span>
-        <span className="num text-xs text-paper-3">vol {musdc(take.backTotal + take.fadeTotal + take.tradedUsdc)}</span>
+        <span className="num text-xs text-paper-3">vol {musdc(volumeOf(take))}</span>
       </div>
       <div className="mt-4">
         <OddsBar back={odds} />

@@ -11,7 +11,7 @@ import { useActivity } from "@/lib/activity";
 import { useModeration } from "@/lib/use-moderation";
 import { countdown, fullTime, musdc, pct, shortAddr, shortTime, usd, usdNum, utc } from "@/lib/format";
 import { usePool } from "@/lib/pool";
-import { backOdds, questionOf, type Take } from "@/lib/takes";
+import { backOdds, questionOf, volumeOf, type Take } from "@/lib/takes";
 import { useNow, useTakes } from "@/lib/use-takes";
 import { AssetBadge } from "./asset-badge";
 import { nextClock, PHASE_TONE, PhaseLine } from "./phase";
@@ -90,7 +90,7 @@ function TakeBody({ take, takes, refresh, initial }: { take: Take; takes: Take[]
           k="Chance creator is right"
           tone={take.resolution ? (take.resolution.outcome === take.creatorSide ? "text-back" : "text-fade") : odds === null ? "text-paper" : odds >= 0.5 ? "text-back" : "text-fade"}
           v={take.resolution ? (take.resolution.outcome === take.creatorSide ? "Called it" : "Missed") : odds === null ? "no trades yet" : pct(odds)} />
-        <Stat k="Volume" v={musdc(take.backTotal + take.fadeTotal + take.tradedUsdc)} />
+        <Stat k="Volume" v={musdc(volumeOf(take))} />
         <Stat k="Open interest" v={`${take.book.pairs.toLocaleString("en-US", { maximumFractionDigits: 2 })} pairs`} />
         <Stat k={clock ? clock.what : "status"} tone={PHASE_TONE[take.phase]} v={clock ? <Countdown ts={clock.ts} /> : <PhaseLine take={take} />} />
       </dl>

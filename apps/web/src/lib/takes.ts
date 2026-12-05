@@ -56,7 +56,7 @@ export interface Take {
   book: BookState;
   /** Last traded Yes price (live), or where the opening auction stands (pre-market). */
   yesPrice: number | null;
-  /** mUSDC of live trading (buys and sells), the base of the creator fee. */
+  /** mUSDC of live trading, each trade counted once at its price: the base of the creator fee. */
   tradedUsdc: number;
   /** Stakes in mUSDC. */
   backTotal: number;
@@ -140,7 +140,6 @@ interface ApiMarket {
   yesPrice: number | null;
   backTotal: number;
   fadeTotal: number;
-  traded?: number;
 }
 
 // Text fields that can look numeric (a handle or quote of digits) and must stay strings.
@@ -157,6 +156,9 @@ function revive(v: unknown, key = ""): unknown {
   if (Array.isArray(v)) return v.map((x) => revive(x, key));
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, revive(x, k)]));
 }
+
+/** All mUSDC a market has seen: pre-market stakes (filled ones once the auction clears) plus live trading. */
+export const volumeOf = (t: Pick<Take, "backTotal" | "fadeTotal" | "tradedUsdc">) => t.backTotal + t.fadeTotal + t.tradedUsdc;
 
 function fromApi(m: ApiMarket, now: number): Take[] {
   if (!m.exchange) return [];
@@ -179,7 +181,7 @@ function fromApi(m: ApiMarket, now: number): Take[] {
     creatorCut: units(e.creatorCut),
     winnersCut: units(e.winnersCut),
   };
-  return [{ ...buildTake(new PublicKey(m.pda), take, book, num(e.tradingEndTs as BN), now), yesPrice: m.yesPrice, backTotal: m.backTotal, fadeTotal: m.fadeTotal, tradedUsdc: m.traded ?? 0 }];
+  return [{ ...buildTake(new PublicKey(m.pda), take, book, num(e.tradingEndTs as BN), now), yesPrice: m.yesPrice, backTotal: m.backTotal, fadeTotal: m.fadeTotal, tradedUsdc: Math.max(0, book.volume - book.auctionYes) }];
 }
 
 type RawTake = { publicKey: PublicKey; account: NonNullable<Awaited<ReturnType<ReturnType<typeof registryReader>["account"]["take"]["fetch"]>>> };

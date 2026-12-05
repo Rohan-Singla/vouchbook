@@ -1,7 +1,7 @@
 "use client";
 import { claimText, sideText } from "@/lib/market-text";
 import Link from "next/link";
-import type { Take } from "@/lib/takes";
+import { volumeOf, type Take } from "@/lib/takes";
 import { backOdds } from "@/lib/takes";
 import { ago, fullTime, musdc, usd } from "@/lib/format";
 import { useNow } from "@/lib/use-takes";
@@ -61,7 +61,7 @@ export function TakeRow({ take }: { take: Take }) {
           </p>
         )}
         <div className="num flex justify-between text-xs text-paper-3">
-          <span>vol {musdc(take.backTotal + take.fadeTotal + take.tradedUsdc)}</span>
+          <span>vol {musdc(volumeOf(take))}</span>
           <span>{take.book.pairs.toLocaleString("en-US", { maximumFractionDigits: 0 })} pairs open</span>
         </div>
         <PhaseLine take={take} />

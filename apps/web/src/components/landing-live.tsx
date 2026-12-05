@@ -1,5 +1,6 @@
 "use client";
 import { useTakes } from "@/lib/use-takes";
+import { volumeOf } from "@/lib/takes";
 import { MarketCard } from "./market-card";
 
 const OPEN = ["challenge", "launching", "live", "observing"];
@@ -12,7 +13,7 @@ export function LandingStats() {
   const stats: [string, string][] = [
     ["Markets", takes ? String(takes.length) : "…"],
     ["Open now", takes ? String(takes.filter((t) => OPEN.includes(t.phase)).length) : "…"],
-    ["Volume", takes ? `${Math.round(takes.reduce((s, t) => s + t.backTotal + t.fadeTotal, 0)).toLocaleString("en-US")} mUSDC` : "…"],
+    ["Volume", takes ? `${Math.round(takes.reduce((s, t) => s + volumeOf(t), 0)).toLocaleString("en-US")} mUSDC` : "…"],
     ["Creators right", takes ? (settled.length ? `${called} of ${settled.length}` : "none resolved yet") : "…"],
   ];
   return (
