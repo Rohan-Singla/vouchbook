@@ -22,9 +22,7 @@ export async function reviewer(req: Request): Promise<string | null> {
   return null;
 }
 
-// The keeper polls the queue every tick; the last poll is the dashboard's heartbeat.
-export const markKeeperSeen = () =>
-  pg()`INSERT INTO keeper_heartbeat (id, seen_at) VALUES (1, now()) ON CONFLICT (id) DO UPDATE SET seen_at = now()`;
+// The keeper writes this heartbeat every tick; the admin dashboard shows it.
 export async function keeperSeenAt(): Promise<number | null> {
   const [row] = await pg()`SELECT seen_at FROM keeper_heartbeat WHERE id = 1`;
   return row ? Math.floor(new Date(row.seen_at).getTime() / 1000) : null;

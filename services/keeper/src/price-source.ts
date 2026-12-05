@@ -135,8 +135,12 @@ async function getMain(path: string) {
 }
 
 export async function forgetPages(pool: string) {
-  const keys = await redis().smembers(poolPagesKey(pool));
-  if (keys.length) await redis().del(...keys, poolPagesKey(pool));
+  try {
+    const keys = await redis().smembers(poolPagesKey(pool));
+    if (keys.length) await redis().del(...keys, poolPagesKey(pool));
+  } catch {
+    // Left to expire with their TTL.
+  }
 }
 
 export interface TakeObservation {
@@ -162,16 +166,20 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
   const pages = Math.ceil((deadlineTs - fromTs) / 60_000) + 1;
   for (let page = 0; page < pages && before > fromTs; page++) {
     lastPath = `/networks/${network}/pools/${pool}/ohlcv/minute?aggregate=1&currency=usd&token=base&limit=1000&before_timestamp=${before}`;
-    let raw = await redis().get(pageKey(lastPath));
+    // The cache only saves CoinGecko calls; if Valkey is down, fetch as if it were empty.
+    let raw = await redis().get(pageKey(lastPath)).catch(() => null);
     if (raw === null) {
       const url = key ? `${MAIN}/onchain${lastPath}` : PUBLIC_BASE + lastPath;
       const res = await fetch(url, { headers: key ? { "x-cg-pro-api-key": key } : {} });
       raw = await res.text();
       if (!res.ok) return { ok: false, reason: `HTTP ${res.status} from price source` };
       if (before < Date.now() / 1000 - 3600 && JSON.parse(raw)?.data?.attributes?.ohlcv_list?.length) {
-        await redis().set(pageKey(lastPath), raw, "EX", PAGE_TTL_SECS);
-        await redis().sadd(poolPagesKey(pool), pageKey(lastPath));
-        await redis().expire(poolPagesKey(pool), PAGE_TTL_SECS);
+        const page = raw;
+        await Promise.all([
+          redis().set(pageKey(lastPath), page, "EX", PAGE_TTL_SECS),
+          redis().sadd(poolPagesKey(pool), pageKey(lastPath)),
+          redis().expire(poolPagesKey(pool), PAGE_TTL_SECS),
+        ]).catch(() => {});
       }
     }
     bodies.push(raw);

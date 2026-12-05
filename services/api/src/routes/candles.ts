@@ -11,7 +11,8 @@ export async function GET(req: Request) {
   const pool = q.get("pool") ?? "";
   const timeframe = q.get("timeframe") ?? "minute";
   const aggregate = Number(q.get("aggregate") ?? 1);
-  const before = Number(q.get("before") ?? Math.floor(Date.now() / 1000));
+  // Rounded down to the minute so viewers of the same chart share one cached upstream call.
+  const before = Math.floor(Number(q.get("before") ?? Date.now() / 1000) / 60) * 60;
   const limit = Math.min(Number(q.get("limit") ?? 120), 1000);
   if (
     !safeSegment(network) ||

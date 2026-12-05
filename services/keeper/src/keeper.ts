@@ -74,12 +74,13 @@ async function tick() {
   const markets = launched.length ? ((await amm.program.account.market.fetchMultiple(launched)) as (MarketAccount | null)[]) : [];
   const marketBy = new Map(launched.map((k, i) => [k.toBase58(), markets[i]]));
 
+  const done: number[] = [];
   for (const [i, { account: take }] of takes.entries()) {
     const id = take.id.toNumber();
     const vault = vaults[i];
     const status = variant(take.status);
     if (!vault || finished(status, vault)) {
-      if (vault) await pg()`UPDATE keeper_jobs SET done = true WHERE take_id = ${id} AND NOT done`;
+      if (vault) done.push(id);
       continue;
     }
     // Another keeper holding this market's lease is working on it; skip it this tick.
@@ -89,15 +90,21 @@ async function tick() {
       if (status === "open") await stepOpen(id, take, vault, market, now);
       else if (status === "resolved") await stepResolved(id, take, vault, market);
       else if (status === "void") await stepVoid(id, take.betVault, vault, market, now);
-      await pg()`UPDATE keeper_jobs SET last_error = NULL, attempts = 0, lease_until = NULL WHERE take_id = ${id}`;
+      await pg()`UPDATE keeper_jobs SET last_error = NULL, attempts = 0 WHERE take_id = ${id}`;
     } catch (e) {
       log(id, `${status} step failed: ${errMsg(e)}`);
-      await pg()`UPDATE keeper_jobs SET last_error = ${errMsg(e)}, attempts = attempts + 1, lease_until = NULL WHERE take_id = ${id}`;
+      await pg()`UPDATE keeper_jobs SET last_error = ${errMsg(e)}, attempts = attempts + 1 WHERE take_id = ${id}`;
     }
   }
+  if (done.length) await pg()`UPDATE keeper_jobs SET done = true WHERE take_id IN ${pg()(done)} AND NOT done`;
 }
 
-/** Takes (or renews) this process's lease on a market's job row; false while another keeper holds it. */
+/**
+ * Takes (or renews) this process's lease on a market's job row; false while another keeper holds
+ * it. The lease is kept, not released, after a step: another keeper acting on the snapshot it read
+ * earlier in its own tick would repeat the step on stale state. The owner renews it every tick, so
+ * a market moves to another keeper only when its owner stops for LEASE_SECS.
+ */
 async function lease(id: number) {
   const rows = await pg()`
     INSERT INTO keeper_jobs (take_id, lease_owner, lease_until) VALUES (${id}, ${OWNER}, now() + make_interval(secs => ${LEASE_SECS}))

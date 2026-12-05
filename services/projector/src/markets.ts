@@ -1,6 +1,6 @@
 import { fetchTakes, marketYesPrice, toJson, variant, vaultYesPrice, type ChainTake } from "@backtake/chain";
 import { pg, redis } from "@backtake/db";
-import { comparatorFromChain, kindOf, marketChannel, marketKey, MARKETS_CHANNEL, sourceFromChain } from "@backtake/shared";
+import { comparatorFromChain, kindOf, MARKETS_CHANNEL, sourceFromChain } from "@backtake/shared";
 
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
@@ -59,7 +59,7 @@ async function upsert(t: ChainTake): Promise<Record<string, unknown> | null> {
   return cur ? plain(cur) : null;
 }
 
-/** Valkey snapshot plus a small update on the market's channel and the all-markets channel. */
+/** A small update on the all-markets channel, which the API relays to browsers. */
 async function publish(row: Record<string, unknown>, force: boolean) {
   const id = Number(row.take_id);
   // Compare without updated_at, which changes on every write.
@@ -77,8 +77,7 @@ async function publish(row: Record<string, unknown>, force: boolean) {
     trades: row.trades,
     lastSlot: row.last_slot,
   });
-  await redis().set(marketKey(id), JSON.stringify(row));
-  await redis().publish(marketChannel(id), update);
+  // One channel: the API fans each update out to per-market WebSocket topics itself.
   await redis().publish(MARKETS_CHANNEL, update);
 }
 

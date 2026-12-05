@@ -28,6 +28,12 @@ function parse(value: Buffer | null): ChainEvent | null {
 }
 
 /** Apply one event. Returns false when it had been applied before. */
+class MarketNotReady extends Error {
+  constructor(id: number) {
+    super(`market ${id} has no row yet`);
+  }
+}
+
 async function apply(e: ChainEvent): Promise<boolean> {
   return pg().begin(async (tx) => {
     const fresh = await tx`INSERT INTO applied_events (id, slot) VALUES (${e.id}, ${e.slot}) ON CONFLICT DO NOTHING RETURNING id`;
@@ -75,7 +81,10 @@ async function apply(e: ChainEvent): Promise<boolean> {
 
     // Volume counts every mUSDC that changed hands for a side: pre-market orders, buys and sells.
     if (e.kind === "order" || e.kind === "buy" || e.kind === "sell") {
-      await tx`UPDATE markets SET volume_usdc = volume_usdc + ${e.usdc / 1e6}, trades = trades + 1 WHERE take_id = ${e.takeId}`;
+      const hit = await tx`UPDATE markets SET volume_usdc = volume_usdc + ${e.usdc / 1e6}, trades = trades + 1 WHERE take_id = ${e.takeId} RETURNING 1`;
+      // No row yet (the chain read for a new market lagged): roll back, so the event is retried
+      // rather than marked applied with its volume lost.
+      if (!hit.length) throw new MarketNotReady(e.takeId);
     }
     return true;
   });
@@ -115,7 +124,17 @@ async function main() {
           log(`skipping malformed message at ${batch.partition}:${m.offset}`);
         } else {
           if (!knownMarkets().has(e.takeId)) await refreshMarkets([e.takeId]);
-          if (await apply(e)) {
+          let ok: boolean;
+          try {
+            ok = await apply(e);
+          } catch (err) {
+            if (!(err instanceof MarketNotReady)) throw err;
+            // Stop here without resolving this offset; the next fetch starts again from it.
+            log(`${err.message}; retrying from ${batch.partition}:${m.offset}`);
+            await Bun.sleep(2000);
+            break;
+          }
+          if (ok) {
             applied++;
             touched.add(e.takeId);
           } else dup++;

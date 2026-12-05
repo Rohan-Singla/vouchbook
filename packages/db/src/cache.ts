@@ -20,13 +20,13 @@ export async function cached<T>(key: string, ttlSecs: number, load: () => Promis
 
 /**
  * Fixed-window rate limit shared by every API instance: at most `max` hits per `windowSecs` for
- * `key`. Returns true when this hit is allowed. Fails open if Valkey is down.
+ * `key`, a hit costing `cost`. Returns true when this hit is allowed. Fails open if Valkey is down.
  */
-export async function allow(key: string, max: number, windowSecs: number): Promise<boolean> {
+export async function allow(key: string, max: number, windowSecs: number, cost = 1): Promise<boolean> {
   try {
     const bucket = `rl:${key}:${Math.floor(Date.now() / 1000 / windowSecs)}`;
-    const n = await redis().incr(bucket);
-    if (n === 1) await redis().expire(bucket, windowSecs);
+    const n = await redis().incrby(bucket, cost);
+    if (n === cost) await redis().expire(bucket, windowSecs);
     return n <= max;
   } catch {
     return true;

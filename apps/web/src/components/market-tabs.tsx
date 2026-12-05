@@ -165,6 +165,8 @@ function describe(r: Activity, take: Take) {
           resolved {sideFor(take, r.action ?? "back") === "yes" ? "Yes" : "No"}: <Side action={r.action} /> wins
         </>
       );
+    case "void":
+      return <>was voided: no usable price, so orders are refunded pro-rata</>;
   }
 }
 

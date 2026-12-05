@@ -59,8 +59,3 @@ export const requestCancel = (takeId: number, reason: string, by: string) =>
        ON CONFLICT (take_id) DO UPDATE SET reason = EXCLUDED.reason, requested_by = EXCLUDED.requested_by,
          requested_at = now(), status = 'pending', error = NULL
        WHERE market_cancels.status = 'failed'`;
-
-/** The keeper's answer to a pending cancel. */
-export const finishCancel = (takeId: number, error?: string) =>
-  pg()`UPDATE market_cancels SET status = ${error ? "failed" : "done"}, error = ${error ?? null}
-       WHERE take_id = ${takeId} AND status = 'pending'`;

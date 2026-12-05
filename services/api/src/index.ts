@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { MARKETS_CHANNEL } from "@backtake/shared";
 import { redisSubscriber } from "@backtake/db";
+import { IP_HEADER } from "./lib/http";
 
 // Every route module exports Web-standard handlers named by HTTP method (GET, POST, ...).
 type Handler = (req: Request) => Response | Promise<Response>;
@@ -25,8 +26,6 @@ const routes: Record<string, () => Promise<RouteModule>> = {
   "/api/relative": () => import("./routes/relative"),
   "/api/review": () => import("./routes/review"),
   "/api/review/moderate": () => import("./routes/review-moderate"),
-  "/api/review/queue": () => import("./routes/review-queue"),
-  "/api/review/result": () => import("./routes/review-result"),
   "/api/submissions": () => import("./routes/submissions"),
   "/api/tokens": () => import("./routes/tokens"),
   "/api/verified": () => import("./routes/verified"),
@@ -57,13 +56,27 @@ app.onError((err, c) => {
  * One Valkey subscription per API process relays the projector's updates to those topics, so the
  * fan-out cost is per process, not per viewer.
  */
+/**
+ * Rate limits key on the caller's IP, so it must not come from a header the caller controls. By
+ * default it is the socket address. Behind a hosting edge that every request must pass through,
+ * TRUST_PROXY_HEADER names the header that edge sets (e.g. "x-forwarded-for"); its last entry is
+ * the one the edge appended, earlier entries come from the client.
+ */
+const PROXY_HEADER = process.env.TRUST_PROXY_HEADER?.toLowerCase();
+function clientIpOf(req: Request, srv: Bun.Server<unknown>): string {
+  const fromEdge = PROXY_HEADER ? req.headers.get(PROXY_HEADER)?.split(",").pop()?.trim() : undefined;
+  return fromEdge || srv.requestIP(req)?.address || "unknown";
+}
+
 const server = Bun.serve<{ topics: Set<string> }>({
   port: Number(process.env.PORT ?? 4000),
   fetch(req, srv) {
     if (new URL(req.url).pathname === "/ws") {
       return srv.upgrade(req, { data: { topics: new Set() } }) ? undefined : new Response("upgrade failed", { status: 400 });
     }
-    return app.fetch(req);
+    const headers = new Headers(req.headers);
+    headers.set(IP_HEADER, clientIpOf(req, srv));
+    return app.fetch(new Request(req, { headers }));
   },
   websocket: {
     message(ws, raw) {
@@ -81,7 +94,7 @@ const server = Bun.serve<{ topics: Set<string> }>({
 
 // The projector publishes every market update on MARKETS_CHANNEL with its takeId inside. Each
 // copy sent to a browser names its topic, so a page on both topics handles each copy once.
-await redisSubscriber().subscribe(MARKETS_CHANNEL, (message) => {
+function relay(message: string) {
   let update: { takeId?: number };
   try {
     update = JSON.parse(message);
@@ -90,6 +103,18 @@ await redisSubscriber().subscribe(MARKETS_CHANNEL, (message) => {
   }
   server.publish(MARKETS_CHANNEL, JSON.stringify({ ...update, topic: MARKETS_CHANNEL }));
   if (Number.isInteger(update.takeId)) server.publish(`market:${update.takeId}`, JSON.stringify({ ...update, topic: `market:${update.takeId}` }));
-});
+}
+
+// Live updates are an extra: if Valkey is down, the API serves everything else and keeps retrying.
+async function subscribeLive(delay = 1000): Promise<void> {
+  try {
+    await redisSubscriber().subscribe(MARKETS_CHANNEL, relay);
+    console.log("live updates on");
+  } catch (e) {
+    console.error(`live updates unavailable (${(e as Error).message}); retrying in ${delay / 1000}s`);
+    setTimeout(() => subscribeLive(Math.min(delay * 2, 60_000)), delay);
+  }
+}
+subscribeLive();
 
 console.log(`api on :${server.port}`);

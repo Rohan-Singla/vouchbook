@@ -7,14 +7,12 @@ import { bad, clientIp } from "../lib/http";
 // free relay for our provider quota.
 const ALLOWED = new Set([
   "getAccountInfo", "getMultipleAccounts", "getBalance", "getTokenAccountBalance", "getTokenAccountsByOwner",
-  "getLatestBlockhash", "getSignatureStatuses", "getSignaturesForAddress", "getTransaction", "getSlot",
-  "getBlockHeight", "getMinimumBalanceForRentExemption", "getFeeForMessage", "getEpochInfo", "getVersion",
-  "getGenesisHash", "sendTransaction", "simulateTransaction", "isBlockhashValid", "getRecentPrioritizationFees",
-  "getProgramAccounts", "getAddressLookupTable",
+  "getLatestBlockhash", "getSignatureStatuses", "getSlot", "getBlockHeight", "getMinimumBalanceForRentExemption",
+  "getFeeForMessage", "getEpochInfo", "getVersion", "getGenesisHash", "sendTransaction", "simulateTransaction",
+  "isBlockhashValid", "getRecentPrioritizationFees", "getAddressLookupTable",
 ]);
 
 export async function POST(req: Request) {
-  if (!(await allow(`rpc:${clientIp(req)}`, 600, 60))) return bad("too many requests", 429);
   const body = await req.text();
   let calls: { method?: string }[];
   try {
@@ -24,6 +22,8 @@ export async function POST(req: Request) {
     return bad("bad JSON-RPC body");
   }
   if (!calls.length || calls.length > 20 || !calls.every((c) => ALLOWED.has(c?.method ?? ""))) return bad("method not allowed", 403);
+  // The budget is per call, so a batch of 20 costs 20.
+  if (!(await allow(`rpc:${clientIp(req)}`, 600, 60, calls.length))) return bad("too many requests", 429);
   const res = await fetch(process.env.RPC_URL ?? DEFAULT_RPC, { method: "POST", headers: { "content-type": "application/json" }, body });
   return new Response(res.body, { status: res.status, headers: { "content-type": "application/json" } });
 }

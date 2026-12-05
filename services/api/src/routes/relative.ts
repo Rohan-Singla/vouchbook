@@ -18,7 +18,9 @@ export async function GET(req: Request) {
   try {
     const series = await Promise.all(
       ids.map(async (id) => {
-        const b = (await cgMain(`/coins/${id}/market_chart/range?vs_currency=usd&from=${start - 600}&to=${Math.min(end + 4200, now)}`)) as { prices?: [number, number][] };
+        // The upper bound is rounded to the minute so viewers share one cached upstream call.
+        const upTo = Math.floor(Math.min(end + 4200, now) / 60) * 60;
+        const b = (await cgMain(`/coins/${id}/market_chart/range?vs_currency=usd&from=${start - 600}&to=${upTo}`)) as { prices?: [number, number][] };
         const pts = b.prices ?? [];
         const base = pts.find((p) => p[0] >= start * 1000) ?? pts[pts.length - 1];
         // Past the deadline, the first point at or after it; before then, the latest point.
