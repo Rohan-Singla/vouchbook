@@ -3,8 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AnchorProvider } from "@anchor-lang/core";
 import { ConnectionProvider, WalletProvider as AdapterProvider, useConnection, useWallet as useAdapter } from "@solana/wallet-adapter-react";
 import { PublicKey, Transaction, VersionedTransaction, type Connection } from "@solana/web3.js";
-import { PmAmmClient } from "@pm-amm/sdk";
-import { DEVNET, ensureFunded, faucetFund, getBalances, LOW, sponsorSol, type Balances } from "./pm-amm/devnet";
+import { ensureFunded, faucetFund, getBalances, LOW, sponsorSol, type Balances } from "./pm-amm/devnet";
 import { useEmbeddedWallet } from "./embedded-wallet";
 import { useXLogin } from "./x-login";
 import { RPC_URL, WS_URL } from "./chain";
@@ -22,8 +21,10 @@ export interface Wallet {
    */
   kind: "embedded" | "browser" | null;
   publicKey: PublicKey | null;
-  /** Signing pm-AMM client for the active wallet. */
-  client: PmAmmClient | null;
+  /** Anchor provider for the active wallet (signs transactions). */
+  provider: AnchorProvider | null;
+  /** Signs raw bytes (an order or a cancel) with the active wallet. */
+  signMessage: ((message: Uint8Array) => Promise<Uint8Array>) | null;
   connection: Connection;
   balances: Balances | null;
   status: WalletStatus;
@@ -120,7 +121,7 @@ function Inner({ children }: { children: ReactNode }) {
   const keyStr = publicKey?.toBase58() ?? null;
   const signEmbedded = embedded?.signTransaction;
 
-  const client = useMemo(() => {
+  const provider = useMemo(() => {
     let wallet;
     if (kind === "browser" && browserKey && ext.signTransaction && ext.signAllTransactions) {
       wallet = {
@@ -131,9 +132,16 @@ function Inner({ children }: { children: ReactNode }) {
     } else if (kind === "embedded" && embeddedKey && signEmbedded) {
       wallet = embeddedAnchorWallet(embeddedKey, signEmbedded);
     } else return null;
-    const provider = new AnchorProvider(connection, wallet, { commitment: "confirmed" });
-    return PmAmmClient.fromProvider(provider, DEVNET.programId, DEVNET.usdcMint);
+    return new AnchorProvider(connection, wallet, { commitment: "confirmed" });
   }, [kind, keyStr, connection, signEmbedded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const extSignMessage = ext.signMessage;
+  const embeddedSignMessage = embedded?.signMessage;
+  const signMessage = useMemo(() => {
+    if (kind === "browser") return extSignMessage ?? null;
+    if (kind === "embedded") return embeddedSignMessage ?? null;
+    return null;
+  }, [kind, extSignMessage, embeddedSignMessage]);
 
   const [balances, setBalances] = useState<Balances | null>(null);
   const [account, setAccount] = useState<{ status: "funding" | "ready" | "error"; error: string | null }>({ status: "ready", error: null });
@@ -217,7 +225,8 @@ function Inner({ children }: { children: ReactNode }) {
   const value: Wallet = {
     kind,
     publicKey,
-    client,
+    provider,
+    signMessage,
     connection,
     balances,
     status,

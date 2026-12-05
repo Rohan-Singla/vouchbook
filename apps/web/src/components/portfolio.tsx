@@ -3,6 +3,7 @@ import { useConnectWallet } from "./connect-wallet";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useTakes } from "@/lib/use-takes";
+import { exchangeProgram } from "@/lib/exchange";
 import { useWallet } from "@/lib/wallet";
 import { fetchPositions, type Position } from "@/lib/position";
 import { fetchFlows, markValue, type Flow } from "@/lib/portfolio";
@@ -37,7 +38,7 @@ export function Portfolio() {
 
   // Odds are in the key so open positions are re-marked as the market moves (polled every 15s).
   const key = takes
-    ?.map((t) => `${t.id}:${t.phase}:${t.vault.commitCount}:${t.vault.settled}:${t.marketState?.price.toFixed(3) ?? ""}`)
+    ?.map((t) => `${t.id}:${t.phase}:${t.book.phase}:${t.book.pairs}:${t.yesPrice?.toFixed(3) ?? ""}`)
     .join(",");
   useEffect(() => {
     if (!takes || !publicKey) return;
@@ -71,7 +72,7 @@ export function Portfolio() {
   const decided = closed.filter((r) => r.take.resolution);
   const wins = decided.filter((r) => r.pnl > 0).length;
   const shown = tab === "open" ? open : closed;
-  const due = rows?.flatMap((r) => claimsFor(r.take, r.pos)) ?? [];
+  const due = rows?.flatMap((r) => claimsFor(r.take, r.pos, publicKey)) ?? [];
 
   if (wallet.status === "none") {
     return (
@@ -196,10 +197,10 @@ function ClaimAll({ due, onDone }: { due: ReturnType<typeof claimsFor>; onDone: 
         </span>
       </p>
       <button
-        disabled={busy || !wallet.client}
+        disabled={busy || !wallet.provider}
         onClick={async () => {
           setBusy(true);
-          const { paid, failed } = await claimAll(wallet.client!, due);
+          const { paid, failed } = await claimAll(exchangeProgram(wallet)!, wallet.publicKey!, due);
           setDone(failed ? `Claimed ${musdc(paid)}; ${failed} failed, try again.` : `Claimed ${musdc(paid)}.`);
           setBusy(false);
           await wallet.refresh();

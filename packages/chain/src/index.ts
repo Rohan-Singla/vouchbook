@@ -1,12 +1,9 @@
 import { AnchorProvider, BN, Program, type IdlAccounts } from "@anchor-lang/core";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
-import { PmAmmClient, type BetVaultAccount, type MarketAccount } from "@pm-amm/sdk";
-import { capitalPhi, i80f48ToNumber } from "@pm-amm/sdk/math";
-import { DEFAULT_RPC, PM_AMM_PROGRAM_ID, TAKE_REGISTRY_PROGRAM_ID, USDC_MINT, VOUCH_EXCHANGE_PROGRAM_ID, takeRegistryIdl, type TakeRegistry } from "@backtake/shared";
+import { DEFAULT_RPC, TAKE_REGISTRY_PROGRAM_ID, VOUCH_EXCHANGE_PROGRAM_ID, takeRegistryIdl, type TakeRegistry } from "@backtake/shared";
 import { exchangeReader, type ExchangeMarket } from "./exchange";
 
 export type TakeAccount = IdlAccounts<TakeRegistry>["take"];
-export type { BetVaultAccount, MarketAccount };
 
 let conn: Connection | null = null;
 /** Read-only RPC for the backend services. `RPC_URL` should be a paid endpoint; public devnet rate limits hard. */
@@ -32,9 +29,6 @@ export const registryReader = () =>
     new AnchorProvider(connection(), readOnlyWallet as never, { commitment: "confirmed" }),
   ));
 
-let amm: PmAmmClient | null = null;
-export const ammReader = () => (amm ??= PmAmmClient.readOnly(connection(), PM_AMM_PROGRAM_ID, USDC_MINT));
-
 export const configPda = () => PublicKey.findProgramAddressSync([Buffer.from("config")], TAKE_REGISTRY_PROGRAM_ID)[0];
 export const takePda = (id: number) => {
   const seed = Buffer.alloc(8);
@@ -45,16 +39,11 @@ export const takePda = (id: number) => {
 /** Anchor decodes Rust enums as `{ variantName: {} }`. */
 export const variant = (e: object) => Object.keys(e)[0];
 
-/**
- * A take with its order-book exchange market, as read at `slot`. `vault` and `market` are the
- * pm-AMM accounts of the other version of the app (branch master); this one leaves them null.
- */
+/** A take with its order-book exchange market, as read at `slot`. */
 export interface ChainTake {
   id: number;
   pda: PublicKey;
   take: TakeAccount;
-  vault: BetVaultAccount | null;
-  market: MarketAccount | null;
   exchange: ExchangeMarket | null;
   slot: number;
 }
@@ -95,33 +84,8 @@ export async function fetchTakes(ids?: number[]): Promise<ChainTake[]> {
   return found.flatMap((f, i) => {
     const r = marketRaw[i];
     if (!r.owner?.equals(VOUCH_EXCHANGE_PROGRAM_ID) || !r.data) return [];
-    return [{ id: f.id, pda: f.pda, take: f.take, vault: null, market: null, exchange: exCoder.decode("market", r.data) as ExchangeMarket, slot: Math.min(f.slot, r.slot) }];
+    return [{ id: f.id, pda: f.pda, take: f.take, exchange: exCoder.decode("market", r.data) as ExchangeMarket, slot: Math.min(f.slot, r.slot) }];
   });
-}
-
-/**
- * YES price of a launched market at `now`, as the program would see it after accrual: reserves are
- * stored as of `lastAccrualTs` and liquidity decays as L0 * sqrt(T - t). Same math as the web app's
- * `marketState`. Pass `now = lastAccrualTs` for the price right after the market's last trade.
- */
-export function marketYesPrice(m: MarketAccount, now = Math.floor(Date.now() / 1000)): number {
-  if (m.winningSide === 1) return 1;
-  if (m.winningSide === 2) return 0;
-  const endTs = m.endTs.toNumber();
-  const lZero = i80f48ToNumber(m.lZero);
-  const lEff = lZero * Math.sqrt(Math.max(endTs - now, 1));
-  const lLast = lZero * Math.sqrt(Math.max(endTs - m.lastAccrualTs.toNumber(), 1));
-  const scale = lLast > 0 ? lEff / lLast : 0;
-  const x = i80f48ToNumber(m.reserveYes) * scale;
-  const y = i80f48ToNumber(m.reserveNo) * scale;
-  return lEff > 0 ? capitalPhi((y - x) / lEff) : 0.5;
-}
-
-/** Pre-market implied YES odds from the order totals, or null with no orders yet. */
-export function vaultYesPrice(v: BetVaultAccount): number | null {
-  const yes = v.yesTotal.toNumber();
-  const no = v.noTotal.toNumber();
-  return yes + no > 0 ? yes / (yes + no) : null;
 }
 
 /**

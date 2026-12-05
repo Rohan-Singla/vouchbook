@@ -31,7 +31,7 @@ async function upsert(t: ChainTake): Promise<Record<string, unknown> | null> {
   // Yes price: the last match (live), or what the opening auction would clear at now (pre-market).
   // Stakes: mUSDC committed to each side, resting pre-market orders before the auction, the
   // auction's fills after it.
-  const [book] = await pg()`SELECT phase, clearing_bps FROM book_markets WHERE take_id = ${t.id}`;
+  const [book] = await pg()`SELECT phase, clearing_bps, min_total FROM book_markets WHERE take_id = ${t.id}`;
   const [last] = await pg()`SELECT yes_price_bps FROM fills WHERE take_id = ${t.id} AND status = 'settled' ORDER BY id DESC LIMIT 1`;
   let yes = 0;
   let no = 0;
@@ -48,7 +48,7 @@ async function upsert(t: ChainTake): Promise<Record<string, unknown> | null> {
   // Objects, not JSON strings: Bun's driver encodes an object as jsonb, while a string would be
   // stored as one jsonb string value.
   const terms = toJson(take) as object;
-  const exchangeJson = { ...(toJson(exchange) as object), book: book ? { phase: book.phase, clearingBps: book.clearing_bps } : null };
+  const exchangeJson = { ...(toJson(exchange) as object), book: book ? { phase: book.phase, clearingBps: book.clearing_bps, minTotal: book.min_total } : null };
   const resolution = take.resolution ? (toJson(take.resolution) as object) : null;
 
   const rows = await pg()`

@@ -1,7 +1,6 @@
 "use client";
 import type { Activity } from "@/lib/activity";
 import { musdc } from "@/lib/format";
-import { quoteSwap } from "@/lib/pm-amm/pm-amm-helpers";
 import { formatOdds, useOddsFormat } from "@/lib/prefs";
 import { backOdds, sideFor, type Take } from "@/lib/takes";
 import { PriceChart } from "./price-chart";
@@ -29,13 +28,10 @@ export function OddsBreakdown({ take }: { take: Take }) {
     const side = sideFor(take, a);
     let pays: number | null = null;
     let note = "";
-    if (take.phase === "live" && take.market) {
-      try {
-        pays = quoteSwap(take.market, side === "yes" ? "usdcToYes" : "usdcToNo", stakeIn * 1e6).out / 1e6;
-        note = "shares at 1 mUSDC each, after the 2% fee";
-      } catch {
-        pays = null;
-      }
+    if (take.phase === "live" && p > 0) {
+      // Buying at the current price as a taker: shares at about p each, plus the 2% fee.
+      pays = stakeIn / (p * 1.02);
+      note = "shares at 1 mUSDC each, after the 2% taker fee";
     } else if (take.phase === "challenge") {
       const mine = a === "back" ? take.backTotal : take.fadeTotal;
       pays = (stakeIn / (mine + stakeIn)) * (take.backTotal + take.fadeTotal + stakeIn);

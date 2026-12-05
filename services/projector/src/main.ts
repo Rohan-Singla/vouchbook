@@ -69,9 +69,9 @@ async function apply(e: ChainEvent): Promise<boolean> {
           d.received = e.usdc;
           break;
       }
-      // claim_winnings burns every share the wallet holds on both sides (its amount argument is
-      // ignored on chain); the indexer marks it with the winning side. A pre-market claim has none.
-      const burnAll = e.kind === "claim" && e.side !== null;
+      // A redeem clears every share the wallet holds on both sides; the indexer gives it the
+      // winning side, or shares on a void market. A creator-fee claim has neither.
+      const burnAll = e.kind === "claim" && (e.side !== null || e.shares > 0);
       await tx`
         INSERT INTO positions (wallet, take_id, premarket_yes, premarket_no, yes_shares, no_shares, spent, received, updated_at)
         VALUES (${e.wallet}, ${e.takeId}, ${d.pmYes}, ${d.pmNo}, ${d.yes}, ${d.no}, ${d.spent}, ${d.received}, now())

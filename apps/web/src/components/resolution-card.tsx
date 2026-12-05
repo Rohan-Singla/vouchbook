@@ -1,5 +1,5 @@
 "use client";
-import { usesPool, yesRule } from "@backtake/shared";
+import { OPERATOR_KEY, usesPool, yesRule } from "@backtake/shared";
 import { valueText } from "@/lib/market-text";
 import { explorer } from "@/lib/chain";
 import { shortAddr, shortTime, usd } from "@/lib/format";
@@ -40,11 +40,11 @@ export function ResolutionCard({ take }: { take: Take }) {
           <dt className="label text-[10px]">Oracle</dt>
           <dd className="mt-0.5 text-paper-2">
             The Vouchbook resolver{" "}
-            <a href={explorer("address", take.vault.resolver)} target="_blank" rel="noreferrer" className="num text-paper underline underline-offset-2">
-              {shortAddr(take.vault.resolver.toBase58())}
+            <a href={explorer("address", OPERATOR_KEY)} target="_blank" rel="noreferrer" className="num text-paper underline underline-offset-2">
+              {shortAddr(OPERATOR_KEY.toBase58())}
             </a>{" "}
             reads the data after the deadline and writes the price and a hash of CoinGecko&apos;s response on chain. The registry
-            program, not the resolver, decides Yes or No from that price, and the pm-AMM market settles from the registry.
+            program, not the resolver, decides Yes or No from that price, and the exchange market settles from the registry.
           </dd>
         </div>
         <div>
@@ -58,7 +58,7 @@ export function ResolutionCard({ take }: { take: Take }) {
                 </a>
               </span>
             ) : (
-              <span className="text-paper-3">Not resolved yet. Trust model: a signing key, disclosed here; there is no on-chain price oracle in pm-AMM.</span>
+              <span className="text-paper-3">Not resolved yet. Trust model: a signing key, disclosed here; the exchange has no price oracle of its own.</span>
             )}
           </dd>
         </div>

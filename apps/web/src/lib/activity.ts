@@ -5,7 +5,7 @@ import type { Take } from "./takes";
 
 export type ActivityKind = "order" | "buy" | "sell" | "redeem" | "claim" | "refund" | "launch" | "resolve" | "void";
 
-/** One thing that happened on a market, decoded from its pm-AMM transactions. */
+/** One thing that happened on a market, decoded from its exchange transactions. */
 export interface Activity {
   sig: string;
   ts: number;
@@ -60,7 +60,7 @@ export function useActivity(take: Take) {
       live = false;
       clearInterval(t);
     };
-  }, [take.id, take.vault.launched]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [take.id, take.book.phase]); // eslint-disable-line react-hooks/exhaustive-deps
   useLive(`market:${take.id}`, () => runRef.current());
   return { rows, error };
 }

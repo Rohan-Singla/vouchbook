@@ -5,6 +5,7 @@ import { claimAll, claimsFor, type Claim } from "@/lib/claims";
 import { musdc } from "@/lib/format";
 import { fetchPositions } from "@/lib/position";
 import { fetchTakes } from "@/lib/takes";
+import { exchangeProgram } from "@/lib/exchange";
 import { useWallet } from "@/lib/wallet";
 
 const EVERY_MS = 60_000;
@@ -22,7 +23,7 @@ export function AutoClaim() {
   const tries = useRef(new Map<string, number>());
   const running = useRef(false);
   const owner = wallet.kind === "embedded" && wallet.status === "ready" ? wallet.publicKey : null;
-  const client = wallet.client;
+  const client = exchangeProgram(wallet);
 
   useEffect(() => {
     if (!owner || !client) return;
@@ -35,11 +36,11 @@ export function AutoClaim() {
         if (!closed.length) return;
         const positions = await fetchPositions(closed, owner);
         const due: Claim[] = closed
-          .flatMap((t) => claimsFor(t, positions.get(t.id)!))
+          .flatMap((t) => claimsFor(t, positions.get(t.id)!, owner))
           .filter((c) => (tries.current.get(`${c.take.id}:${c.kind}`) ?? 0) < 3);
         if (!due.length) return;
         const markets: number[] = [];
-        const { paid } = await claimAll(client, due, (c, ok) => {
+        const { paid } = await claimAll(client, owner, due, (c, ok) => {
           const k = `${c.take.id}:${c.kind}`;
           tries.current.set(k, (tries.current.get(k) ?? 0) + (ok ? 3 : 1));
           if (ok && !markets.includes(c.take.id)) markets.push(c.take.id);

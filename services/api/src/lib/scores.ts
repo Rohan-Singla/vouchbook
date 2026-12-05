@@ -4,8 +4,7 @@ import { cached, chQuery, pg } from "@backtake/db";
  * Creator scorecards and trader P&L, from what actually moved: ClickHouse has every order, trade,
  * claim and refund per wallet, Postgres has each market's outcome and what is still unclaimed.
  * A wallet's result on a finished market = paid out + still claimable - paid in. Finished means
- * resolved and settled, refunded or cancelled. Void markets refund pro-rata from whatever the vault
- * still holds, so they are left out of P&L rather than estimated.
+ * settled on the exchange (resolved or void), or refunded or cancelled, where no money moved.
  */
 
 export interface SideResult {
@@ -25,7 +24,7 @@ export interface CreatorScore {
   called: number;
   /** called / settled, null before anything settles. */
   hitRate: number | null;
-  /** Pre-market orders plus AMM trades on their markets, mUSDC. */
+  /** Pre-market fills plus live trades on their markets, mUSDC. */
   volume: number;
   backers: SideResult;
   faders: SideResult;
@@ -49,7 +48,7 @@ interface MarketRow {
   status: string;
   volume_usdc: number;
   resolution: { outcome: Record<string, unknown> } | null;
-  vault: { settled: boolean; launched: boolean; payoutPool: string; yesTotal: string; noTotal: string; priceBps: number };
+  exchange: { phase: Record<string, unknown>; winnersCut: string; book: { clearingBps: number | null } | null } | null;
   created: string;
 }
 
@@ -59,44 +58,55 @@ interface Flow {
   back_spent: number;
   fade_spent: number;
   received: number;
-  premarket_closed: number;
+  redeemed: number;
 }
 
 const OPEN = new Set(["open"]);
 
 async function load() {
   const [markets, positions, flows] = await Promise.all([
-    pg()`SELECT take_id, creator_handle, creator_side, status, volume_usdc, resolution, vault, terms->>'createdAt' AS created FROM markets` as Promise<MarketRow[]>,
+    pg()`SELECT take_id, creator_handle, creator_side, status, volume_usdc, resolution, exchange, terms->>'createdAt' AS created FROM markets` as Promise<MarketRow[]>,
     pg()`SELECT wallet, take_id, premarket_yes, premarket_no, yes_shares, no_shares FROM positions`,
     chQuery<Flow>(
       `SELECT take_id, wallet,
               sumIf(usdc, kind IN ('order', 'buy') AND action = 'back') AS back_spent,
               sumIf(usdc, kind IN ('order', 'buy') AND action = 'fade') AS fade_spent,
               sumIf(usdc, kind IN ('sell', 'redeem', 'claim', 'refund')) AS received,
-              countIf(kind = 'refund' OR (kind = 'claim' AND side IS NULL)) AS premarket_closed
+              countIf(kind = 'claim' AND shares > 0) AS redeemed
        FROM market_events FINAL WHERE wallet IS NOT NULL GROUP BY take_id, wallet`,
     ),
   ]);
   const pos = new Map<string, any>(positions.map((p: any) => [`${p.take_id}:${p.wallet}`, p]));
-  return { markets, pos, flows };
+  // Pre-market stake per market and side, for splitting the winners' pot.
+  const totals = new Map<string, { yes: number; no: number }>();
+  for (const p of positions as any[]) {
+    const t = totals.get(String(p.take_id)) ?? { yes: 0, no: 0 };
+    t.yes += Number(p.premarket_yes);
+    t.no += Number(p.premarket_no);
+    totals.set(String(p.take_id), t);
+  }
+  return { markets, pos, flows, totals };
 }
 
 const outcomeOf = (m: MarketRow) => (m.resolution ? (Object.keys(m.resolution.outcome)[0] as "yes" | "no") : null);
-const finished = (m: MarketRow) => (m.status === "resolved" && m.vault.settled) || m.status === "refunded" || m.status === "cancelled";
+const phaseOf = (m: MarketRow) => (m.exchange ? Object.keys(m.exchange.phase)[0] : null);
+const finished = (m: MarketRow) => phaseOf(m) === "resolved" || phaseOf(m) === "void" || m.status === "refunded" || m.status === "cancelled";
 
-/** mUSDC (micro-units) a wallet can still collect on a finished market. */
-function claimable(m: MarketRow, p: any, premarketClosed: boolean): number {
-  if (!p) return 0;
-  const yesStake = Number(p.premarket_yes);
-  const noStake = Number(p.premarket_no);
-  if (m.status !== "resolved") return premarketClosed ? 0 : yesStake + noStake; // refunded 1:1
+/**
+ * mUSDC (micro-units) a wallet can still collect on a finished market: winning shares (0.50 each on
+ * a void market) not yet redeemed, plus its share of the pre-market winners' pot. That pot is split
+ * by auction shares, and everyone in the auction filled at one price, so stakes split it the same.
+ */
+function claimable(m: MarketRow, p: any, totals: Map<string, { yes: number; no: number }>, redeemed: boolean): number {
+  if (!p || redeemed) return 0;
+  if (phaseOf(m) === "void") return Math.floor((Number(p.yes_shares) + Number(p.no_shares)) / 2);
+  if (phaseOf(m) !== "resolved") return 0;
   const won = outcomeOf(m)!;
-  const stake = won === "yes" ? yesStake : noStake;
-  const total = Number(won === "yes" ? m.vault.yesTotal : m.vault.noTotal);
-  // Same integer rule as the vault (and the SDK's betPayout); the product can pass 2^53.
-  const fromPool =
-    !premarketClosed && stake > 0 && total > 0 ? Number((BigInt(m.vault.payoutPool) * BigInt(won === "yes" ? p.premarket_yes : p.premarket_no)) / BigInt(won === "yes" ? m.vault.yesTotal : m.vault.noTotal)) : 0;
-  return fromPool + Number(won === "yes" ? p.yes_shares : p.no_shares);
+  const shares = Number(won === "yes" ? p.yes_shares : p.no_shares);
+  const stake = Number(won === "yes" ? p.premarket_yes : p.premarket_no);
+  const all = totals.get(m.take_id)?.[won] ?? 0;
+  const bonus = stake > 0 && all > 0 ? Math.floor((Number(m.exchange?.winnersCut ?? 0) * stake) / all) : 0;
+  return shares + bonus;
 }
 
 /**
@@ -124,7 +134,7 @@ function sideOf(back: number, fade: number): "back" | "fade" | "both" {
 
 /** Per (market, wallet) results on finished markets, in mUSDC. */
 async function computeResults() {
-  const { markets, pos, flows } = await load();
+  const { markets, pos, flows, totals } = await load();
   const byId = new Map(markets.map((m) => [Number(m.take_id), m]));
   const out: { m: MarketRow; wallet: string; side: "back" | "fade" | "both"; spent: number; net: number }[] = [];
   for (const f of flows) {
@@ -134,7 +144,7 @@ async function computeResults() {
     const fade = Number(f.fade_spent);
     const spent = back + fade;
     if (spent <= 0) continue;
-    const got = Number(f.received) + claimable(m, pos.get(`${f.take_id}:${f.wallet}`), Number(f.premarket_closed) > 0);
+    const got = Number(f.received) + claimable(m, pos.get(`${f.take_id}:${f.wallet}`), totals, Number(f.redeemed) > 0);
     out.push({ m, wallet: f.wallet, side: sideOf(back, fade), spent: spent / 1e6, net: (got - spent) / 1e6 });
   }
   return { markets, out };
@@ -160,8 +170,9 @@ export const creatorScores = () =>
         s.settled += 1;
         if (outcome === m.creator_side) s.called += 1;
       }
-      // Launch odds are the stake-implied Yes price; turn them into "creator right".
-      if (m.vault.launched) s.confidence.push(m.creator_side === "yes" ? m.vault.priceBps / 1e4 : 1 - m.vault.priceBps / 1e4);
+      // The opening auction's price, as "creator right".
+      const open = m.exchange?.book?.clearingBps;
+      if (open) s.confidence.push(m.creator_side === "yes" ? open / 1e4 : 1 - open / 1e4);
       by.set(key, s);
     }
     for (const r of out) {

@@ -14,7 +14,6 @@ import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { resolve } from "node:path";
 import { BN } from "@anchor-lang/core";
-import { mapAnchorError } from "@pm-amm/sdk";
 import { type ExchangeMarket } from "@backtake/chain";
 import { pg } from "@backtake/db";
 import { exchangePdas, formatPrice, priceFromNumber, sourceFromChain, VOUCH_EXCHANGE_PROGRAM_ID, type MarketKind } from "@backtake/shared";
@@ -58,8 +57,8 @@ const out = (line: string) => {
 };
 const log = (id: number, msg: string) => out(`${new Date().toISOString().slice(11, 19)} take #${id} ${msg}`);
 const errMsg = (e: unknown) => {
-  const mapped = mapAnchorError(e);
-  return mapped ? `${mapped.name} (${mapped.code})` : String((e as Error)?.message ?? e).split("\n")[0];
+  const code = (e as { error?: { errorCode?: { code?: string; number?: number } } }).error?.errorCode;
+  return code?.code ? `${code.code} (${code.number})` : String((e as Error)?.message ?? e).split("\n")[0];
 };
 
 type TakeAccount = Awaited<ReturnType<typeof curatorRegistry.account.take.fetch>>;

@@ -1,7 +1,16 @@
 import { BorshCoder, EventParser } from "@anchor-lang/core";
 import type { ParsedTransactionWithMeta } from "@solana/web3.js";
 import { BPS, VOUCH_EXCHANGE_PROGRAM_ID, vouchExchangeIdl, type ChainEvent } from "@backtake/shared";
-import type { TakeInfo } from "./decode";
+
+/** What the decoder needs to know about the take a transaction belongs to. */
+export interface TakeInfo {
+  id: number;
+  /** The exchange market account, which every trade and claim touches. */
+  vault: string;
+  creatorSide: "yes" | "no";
+  /** The outcome once resolved, so a redeem can name the side it paid. */
+  winner: "yes" | "no" | null;
+}
 
 const parser = new EventParser(VOUCH_EXCHANGE_PROGRAM_ID, new BorshCoder(vouchExchangeIdl as never));
 const lower = (e: unknown) => Object.keys(e as object)[0].toLowerCase();
@@ -62,9 +71,10 @@ export function decodeExchangeTx(tx: ParsedTransactionWithMeta, sig: string, tak
         break;
       }
       case "Redeemed": {
-        // Every share of the position is cleared; the side is the winner when there is one.
+        // Every share of the position is cleared; the side is the winner when there is one. A void
+        // market pays 0.50 a share, so it cleared twice the payout in shares.
         const side = take.winner;
-        push({ kind: "claim", wallet: str(d.owner), side, action: side ? action(side) : null, usdc: n(d.payout) + n(d.bonus), shares: side ? n(d.payout) : 0 });
+        push({ kind: "claim", wallet: str(d.owner), side, action: side ? action(side) : null, usdc: n(d.payout) + n(d.bonus), shares: side ? n(d.payout) : 2 * n(d.payout) });
         break;
       }
       case "CreatorFeeClaimed":

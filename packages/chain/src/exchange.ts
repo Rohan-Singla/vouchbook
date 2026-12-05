@@ -34,7 +34,7 @@ export function verifyBytes(owner: PublicKey, msg: Uint8Array, signature: Uint8A
 }
 
 export const ed25519Ix = (entries: Parameters<typeof ed25519Data>[0]) =>
-  new TransactionInstruction({ programId: ED25519_PROGRAM_ID, keys: [], data: ed25519Data(entries) });
+  new TransactionInstruction({ programId: ED25519_PROGRAM_ID, keys: [], data: Buffer.from(ed25519Data(entries)) });
 
 /** The ed25519 entry for one signed order. */
 export const orderProof = (o: Order, market: string, signature: Uint8Array) => ({

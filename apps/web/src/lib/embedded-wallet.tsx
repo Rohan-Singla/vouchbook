@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePrivy } from "@privy-io/react-auth";
-import { useCreateWallet, useExportWallet, useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
+import { useCreateWallet, useExportWallet, useSignMessage, useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
 
 /**
  * The logged-in user's Privy embedded Solana wallet. Privy holds the key (in its own iframe, on its
@@ -16,6 +16,8 @@ export interface EmbeddedWallet {
   error: string | null;
   /** Signs a serialized transaction (legacy or versioned) and returns it serialized. */
   signTransaction: (tx: Uint8Array) => Promise<Uint8Array>;
+  /** Ed25519 signature over raw bytes (an order). */
+  signMessage: (message: Uint8Array) => Promise<Uint8Array>;
   /** Opens Privy's export modal, where the user can copy the key. The app never sees it. */
   exportKey: () => Promise<void>;
 }
@@ -31,6 +33,7 @@ export function EmbeddedWalletBridge({ children }: { children: ReactNode }) {
   const { wallets } = useWallets();
   const { createWallet } = useCreateWallet();
   const { signTransaction: privySign } = useSignTransaction();
+  const { signMessage: privySignMessage } = useSignMessage();
   const { exportWallet } = useExportWallet();
   const [error, setError] = useState<string | null>(null);
 
@@ -62,14 +65,20 @@ export function EmbeddedWalletBridge({ children }: { children: ReactNode }) {
     }
   }, [authenticated]);
 
-  // Read through refs so the signer keeps one identity (the pm-AMM client is built on it).
-  const latest = useRef({ connected, privySign });
-  latest.current = { connected, privySign };
+  // Read through refs so the signer keeps one identity (the exchange provider is built on it).
+  const latest = useRef({ connected, privySign, privySignMessage });
+  latest.current = { connected, privySign, privySignMessage };
   const signTransaction = useCallback(async (tx: Uint8Array) => {
     const { connected, privySign } = latest.current;
     if (!connected) throw new Error("Your wallet is not connected yet");
     const { signedTransaction } = await privySign({ transaction: tx, wallet: connected, chain: "solana:devnet" });
     return signedTransaction;
+  }, []);
+  const signMessage = useCallback(async (message: Uint8Array) => {
+    const { connected, privySignMessage } = latest.current;
+    if (!connected) throw new Error("Your wallet is not connected yet");
+    const { signature } = await privySignMessage({ message, wallet: connected });
+    return signature;
   }, []);
   const exportKey = useCallback(async () => {
     if (address) await exportWallet({ address });
@@ -78,9 +87,9 @@ export function EmbeddedWalletBridge({ children }: { children: ReactNode }) {
   const value = useMemo<EmbeddedWallet | null>(
     () =>
       authenticated
-        ? { address: connected ? address : null, pending: !connected && !error, error: connected ? null : error, signTransaction, exportKey }
+        ? { address: connected ? address : null, pending: !connected && !error, error: connected ? null : error, signTransaction, signMessage, exportKey }
         : null,
-    [authenticated, connected, address, error, signTransaction, exportKey],
+    [authenticated, connected, address, error, signTransaction, signMessage, exportKey],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,7 +1,6 @@
 import { AnchorProvider, Program } from "@anchor-lang/core";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
-import { PmAmmClient } from "@pm-amm/sdk";
-import { DEFAULT_RPC, PM_AMM_PROGRAM_ID, USDC_MINT, takeRegistryIdl, type TakeRegistry } from "@backtake/shared";
+import { DEFAULT_RPC, takeRegistryIdl, type TakeRegistry } from "@backtake/shared";
 
 /**
  * Solana JSON-RPC goes through the API's /rpc proxy, which holds the provider key. In the browser
@@ -42,8 +41,6 @@ export function registryFor(provider: AnchorProvider) {
   return new Program<TakeRegistry>(takeRegistryIdl as TakeRegistry, provider);
 }
 
-let amm: PmAmmClient | null = null;
-export const ammReader = () => (amm ??= PmAmmClient.readOnly(connection(), PM_AMM_PROGRAM_ID, USDC_MINT));
 
 export const explorer = (kind: "tx" | "address", id: string | PublicKey) =>
   `https://solscan.io/${kind === "tx" ? "tx" : "account"}/${id.toString()}?cluster=devnet`;

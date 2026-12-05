@@ -1,5 +1,6 @@
 "use client";
 import { claimText, sourceText } from "@/lib/market-text";
+import { OPERATOR_KEY } from "@backtake/shared";
 import { CREATOR_FEE_BPS, KIND_LABEL, creatorFeeOf, usesPool, yesRule } from "@backtake/shared";
 import { use, useState } from "react";
 import Link from "next/link";
@@ -89,8 +90,8 @@ function TakeBody({ take, takes, refresh, initial }: { take: Take; takes: Take[]
           k="Chance creator is right"
           tone={take.resolution ? (take.resolution.outcome === take.creatorSide ? "text-back" : "text-fade") : odds === null ? "text-paper" : odds >= 0.5 ? "text-back" : "text-fade"}
           v={take.resolution ? (take.resolution.outcome === take.creatorSide ? "Called it" : "Missed") : odds === null ? "no trades yet" : pct(odds)} />
-        <Stat k="Volume" v={musdc(take.backTotal + take.fadeTotal)} />
-        <Stat k="Pre-market traders" v={String(take.vault.commitCount)} />
+        <Stat k="Volume" v={musdc(take.backTotal + take.fadeTotal + take.tradedUsdc)} />
+        <Stat k="Open interest" v={`${take.book.pairs.toLocaleString("en-US", { maximumFractionDigits: 2 })} pairs`} />
         <Stat k={clock ? clock.what : "status"} tone={PHASE_TONE[take.phase]} v={clock ? <Countdown ts={clock.ts} /> : <PhaseLine take={take} />} />
       </dl>
 
@@ -284,15 +285,16 @@ function ContractTable({ take }: { take: Take }) {
     ["Pre-market ends", `${fullTime(take.commitEndTs)} · ${utc(take.commitEndTs)}`],
     ["Trading closes", `${fullTime(take.tradingEndTs)} · ${utc(take.tradingEndTs)} (when the resolution window opens)`],
     ["Deadline", `${fullTime(take.deadlineTs)} · ${utc(take.deadlineTs)}`],
-    ["No usable price", "Voided. After the grace period every pre-market order is refunded pro-rata. Shares bought on the live market are not."],
+    ["No usable price", "Voided: every share, Back or Fade, pays 0.50 mUSDC."],
     [
       "Resolver",
       <span key="r">
         Vouchbook resolver key{" "}
-        <a href={explorer("address", take.vault.resolver)} target="_blank" rel="noreferrer" className="underline decoration-rule underline-offset-2">
-          {shortAddr(take.vault.resolver.toBase58())}
+        <a href={explorer("address", OPERATOR_KEY)} target="_blank" rel="noreferrer" className="underline decoration-rule underline-offset-2">
+          {shortAddr(OPERATOR_KEY.toBase58())}
         </a>
-        . A trusted signer: it records the price and evidence on-chain, and the registry derives the outcome from them.
+        . A trusted signer: it records the price and evidence on-chain, and the registry derives the outcome from them. The same
+        key runs the order book: it can choose which signed orders to match, but never trade for you or beyond your limit.
       </span>,
     ],
     [
@@ -305,10 +307,7 @@ function ContractTable({ take }: { take: Take }) {
       "On-chain",
       <span key="o" className="space-x-3">
         <a href={explorer("address", take.pda)} target="_blank" rel="noreferrer" className="underline decoration-rule underline-offset-2">take</a>
-        <a href={explorer("address", take.betVault)} target="_blank" rel="noreferrer" className="underline decoration-rule underline-offset-2">bet vault</a>
-        {take.vault.launched && (
-          <a href={explorer("address", take.vault.market)} target="_blank" rel="noreferrer" className="underline decoration-rule underline-offset-2">market</a>
-        )}
+        <a href={explorer("address", take.book.market)} target="_blank" rel="noreferrer" className="underline decoration-rule underline-offset-2">exchange market</a>
       </span>,
     ],
   ];
@@ -403,7 +402,7 @@ function CreatorFee({ take }: { take: Take }) {
       <span className="text-paper">
         {right === null ? `So far: ${amount}.` : right ? `Earned: ${amount}.` : `Missed call: ${amount} went to pre-market winners.`}
       </span>{" "}
-      <span className="text-paper-3">Planned for mainnet; on devnet it is shown, not paid.</span>
+      <span className="text-paper-3">Paid on chain when the market resolves; a creator with no linked wallet leaves it to the winners.</span>
     </>
   );
 }

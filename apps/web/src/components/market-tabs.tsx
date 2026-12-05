@@ -1,11 +1,9 @@
 "use client";
 import { useConnectWallet } from "./connect-wallet";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { mapAnchorError } from "@pm-amm/sdk";
 import type { Activity } from "@/lib/activity";
 import { explorer } from "@/lib/chain";
 import { ago, musdc, shortAddr, signed } from "@/lib/format";
-import { minOutput, quoteSwap } from "@/lib/pm-amm/pm-amm-helpers";
 import { markValue } from "@/lib/portfolio";
 import { fetchChallengers, usePosition } from "@/lib/position";
 import { sideFor, type Take } from "@/lib/takes";
@@ -51,7 +49,7 @@ export function MarketTabs({ take, activity, onDone }: { take: Take; activity: A
     ["activity", "Activity", trades],
     ["position", "Your position", null],
     ["history", "Your history", mine?.length ?? null],
-    ["orders", "Pre-market orders", take.vault.commitCount],
+    ["orders", "Pre-market fills", null],
   ];
 
   return (
@@ -179,8 +177,6 @@ function describe(r: Activity, take: Take) {
 function YourPosition({ take, history, onDone }: { take: Take; history: Activity[] | null; onDone: () => void }) {
   const wallet = useWallet();
   const { pos, refresh } = usePosition(take, wallet.publicKey);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string; sig?: string } | null>(null);
 
   if (!wallet.publicKey) return <NoWallet />;
   if (!pos) return <p className="label py-4">Reading your position…</p>;
@@ -191,31 +187,10 @@ function YourPosition({ take, history, onDone }: { take: Take; history: Activity
   const { value, estimate } = markValue(take, pos);
   const pnl = got + value - spent;
 
-  const sell = async (a: "back" | "fade") => {
-    const shares = a === "back" ? pos.backShares : pos.fadeShares;
-    const dir = sideFor(take, a) === "yes" ? "yesToUsdc" : "noToUsdc";
-    const raw = Math.floor(shares * 1e6);
-    if (!take.market || !wallet.client || raw <= 0) return;
-    setBusy(a);
-    setMsg(null);
-    try {
-      const q = quoteSwap(take.market, dir, raw);
-      const sig = await wallet.client.send.swap(take.vault.market, dir, raw, minOutput(q));
-      setMsg({ ok: true, text: `Sold ${shares.toFixed(2)} ${a === "back" ? "Back" : "Fade"} shares`, sig });
-      await Promise.allSettled([refresh(), wallet.refresh()]);
-      onDone();
-    } catch (e) {
-      const m = mapAnchorError(e);
-      setMsg({ ok: false, text: m ? `${m.name}${m.msg ? `: ${m.msg}` : ""}` : String((e as Error).message ?? e).split("\n")[0] });
-    }
-    setBusy(null);
-  };
-
-  const rows: { a: "back" | "fade"; label: string; amount: string; sellable: number }[] = [];
-  if (pos.backStake > 0) rows.push({ a: "back", label: "Back order (pre-market)", amount: musdc(pos.backStake), sellable: 0 });
-  if (pos.fadeStake > 0) rows.push({ a: "fade", label: "Fade order (pre-market)", amount: musdc(pos.fadeStake), sellable: 0 });
-  if (pos.backShares > 0) rows.push({ a: "back", label: "Back shares", amount: pos.backShares.toFixed(2), sellable: pos.backShares });
-  if (pos.fadeShares > 0) rows.push({ a: "fade", label: "Fade shares", amount: pos.fadeShares.toFixed(2), sellable: pos.fadeShares });
+  // Pre-market fills are shares too, so they are counted in the share rows, not listed again.
+  const rows: { a: "back" | "fade"; label: string; amount: string }[] = [];
+  if (pos.backShares > 0) rows.push({ a: "back", label: pos.backStake > 0 ? `Back shares (${musdc(pos.backStake)} from the pre-market)` : "Back shares", amount: pos.backShares.toFixed(2) });
+  if (pos.fadeShares > 0) rows.push({ a: "fade", label: pos.fadeStake > 0 ? `Fade shares (${musdc(pos.fadeStake)} from the pre-market)` : "Fade shares", amount: pos.fadeShares.toFixed(2) });
 
   return (
     <div className="py-2">
@@ -229,45 +204,16 @@ function YourPosition({ take, history, onDone }: { take: Take; history: Activity
           {rows.map((r) => (
             <li key={r.label} className="flex items-center justify-between gap-3 py-2.5 text-sm">
               <span className={r.a === "back" ? "text-back" : "text-fade"}>{r.label}</span>
-              <span className="flex items-center gap-3">
-                <span className="num">{r.amount}</span>
-                {r.sellable > 0 && take.phase === "live" && <SellButton take={take} a={r.a} shares={r.sellable} busy={busy === r.a} onSell={() => sell(r.a)} />}
-              </span>
+              <span className="num">{r.amount}</span>
             </li>
           ))}
         </ul>
       )}
       <p className="mt-2 text-xs text-paper-3">
-        Pre-market orders can&apos;t be sold; they pay out after the market resolves. Shares can be sold back to the market until trading ends.
+        Every share pays 1 mUSDC if its side is right. To sell before then, place a sell order in the trade panel; it fills against the
+        book until trading ends.
       </p>
-      {msg && (
-        <p className={`num mt-2 text-xs ${msg.ok ? "text-paper-2" : "text-fade"}`}>
-          {msg.text}
-          {msg.sig && (
-            <>
-              {" · "}
-              <a href={explorer("tx", msg.sig)} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-                view tx
-              </a>
-            </>
-          )}
-        </p>
-      )}
     </div>
-  );
-}
-
-function SellButton({ take, a, shares, busy, onSell }: { take: Take; a: "back" | "fade"; shares: number; busy: boolean; onSell: () => void }) {
-  let out: number | null = null;
-  try {
-    out = take.market ? quoteSwap(take.market, sideFor(take, a) === "yes" ? "yesToUsdc" : "noToUsdc", Math.floor(shares * 1e6)).out / 1e6 : null;
-  } catch {
-    out = null;
-  }
-  return (
-    <button onClick={onSell} disabled={busy || out === null} className="rounded-[3px] border border-rule px-2.5 py-1 text-xs text-paper-2 hover:border-paper-3 hover:text-paper disabled:opacity-40">
-      {busy ? "Signing…" : out === null ? "Sell" : `Sell for ${out.toFixed(2)}`}
-    </button>
   );
 }
 
@@ -285,9 +231,9 @@ function Orders({ take, me }: { take: Take; me: string | null }) {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof fetchChallengers>> | null>(null);
   useEffect(() => {
     fetchChallengers(take).then(setRows).catch(() => setRows([]));
-  }, [take.id, take.vault.commitCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [take.id, take.book.pairs]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!rows) return <p className="label py-4">Reading from chain…</p>;
-  if (!rows.length) return <p className="py-4 text-sm text-paper-2">No pre-market orders.</p>;
+  if (!rows.length) return <p className="py-4 text-sm text-paper-2">Nothing filled in the opening auction yet. Pre-market orders show here once it settles.</p>;
   const creator = take.creatorWallet?.toBase58();
   return (
     <ul className="divide-y divide-rule">

@@ -1,10 +1,5 @@
 "use client";
 import type { PublicKey } from "@solana/web3.js";
-import { betPayout } from "@pm-amm/sdk";
-
-/** betPayout works in raw 6-decimal units (it floors its inputs); these are mUSDC. */
-export const payout = (pool: number, stake: number, basis: number) =>
-  betPayout(Math.round(pool * 1e6), Math.round(stake * 1e6), Math.round(basis * 1e6)) / 1e6;
 import type { Position } from "./position";
 import { backOdds, type Take } from "./takes";
 
@@ -29,27 +24,17 @@ export async function fetchFlows(_takes: Take[], owner: PublicKey): Promise<Map<
 }
 
 /**
- * What the wallet's holdings on a take are worth now, in mUSDC. Settled positions use the actual
- * payout rule; open ones are marked at the current odds, so they are estimates.
+ * What the wallet's holdings on a take are worth now, in mUSDC. Every position is shares (the
+ * pre-market fills as shares too): a resolved market pays 1 per winning share, a void one 0.50 per
+ * share, and an open one is marked at the current odds, so it is an estimate.
  */
 export function markValue(take: Take, pos: Position): { value: number; estimate: boolean } {
-  const backTotal = take.backTotal;
-  const fadeTotal = take.fadeTotal;
-  const pot = backTotal + fadeTotal;
-  const backP = backOdds(take) ?? 0.5;
-  const share = (stake: number, sideTotal: number) => (sideTotal > 0 ? (stake / sideTotal) * pot : 0);
-
-  if (take.phase === "refunded" || take.phase === "cancelled" || take.phase === "void") {
-    return { value: pos.backStake + pos.fadeStake, estimate: take.phase === "void" };
-  }
+  if (take.phase === "refunded" || take.phase === "cancelled") return { value: 0, estimate: false };
+  if (take.phase === "void") return { value: (pos.backShares + pos.fadeShares) / 2, estimate: false };
   if (take.resolution) {
     const backWon = take.resolution.outcome === take.creatorSide;
-    const stake = backWon ? pos.backStake : pos.fadeStake;
-    const winners = backWon ? backTotal : fadeTotal;
-    const stakeValue = take.vault.settled ? payout(take.vault.payoutPool.toNumber() / 1e6, stake, winners) : share(stake, winners);
-    return { value: stakeValue + (backWon ? pos.backShares : pos.fadeShares), estimate: !take.vault.settled };
+    return { value: backWon ? pos.backShares : pos.fadeShares, estimate: false };
   }
-  const value =
-    backP * (share(pos.backStake, backTotal) + pos.backShares) + (1 - backP) * (share(pos.fadeStake, fadeTotal) + pos.fadeShares);
-  return { value, estimate: true };
+  const backP = backOdds(take) ?? 0.5;
+  return { value: backP * pos.backShares + (1 - backP) * pos.fadeShares, estimate: true };
 }

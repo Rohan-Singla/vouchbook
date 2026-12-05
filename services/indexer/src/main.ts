@@ -9,12 +9,11 @@
  * moves: a crash in between replays them, and consumers drop replays by event id.
  */
 import { PublicKey, type ConfirmedSignatureInfo, type ParsedTransactionWithMeta } from "@solana/web3.js";
-import { ammReader, connection, fetchTakes, marketYesPrice, takeCount, variant, vaultYesPrice, type ChainTake } from "@backtake/chain";
+import { connection, fetchTakes, takeCount, variant, type ChainTake } from "@backtake/chain";
 import { Partitioners } from "kafkajs";
 import { kafka, pg } from "@backtake/db";
 import { CHAIN_EVENTS_TOPIC, type ChainEvent } from "@backtake/shared";
-import { type TakeInfo } from "./decode";
-import { decodeExchangeTx } from "./decode-exchange";
+import { decodeExchangeTx, type TakeInfo } from "./decode-exchange";
 
 const POLL_MS = Number(process.env.POLL_MS ?? 4000);
 /** Settled takes still see claims, just rarely; they are polled on this slower beat. */
@@ -30,8 +29,6 @@ type Followed = TakeInfo & {
   priceBps: number | null;
   lastPolled: number;
   lastActive: number;
-  /** Pre-market order totals so far, known when this process has read the vault from its first signature. */
-  totals?: { yes: number; no: number };
 };
 const takes = new Map<number, Followed>();
 const cursors = new Map<string, string>();
@@ -44,10 +41,7 @@ function infoOf(t: ChainTake): Followed {
   return {
     id: t.id,
     vault: t.take.betVault.toBase58(),
-    market: null,
     creatorSide: variant(t.take.creatorSide) as "yes" | "no",
-    yesMint: null,
-    noMint: null,
     winner: outcome,
     status: variant(t.take.status),
     priceBps: null,
@@ -92,30 +86,6 @@ async function parsedTxs(sigs: string[]): Promise<(ParsedTransactionWithMeta | n
   return out;
 }
 
-/**
- * The Yes price after the newest price-moving event, when it is cheap and exact: only if that
- * transaction is still the newest on its account, so the account as read now is its after-state.
- * Older events in a backfill get null; pm-AMM keeps no history of its reserves.
- */
-async function attachHeadPrice(take: Followed, events: ChainEvent[]) {
-  const last = events.at(-1);
-  if (!last || last.yesPrice !== null) return;
-  const address = last.kind === "order" || last.kind === "launch" ? take.vault : last.kind === "buy" || last.kind === "sell" ? take.market : null;
-  if (!address) return;
-  const amm = ammReader().program;
-  const info = await connection().getAccountInfo(new PublicKey(address), "confirmed");
-  const [newest] = await connection().getSignaturesForAddress(new PublicKey(address), { limit: 1 }, "confirmed");
-  if (!info || newest?.signature !== last.signature) return;
-  if (last.kind === "order" || last.kind === "launch") {
-    const vault = amm.coder.accounts.decode("betVault", info.data);
-    if (last.kind === "launch") last.yesPrice = vault.launched ? vault.priceBps / 10_000 : null;
-    else if (!vault.launched) last.yesPrice = vaultYesPrice(vault);
-  } else {
-    const market = amm.coder.accounts.decode("market", info.data);
-    last.yesPrice = marketYesPrice(market, market.lastAccrualTs.toNumber());
-  }
-}
-
 let producer: ReturnType<ReturnType<typeof kafka>["producer"]>;
 
 async function produce(events: ChainEvent[]) {
@@ -135,72 +105,30 @@ async function saveCursor(address: string, signature: string, slot: number) {
   cursors.set(address, signature);
 }
 
-type Pending = { sig: string; slot: number; err: boolean; rank: Map<string, number> };
 
 /** Catch one take up to the chain head. Returns the number of events produced. */
 async function syncTake(take: Followed): Promise<number> {
-  // Launched since the last registry read: trades cannot be sized without the share mints.
-  if (take.market && !take.yesMint) await refreshRegistry([take.id]);
-  const addresses = [take.vault, ...(take.market ? [take.market] : [])];
-  const lists = await Promise.all(addresses.map((a) => newSignatures(a, cursors.get(a))));
-
-  // A transaction touching both the vault and the market (resolve, void) is one entry.
-  const bySig = new Map<string, Pending>();
-  lists.forEach((list, i) =>
-    list.forEach((s, rank) => {
-      const p = bySig.get(s.signature) ?? { sig: s.signature, slot: s.slot, err: s.err !== null, rank: new Map() };
-      p.rank.set(addresses[i], rank);
-      bySig.set(s.signature, p);
-    }),
-  );
-  if (bySig.size === 0) return 0;
-  // Oldest first so one market's events reach the topic in chain order. Within a slot, the
-  // ledger order of whichever list holds the entry (rank 0 is newest).
-  const sameSlot = (a: Pending, b: Pending) => {
-    for (const [addr, r] of a.rank) if (b.rank.has(addr)) return b.rank.get(addr)! - r;
-    return 0;
-  };
-  const ordered = [...bySig.values()].sort((a, b) => a.slot - b.slot || sameSlot(a, b));
-  // Counting order totals from zero is only exact when this pass starts at the vault's first signature.
-  if (!cursors.has(take.vault)) take.totals = { yes: 0, no: 0 };
-
+  // Newest first from the node; oldest first here so one market's events reach the topic in chain order.
+  const sigs = (await newSignatures(take.vault, cursors.get(take.vault))).reverse();
   let produced = 0;
-  let market = take.market;
-  for (let i = 0; i < ordered.length; i += CHUNK) {
-    const chunk = ordered.slice(i, i + CHUNK);
-    const ok = chunk.filter((p) => !p.err);
-    const txs = await parsedTxs(ok.map((p) => p.sig));
+  for (let i = 0; i < sigs.length; i += CHUNK) {
+    const chunk = sigs.slice(i, i + CHUNK);
+    const ok = chunk.filter((s) => s.err === null);
+    const txs = await parsedTxs(ok.map((s) => s.signature));
     // A listed signature the node cannot return yet must not be skipped past; retry next pass.
     if (txs.some((tx) => tx === null)) throw new Error("transaction not available yet");
-    const totals = take.totals && { ...take.totals };
     const events: ChainEvent[] = [];
     txs.forEach((tx, j) => {
-      if (!tx) return;
-      const evs = decodeExchangeTx(tx, ok[j].sig, take);
-      for (const e of evs) {
-        // Claims after a resolve in the same pass need the winner before the next registry read.
-        if (e.kind === "resolve") take.winner = e.side;
-      }
+      const evs = decodeExchangeTx(tx!, ok[j].signature, take);
+      // Claims after a resolve in the same pass need the winner before the next registry read.
+      for (const e of evs) if (e.kind === "resolve") take.winner = e.side;
       events.push(...evs);
     });
-    await produce(events);
-    take.totals = totals; // only once produced, so a failed chunk is not counted twice
-    produced += events.length;
-
     // Produce first, cursor second: a crash in between replays the chunk, never loses it.
-    for (const address of addresses) {
-      let best: Pending | null = null;
-      for (const p of chunk) {
-        const r = p.rank.get(address);
-        if (r !== undefined && (best === null || r < best.rank.get(address)!)) best = p;
-      }
-      if (best) await saveCursor(address, best.sig, best.slot);
-    }
-  }
-  if (market && market !== take.market) {
-    // A launch: follow the new market from the next pass and pick up its mints.
-    take.market = market;
-    await refreshRegistry([take.id]);
+    await produce(events);
+    produced += events.length;
+    const last = chunk.at(-1)!;
+    await saveCursor(take.vault, last.signature, last.slot);
   }
   return produced;
 }

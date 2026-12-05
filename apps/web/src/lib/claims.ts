@@ -1,58 +1,49 @@
 "use client";
-import type { PmAmmClient } from "@pm-amm/sdk";
-import { markValue } from "./portfolio";
+import type { Program } from "@anchor-lang/core";
+import type { PublicKey } from "@solana/web3.js";
+import type { VouchExchange } from "@backtake/shared";
 import type { Position } from "./position";
 import type { Take } from "./takes";
 
-/** One payout waiting for this wallet's signature. pm-AMM only pays the owner, so nobody can claim for you. */
+/** One payout waiting for this wallet's signature. The exchange only pays the owner. */
 export interface Claim {
   take: Take;
-  kind: "winnings" | "shares" | "refund" | "void";
+  kind: "redeem" | "creator";
   label: string;
-  /** mUSDC, from the payout rule (an estimate for a void refund). */
+  /** mUSDC, from the payout rule; the pre-market bonus is not included. */
   amount: number;
 }
 
-/** What a position can collect right now. */
-export function claimsFor(take: Take, pos: Position): Claim[] {
+/** What a position can collect right now: winning shares, or 0.50 a share on a void market. */
+export function claimsFor(take: Take, pos: Position, owner?: PublicKey | null): Claim[] {
   const out: Claim[] = [];
-  const now = Math.floor(Date.now() / 1000);
-  if (take.resolution) {
-    const backWon = take.resolution.outcome === take.creatorSide;
-    const stake = backWon ? pos.backStake : pos.fadeStake;
-    const shares = backWon ? pos.backShares : pos.fadeShares;
-    if (pos.hasBetPosition && stake > 0 && take.vault.settled) {
-      const { value } = markValue(take, { ...pos, backShares: 0, fadeShares: 0 });
-      out.push({ take, kind: "winnings", label: `Pre-market winnings on #${take.id}`, amount: value });
-    }
-    if (shares > 0 && take.market?.resolved) out.push({ take, kind: "shares", label: `Winning shares on #${take.id}`, amount: shares });
-  } else if ((take.phase === "refunded" || take.phase === "cancelled") && pos.hasBetPosition && !take.vault.launched && now >= take.commitEndTs) {
-    out.push({ take, kind: "refund", label: `Refund on #${take.id}`, amount: pos.backStake + pos.fadeStake });
-  } else if (take.phase === "void" && pos.hasBetPosition && take.vault.voided) {
-    out.push({ take, kind: "void", label: `Void refund on #${take.id}`, amount: pos.backStake + pos.fadeStake });
+  if (take.book.phase === "resolved" && pos.hasBetPosition) {
+    const backWon = take.book.outcome === take.creatorSide;
+    const amount = backWon ? pos.backShares : pos.fadeShares;
+    if (amount > 0) out.push({ take, kind: "redeem", label: `Winning shares on #${take.id}`, amount });
+  } else if (take.book.phase === "void" && pos.hasBetPosition) {
+    out.push({ take, kind: "redeem", label: `Void market #${take.id}`, amount: (pos.backShares + pos.fadeShares) / 2 });
+  }
+  if (owner && take.book.creator?.equals(owner) && take.book.creatorCut > 0) {
+    out.push({ take, kind: "creator", label: `Creator fee on #${take.id}`, amount: take.book.creatorCut });
   }
   return out;
 }
 
-export function sendClaim(client: PmAmmClient, c: Claim): Promise<string> {
-  switch (c.kind) {
-    case "winnings":
-    case "void":
-      return client.send.claimBet(c.take.betVault);
-    case "shares":
-      return client.send.claimWinnings(c.take.vault.market);
-    case "refund":
-      return client.send.refundBet(c.take.betVault);
-  }
+export function sendClaim(program: Program<VouchExchange>, owner: PublicKey, c: Claim): Promise<string> {
+  const market = c.take.book.market;
+  return c.kind === "creator"
+    ? program.methods.claimCreatorFee().accountsPartial({ market, creator: owner }).rpc()
+    : program.methods.redeem().accountsPartial({ market, owner }).rpc();
 }
 
 /** Claims one after another (a browser wallet asks for each). Stops nothing on a failure. */
-export async function claimAll(client: PmAmmClient, claims: Claim[], onEach?: (c: Claim, ok: boolean) => void) {
+export async function claimAll(program: Program<VouchExchange>, owner: PublicKey, claims: Claim[], onEach?: (c: Claim, ok: boolean) => void) {
   let paid = 0;
   let failed = 0;
   for (const c of claims) {
     try {
-      await sendClaim(client, c);
+      await sendClaim(program, owner, c);
       paid += c.amount;
       onEach?.(c, true);
     } catch {

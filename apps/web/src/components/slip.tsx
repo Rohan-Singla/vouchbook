@@ -1,13 +1,11 @@
 "use client";
 import { useConnectWallet } from "./connect-wallet";
 import { sideText } from "@/lib/market-text";
-import { useMemo, useState } from "react";
-import { betOddsBps, mapAnchorError, type SwapDirection } from "@pm-amm/sdk";
+import { useEffect, useMemo, useState } from "react";
 import { explorer } from "@/lib/chain";
-import { fullTime, musdc, pct, usd } from "@/lib/format";
+import { musdc, pct } from "@/lib/format";
 import { formatOdds, useOddsFormat } from "@/lib/prefs";
-import { usePosition } from "@/lib/position";
-import { minOutput, quoteSwap } from "@/lib/pm-amm/pm-amm-helpers";
+import { useBook, useExchange, type BookLevel, type BookView } from "@/lib/exchange";
 import { backOdds, sideFor, type Take } from "@/lib/takes";
 import { useWallet } from "@/lib/wallet";
 import { OddsBar } from "./odds-bar";
@@ -15,78 +13,110 @@ import { ShareLink } from "./share-link";
 import { tradeText, winText } from "@/lib/share";
 
 type Action = "back" | "fade";
+type Outcome = "yes" | "no";
 const CHIPS = [5, 10, 25, 50];
+/** Live trades pay this on the taking side; resting orders and the opening auction pay nothing. */
+const TAKER_FEE = 0.02;
+
+const cents = (p: number) => `${Math.round(p * 100)}¢`;
+
+/** One side of the book seen as `outcome` prices: a No buyer sees Yes bids as No asks at 1 - p. */
+function sideBook(book: BookView | null, outcome: Outcome) {
+  if (!book) return { bids: [] as BookLevel[], asks: [] as BookLevel[] };
+  if (outcome === "yes") return { bids: book.bids, asks: book.asks };
+  const flip = (l: BookLevel) => ({ ...l, yesPriceBps: 10_000 - l.yesPriceBps });
+  return { bids: book.asks.map(flip), asks: book.bids.map(flip) };
+}
 
 export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onDone: () => void; initialAction?: Action }) {
   const wallet = useWallet();
   const connectWallet = useConnectWallet();
-  const { pos, refresh: refreshPos } = usePosition(take, wallet.publicKey);
+  const { book } = useBook(take.id);
+  const ex = useExchange(take.book.market, take.id);
   const [action, setAction] = useState<Action>(initialAction);
-  const [amount, setAmount] = useState("10");
+  const [mode, setMode] = useState<"buy" | "sell">("buy");
+  const [price, setPrice] = useState("");
+  const [shares, setShares] = useState("10");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; msg: string; sig?: string; share?: string } | null>(null);
-
-  const amt = Number(amount);
-  const valid = Number.isFinite(amt) && amt >= 1 && (wallet.balances?.usdc ?? 0) >= amt;
-  const side = sideFor(take, action);
-  const odds = backOdds(take);
   const [format] = useOddsFormat();
 
-  const run = async (label: string, fn: () => Promise<string>, share?: string) => {
+  const outcome = sideFor(take, action);
+  const odds = backOdds(take);
+  const trading = take.phase === "challenge" || take.phase === "live";
+  const preMarket = take.phase === "challenge";
+  const side = preMarket ? "buy" : mode;
+  const { bids, asks } = sideBook(book, outcome);
+  const bestAsk = asks[0] ? asks[0].yesPriceBps / 10_000 : null;
+  const bestBid = bids[0] ? bids[0].yesPriceBps / 10_000 : null;
+
+  // Start from the price that fills now (or the last trade), and follow the side the user picks.
+  useEffect(() => {
+    const p = side === "buy" ? (bestAsk ?? (odds !== null ? (action === "back" ? odds : 1 - odds) : 0.5)) : (bestBid ?? 0.5);
+    setPrice(String(Math.round(Math.min(0.99, Math.max(0.01, p)) * 100)));
+  }, [action, side, take.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const p = Number(price) / 100;
+  const q = Number(shares);
+  const priceOk = Number.isFinite(p) && p >= 0.01 && p <= 0.99;
+  const sharesOk = Number.isFinite(q) && q >= 0.01;
+  const crosses = !preMarket && (side === "buy" ? bestAsk !== null && p >= bestAsk : bestBid !== null && p <= bestBid);
+  const notional = priceOk && sharesOk ? p * q : 0;
+  const fee = crosses ? notional * TAKER_FEE : 0;
+  const held = outcome === "yes" ? (ex.holdings?.yes ?? 0) : (ex.holdings?.no ?? 0);
+  const enough = side === "buy" ? (ex.holdings?.balance ?? 0) >= notional * (1 + TAKER_FEE) : held >= q;
+  const ready = wallet.status === "ready" && ex.canSign;
+
+  const run = async (label: string, fn: () => Promise<string | null>, share?: string) => {
     setBusy(true);
     setResult(null);
-    let sig: string;
     try {
-      sig = await fn();
+      const sig = await fn();
+      setResult({ ok: true, msg: label, sig: sig ?? undefined, share });
     } catch (e) {
-      const m = mapAnchorError(e);
-      setResult({ ok: false, msg: m ? `${m.name}${m.msg ? `: ${m.msg}` : ""}` : String((e as Error).message ?? e).split("\n")[0] });
+      setResult({ ok: false, msg: String((e as Error).message ?? e).split("\n")[0] });
+    } finally {
       setBusy(false);
-      return;
     }
-    // The transaction landed. A failed refresh must not turn that into an error and invite a retry.
-    setResult({ ok: true, msg: label, sig, share });
-    setBusy(false);
-    await Promise.allSettled([wallet.refresh(), refreshPos()]);
     onDone();
-    // RPC nodes behind a load balancer can lag the confirming node by a slot or two.
-    setTimeout(onDone, 2500);
+    setTimeout(onDone, 3000);
   };
 
-  // Live market quote for buying the chosen side.
-  const quote = useMemo(() => {
-    if (take.phase !== "live" || !take.market || !valid) return null;
-    const dir: SwapDirection = side === "yes" ? "usdcToYes" : "usdcToNo";
-    const raw = Math.floor(amt * 1e6);
+  const submit = async () => {
+    setBusy(true);
+    setResult(null);
     try {
-      return { dir, raw, q: quoteSwap(take.market, dir, raw) };
-    } catch {
-      return null;
+      const r = await ex.order(side, outcome, p, q);
+      const filled = r.filled / 1e6;
+      const msg =
+        r.status === "filled"
+          ? `Filled ${filled.toFixed(2)} ${action} shares`
+          : filled > 0
+            ? `Filled ${filled.toFixed(2)}, ${(q - filled).toFixed(2)} resting at ${cents(p)}`
+            : preMarket
+              ? `Order in for the opening auction at up to ${cents(p)}`
+              : `Order resting at ${cents(p)}`;
+      setResult({ ok: true, msg, share: side === "buy" ? tradeText(take, action, notional) : undefined });
+    } catch (e) {
+      setResult({ ok: false, msg: String((e as Error).message ?? e).split("\n")[0] });
+    } finally {
+      setBusy(false);
     }
-  }, [take.phase, take.market, valid, side, amt]);
-
-  // Challenge-phase estimate: your share of the pot if your side wins and nobody trades the AMM.
-  const challengeWin = useMemo(() => {
-    if (!valid) return null;
-    const mine = action === "back" ? take.backTotal : take.fadeTotal;
-    const pot = take.backTotal + take.fadeTotal + amt;
-    return (amt / (mine + amt)) * pot;
-  }, [valid, action, take.backTotal, take.fadeTotal, amt]);
-
-  const client = wallet.client;
-  const ready = wallet.status === "ready" && client;
+    onDone();
+    setTimeout(onDone, 3000);
+  };
 
   return (
     <div className="slip p-5">
       <div className="flex items-baseline justify-between">
         <span className="label">Trade</span>
-        <span className="num text-xs text-paper-3">vol {musdc(take.backTotal + take.fadeTotal)}</span>
+        <span className="num text-xs text-paper-3">vol {musdc(take.backTotal + take.fadeTotal + take.tradedUsdc)}</span>
       </div>
       <div className="mt-4">
         <OddsBar back={odds} />
       </div>
 
-      {(take.phase === "challenge" || take.phase === "live") && (
+      {trading && (
         <>
           <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-[2px] border border-rule bg-rule">
             {(["back", "fade"] as const).map((a) => (
@@ -97,67 +127,87 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
                   action === a ? (a === "back" ? "bg-back text-on-accent" : "bg-fade text-on-accent") : "bg-ink-2 text-paper-2 hover:text-paper"
                 }`}
               >
-                {a === "back" ? "Back" : "Fade"}{odds !== null && ` ${formatOdds(a === "back" ? odds : 1 - odds, format)}`}
+                {a === "back" ? "Back" : "Fade"}
+                {odds !== null && ` ${formatOdds(a === "back" ? odds : 1 - odds, format)}`}
               </button>
             ))}
           </div>
           <p className="mt-2 text-xs text-paper-3">
-            {action === "back" ? "You agree" : "You disagree"}: {sideText(take, side)}.
+            {action === "back" ? "You agree" : "You disagree"}: {sideText(take, outcome)}.
           </p>
 
-          <label className="mt-5 block">
-            <span className="label">Amount</span>
-            <div className="mt-2 flex items-center rounded-[2px] border border-rule bg-ink focus-within:border-paper-3">
-              <input
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
-                className="num w-full bg-transparent px-3 py-2.5 text-lg outline-none"
-              />
-              <span className="num pr-3 text-xs text-paper-3">mUSDC</span>
+          {!preMarket && (
+            <div className="mt-4 flex gap-4 text-sm">
+              {(["buy", "sell"] as const).map((m) => (
+                <button key={m} onClick={() => setMode(m)} className={mode === m ? "text-paper underline decoration-paper-3 underline-offset-4" : "text-paper-3 hover:text-paper-2"}>
+                  {m === "buy" ? "Buy" : "Sell"}
+                </button>
+              ))}
             </div>
-          </label>
-          <div className="mt-2 flex gap-2">
+          )}
+
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <Field label={side === "buy" ? "Pay up to" : "Sell at least"} value={price} onChange={setPrice} unit="¢" />
+            <Field label="Shares" value={shares} onChange={setShares} unit={action} />
+          </div>
+          <div className="mt-2 flex flex-wrap gap-2">
             {CHIPS.map((c) => (
-              <button key={c} onClick={() => setAmount(String(c))} className="num rounded-[2px] border border-rule px-2 py-1 text-xs text-paper-2 hover:border-paper-3">
+              <button key={c} onClick={() => setShares(String(c))} className="num rounded-[2px] border border-rule px-2 py-1 text-xs text-paper-2 hover:border-paper-3">
                 {c}
               </button>
             ))}
+            {!preMarket && (side === "buy" ? bestAsk : bestBid) !== null && (
+              <button
+                onClick={() => setPrice(String(Math.round((side === "buy" ? bestAsk! : bestBid!) * 100)))}
+                className="num rounded-[2px] border border-rule px-2 py-1 text-xs text-paper-2 hover:border-paper-3"
+                title="The price that fills now"
+              >
+                best {cents(side === "buy" ? bestAsk! : bestBid!)}
+              </button>
+            )}
           </div>
 
           <dl className="num mt-5 space-y-1.5 text-xs">
-            {take.phase === "challenge" && challengeWin !== null && (
-              <Row k="If you're right" v={`up to ${musdc(challengeWin)}`} hint="Your share of the pre-market pool, before trading on the live market." />
-            )}
-            {take.phase === "live" && quote && (
+            {side === "buy" ? (
               <>
-                <Row k="You get" v={`${(quote.q.out / 1e6).toFixed(2)} shares`} />
-                <Row k="Pays if right" v={musdc(quote.q.out / 1e6)} />
-                <Row k="Fee (2%)" v={musdc(quote.q.fee / 1e6)} />
+                <Row k="Costs at most" v={musdc(notional + fee)} />
+                <Row k="Pays if right" v={musdc(sharesOk ? q : 0)} />
               </>
+            ) : (
+              <Row k="You get at least" v={musdc(Math.max(0, notional - fee))} />
             )}
+            {crosses && <Row k="Fills now · fee 2%" v={musdc(fee)} hint="Orders that take from the book pay 2%: 1% to Vouchbook, 1% to the creator and pre-market winners." />}
+            {!crosses && !preMarket && <Row k="Rests on the book" v="no fee" hint="Orders that wait for a match pay nothing." />}
+            {preMarket && <Row k="Opening auction" v="no fee" hint="Everyone in the pre-market fills at one price when it ends." />}
           </dl>
 
           {wallet.status === "none" ? (
-            <button
-              onClick={connectWallet}
-              className="mt-5 w-full rounded-[2px] bg-paper py-3 text-sm font-semibold text-ink"
-            >
+            <button onClick={connectWallet} className="mt-5 w-full rounded-[2px] bg-paper py-3 text-sm font-semibold text-ink">
               Connect wallet to trade
             </button>
           ) : (
             <button
-              disabled={!ready || !valid || busy || (take.phase === "live" && !quote)}
-              onClick={() =>
-                take.phase === "challenge"
-                  ? run(`Placed ${amt} on ${action}`, () => client!.send.betCommit(take.betVault, side, amt), tradeText(take, action, amt))
-                  : run(`Bought ${action}`, () => client!.send.swap(take.vault.market, quote!.dir, quote!.raw, minOutput(quote!.q)), tradeText(take, action, amt))
-              }
+              disabled={!ready || !priceOk || !sharesOk || !enough || busy}
+              onClick={submit}
               className={`mt-5 w-full rounded-[2px] py-3 text-sm font-semibold transition-opacity duration-150 disabled:opacity-40 ${
                 action === "back" ? "bg-back text-on-accent" : "bg-fade text-on-accent"
               }`}
             >
-              {busy ? "Signing…" : !ready ? (wallet.status === "error" ? "Wallet not ready" : "Setting up wallet…") : !valid ? (amt > (wallet.balances?.usdc ?? 0) ? "Not enough mUSDC" : "Enter at least 1") : action === "back" ? `Back with ${amt}` : `Fade with ${amt}`}
+              {busy
+                ? "Signing…"
+                : !ready
+                  ? wallet.status === "error"
+                    ? "Wallet not ready"
+                    : "Setting up wallet…"
+                  : !priceOk
+                    ? "Price between 1¢ and 99¢"
+                    : !sharesOk
+                      ? "Enter shares"
+                      : !enough
+                        ? side === "buy"
+                          ? "Deposit mUSDC to trade"
+                          : `You hold ${held.toFixed(2)} ${action} shares`
+                        : `${side === "buy" ? (action === "back" ? "Back" : "Fade") : "Sell"} ${q} at ${cents(p)}`}
             </button>
           )}
           {wallet.status === "none" && (
@@ -165,50 +215,58 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
               {wallet.canLogin ? "Connect a wallet to trade, or create one with your X account and get test mUSDC." : "Connect a browser wallet set to devnet to trade."}
             </p>
           )}
-          {take.phase === "challenge" && <MinimumToGoLive take={take} />}
+          <p className="mt-2 text-[11px] leading-relaxed text-paper-3">Orders are signed messages: no transaction, no network fee. Settlement happens on chain.</p>
+
+          {preMarket ? <Auction take={take} book={book} /> : <Ladder bids={bids} asks={asks} onPick={(px) => setPrice(String(Math.round(px * 100)))} />}
         </>
       )}
 
       {(take.phase === "launching" || take.phase === "observing" || take.phase === "resolving") && (
         <p className="mt-6 text-sm text-paper-2">
-          {take.phase === "launching" && "Pre-market ended. Opening the live market."}
+          {take.phase === "launching" && "Pre-market ended. Settling the opening auction on chain."}
           {take.phase === "observing" && "Trading is closed while the resolution price is measured."}
           {take.phase === "resolving" && "Deadline passed. Waiting for the final price, then the market resolves."}
         </p>
       )}
 
-      {take.phase === "resolved" && (
-        <Claims take={take} pos={pos} busy={busy} onClaim={run} />
+      {take.phase === "resolved" && <Claims take={take} ex={ex} busy={busy} run={run} />}
+      {take.phase === "void" && <VoidClaim ex={ex} busy={busy} run={run} />}
+      {(take.phase === "refunded" || take.phase === "cancelled") && <NotOpened take={take} book={book} />}
+
+      {ex.orders.some((o) => o.status === "open") && (
+        <div className="mt-6 border-t border-rule pt-4">
+          <span className="label">Your open orders</span>
+          <ul className="num mt-2 space-y-1.5 text-xs">
+            {ex.orders
+              .filter((o) => o.status === "open")
+              .map((o) => {
+                const a = o.outcome === take.creatorSide ? "back" : "fade";
+                return (
+                  <li key={o.nonce} className="flex items-center justify-between gap-3">
+                    <span className={a === "back" ? "text-back" : "text-fade"}>
+                      {o.side} {((o.size - o.filled) / 1e6).toFixed(2)} {a} at {cents(o.priceBps / 10_000)}
+                    </span>
+                    <button disabled={busy} onClick={() => run("Order cancelled", async () => (await ex.cancel(o.nonce), null))} className="text-paper-3 underline underline-offset-2 hover:text-paper">
+                      cancel
+                    </button>
+                  </li>
+                );
+              })}
+          </ul>
+        </div>
       )}
 
-      {take.phase === "void" && pos?.hasBetPosition && (
-        <VoidRefund take={take} busy={busy} onClaim={run} stake={pos.backStake + pos.fadeStake} />
-      )}
-
-      {(take.phase === "refunded" || take.phase === "cancelled") && <NotOpened take={take} />}
-
-      {(take.phase === "refunded" || take.phase === "cancelled") && pos?.hasBetPosition && (
-        <button
-          disabled={!ready || busy || Date.now() / 1000 < take.commitEndTs}
-          onClick={() => run("Refunded", () => client!.send.refundBet(take.betVault))}
-          className="mt-6 w-full rounded-[2px] border border-paper-3 py-3 text-sm font-semibold disabled:opacity-40"
-        >
-          {/* pm-AMM refunds only once the pre-market is over, so a cancelled market waits for it. */}
-          {Date.now() / 1000 < take.commitEndTs ? `Refund opens ${fullTime(take.commitEndTs)}` : `Reclaim ${musdc(pos.backStake + pos.fadeStake)}`}
-        </button>
-      )}
-
-      {pos && (pos.backStake + pos.fadeStake + pos.backShares + pos.fadeShares > 0) && (
+      {ex.holdings && ex.holdings.yes + ex.holdings.no > 0 && (
         <div className="mt-6 border-t border-rule pt-4">
           <span className="label">Your position</span>
           <dl className="num mt-2 space-y-1.5 text-xs">
-            {pos.backStake > 0 && <Row k="Backed (pre-market)" v={musdc(pos.backStake)} tone="back" />}
-            {pos.fadeStake > 0 && <Row k="Faded (pre-market)" v={musdc(pos.fadeStake)} tone="fade" />}
-            {pos.backShares > 0 && <Row k="Back shares" v={pos.backShares.toFixed(2)} tone="back" />}
-            {pos.fadeShares > 0 && <Row k="Fade shares" v={pos.fadeShares.toFixed(2)} tone="fade" />}
+            {(take.creatorSide === "yes" ? ex.holdings.yes : ex.holdings.no) > 0 && <Row k="Back shares" v={(take.creatorSide === "yes" ? ex.holdings.yes : ex.holdings.no).toFixed(2)} tone="back" />}
+            {(take.creatorSide === "yes" ? ex.holdings.no : ex.holdings.yes) > 0 && <Row k="Fade shares" v={(take.creatorSide === "yes" ? ex.holdings.no : ex.holdings.yes).toFixed(2)} tone="fade" />}
           </dl>
         </div>
       )}
+
+      {wallet.publicKey && <Funds ex={ex} walletUsdc={wallet.balances?.usdc ?? 0} busy={busy} run={run} />}
 
       {result && (
         <p className={`num mt-4 text-xs ${result.ok ? "text-paper-2" : "text-fade"}`}>
@@ -229,90 +287,170 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
           )}
         </p>
       )}
-      {odds !== null && take.phase === "live" && (
-        <p className="mt-4 text-xs text-paper-3">Market says {pct(odds)} the creator is right.</p>
-      )}
+      {odds !== null && take.phase === "live" && <p className="mt-4 text-xs text-paper-3">Market says {pct(odds)} the creator is right.</p>}
     </div>
   );
 }
 
-function Claims({
-  take,
-  pos,
-  busy,
-  onClaim,
-}: {
-  take: Take;
-  pos: ReturnType<typeof usePosition>["pos"];
-  busy: boolean;
-  onClaim: (label: string, fn: () => Promise<string>, share?: string) => void;
-}) {
-  const { client } = useWallet();
+type Ex = ReturnType<typeof useExchange>;
+type Run = (label: string, fn: () => Promise<string | null>, share?: string) => Promise<void>;
+
+function Field({ label, value, onChange, unit }: { label: string; value: string; onChange: (v: string) => void; unit: string }) {
+  return (
+    <label className="block">
+      <span className="label">{label}</span>
+      <div className="mt-2 flex items-center rounded-[2px] border border-rule bg-ink focus-within:border-paper-3">
+        <input inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, ""))} className="num w-full min-w-0 bg-transparent px-3 py-2.5 text-lg outline-none" />
+        <span className="num pr-3 text-xs text-paper-3">{unit}</span>
+      </div>
+    </label>
+  );
+}
+
+/** The book from the chosen side: offers above, bids below, best prices in the middle. */
+function Ladder({ bids, asks, onPick }: { bids: BookLevel[]; asks: BookLevel[]; onPick: (price: number) => void }) {
+  const top = [...asks.slice(0, 5)].reverse();
+  const bottom = bids.slice(0, 5);
+  const max = Math.max(1, ...top.map((l) => l.size), ...bottom.map((l) => l.size));
+  const row = (l: BookLevel, kind: "ask" | "bid") => (
+    <button key={`${kind}${l.yesPriceBps}`} onClick={() => onPick(l.yesPriceBps / 10_000)} className="relative flex w-full justify-between px-2 py-1 text-left hover:bg-ink-3">
+      <span className={`absolute inset-y-0 right-0 ${kind === "ask" ? "bg-fade/10" : "bg-back/10"}`} style={{ width: `${(l.size / max) * 100}%` }} />
+      <span className={`relative ${kind === "ask" ? "text-fade" : "text-back"}`}>{cents(l.yesPriceBps / 10_000)}</span>
+      <span className="relative text-paper-2">{(l.size / 1e6).toFixed(2)}</span>
+    </button>
+  );
+  return (
+    <div className="mt-6 border-t border-rule pt-4">
+      <div className="flex justify-between">
+        <span className="label">Order book</span>
+        <span className="label">shares</span>
+      </div>
+      <div className="num mt-2 text-xs">
+        {top.length ? top.map((l) => row(l, "ask")) : <p className="px-2 py-1 text-paper-3">No offers. Your buy will rest.</p>}
+        <div className="my-1 border-t border-dashed border-rule" />
+        {bottom.length ? bottom.map((l) => row(l, "bid")) : <p className="px-2 py-1 text-paper-3">No bids yet.</p>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The pre-market is an opening auction: buys on both sides rest until it ends, then everyone who
+ * crosses fills at one price. The market goes live only if that matches the creator's minimum.
+ */
+function Auction({ take, book }: { take: Take; book: BookView | null }) {
+  const min = book?.minTotal ?? take.book.minTotal;
+  const matched = (book?.indicative?.volume ?? 0) / 1e6;
+  const at = book?.indicative ? book.indicative.yesPriceBps / 10_000 : null;
+  const backAt = at === null ? null : take.creatorSide === "yes" ? at : 1 - at;
+  return (
+    <div className="mt-6 border-t border-rule pt-4">
+      <div className="flex items-baseline justify-between text-xs">
+        <span className="text-paper-3">To go live</span>
+        <span className="num text-paper-2">{matched >= min ? "ready to go live" : `${musdc(matched)} of ${musdc(min)} matched`}</span>
+      </div>
+      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-rule">
+        <div className="h-full rounded-full bg-paper-2" style={{ width: `${Math.min(100, min > 0 ? (matched / min) * 100 : 100)}%` }} />
+      </div>
+      {backAt !== null && <p className="num mt-2 text-xs text-paper-2">If it ended now: Back at {cents(backAt)}, Fade at {cents(1 - backAt)}.</p>}
+      <p className="mt-2 text-xs leading-relaxed text-paper-3">
+        Pre-market orders rest until the pre-market ends. Then one opening price is set where the most backing meets the most fading, and
+        everyone whose limit crosses it fills at that price, with no fee. If less than {musdc(min)} matches, nothing fills and no money moves.
+      </p>
+    </div>
+  );
+}
+
+function Claims({ take, ex, busy, run }: { take: Take; ex: Ex; busy: boolean; run: Run }) {
+  const w = useWallet();
   const creatorRight = take.resolution?.outcome === take.creatorSide;
-  const wonStake = pos ? (creatorRight ? pos.backStake : pos.fadeStake) : 0;
-  const wonShares = pos ? (creatorRight ? pos.backShares : pos.fadeShares) : 0;
+  const winning = ex.holdings ? (take.resolution?.outcome === "yes" ? ex.holdings.yes : ex.holdings.no) : 0;
+  const losing = ex.holdings ? (take.resolution?.outcome === "yes" ? ex.holdings.no : ex.holdings.yes) : 0;
+  const settled = take.book.phase === "resolved";
+  const isCreator = !!w.publicKey && !!take.book.creator && take.book.creator.equals(w.publicKey);
   return (
     <div className="mt-6 space-y-3">
-      <p className={`font-serif text-3xl italic ${creatorRight ? "text-back" : "text-fade"}`}>
-        {creatorRight ? "Backers win." : "Faders win."}
-      </p>
-      {pos?.hasBetPosition && wonStake > 0 && take.vault.settled && (
+      <p className={`font-serif text-3xl italic ${creatorRight ? "text-back" : "text-fade"}`}>{creatorRight ? "Backers win." : "Faders win."}</p>
+      {settled && winning + losing > 0 && (
         <button
-          disabled={busy || !client}
-          onClick={() => onClaim("Claimed your winnings", () => client!.send.claimBet(take.betVault), winText(take))}
+          disabled={busy || !ex.canSign}
+          onClick={() => run("Claimed into your exchange balance", ex.redeem, winText(take))}
           className="w-full rounded-[2px] bg-paper py-3 text-sm font-semibold text-ink disabled:opacity-40"
         >
-          Claim your winnings
+          {winning > 0 ? `Claim ${musdc(winning)}${take.book.winnersCut > 0 ? " plus your pre-market bonus" : ""}` : "Clear your losing shares"}
         </button>
       )}
-      {wonShares > 0 && take.market?.resolved && (
-        <button
-          disabled={busy || !client}
-          onClick={() => onClaim("Claimed market winnings", () => client!.send.claimWinnings(take.vault.market), winText(take))}
-          className="w-full rounded-[2px] border border-paper-3 py-3 text-sm font-semibold disabled:opacity-40"
-        >
-          Claim {musdc(wonShares)} from the market
+      {settled && isCreator && take.book.creatorCut > 0 && (
+        <button disabled={busy} onClick={() => run("Creator fee claimed", ex.claimCreatorFee)} className="w-full rounded-[2px] border border-paper-3 py-3 text-sm font-semibold disabled:opacity-40">
+          Claim your creator fee: {musdc(take.book.creatorCut)}
+        </button>
+      )}
+      {!settled && <p className="text-xs text-paper-3">Settling the market on chain; claims open in a few seconds.</p>}
+    </div>
+  );
+}
+
+function VoidClaim({ ex, busy, run }: { ex: Ex; busy: boolean; run: Run }) {
+  const shares = (ex.holdings?.yes ?? 0) + (ex.holdings?.no ?? 0);
+  return (
+    <div className="mt-6 space-y-3">
+      <p className="text-sm text-paper-2">No usable price at the deadline, so the market is void: every share, Back or Fade, pays 0.50 mUSDC.</p>
+      {shares > 0 && (
+        <button disabled={busy || !ex.canSign} onClick={() => run("Claimed into your exchange balance", ex.redeem)} className="w-full rounded-[2px] border border-paper-3 py-3 text-sm font-semibold disabled:opacity-40">
+          Claim {musdc(shares / 2)}
         </button>
       )}
     </div>
   );
 }
 
-/** A void take: no usable price. Challengers get their stake back once the vault's grace period ends. */
-function VoidRefund({
-  take,
-  busy,
-  stake,
-  onClaim,
-}: {
-  take: Take;
-  busy: boolean;
-  stake: number;
-  onClaim: (label: string, fn: () => Promise<string>) => void;
-}) {
-  const { client } = useWallet();
-  const opensAt = take.vault.marketEndTs.toNumber() + take.vault.voidGraceSecs.toNumber();
-  const open = Math.floor(Date.now() / 1000) >= opensAt;
+/** Why a market never opened. Nothing was settled, so nobody has anything to reclaim. */
+function NotOpened({ take, book }: { take: Take; book: BookView | null }) {
+  const reason =
+    take.phase === "cancelled"
+      ? "It was cancelled during the pre-market."
+      : `The opening auction matched less than the creator's ${musdc(book?.minTotal ?? take.book.minTotal)} minimum to go live.`;
+  return <p className="mt-6 text-xs leading-relaxed text-paper-3">This market never opened for trading. {reason} No order filled, so no money moved: your mUSDC is still in your exchange balance.</p>;
+}
+
+/** mUSDC moves between the wallet and the exchange once; trading itself needs no transactions. */
+function Funds({ ex, walletUsdc, busy, run }: { ex: Ex; walletUsdc: number; busy: boolean; run: Run }) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState("50");
+  const a = Number(amount);
+  const bal = ex.holdings?.balance ?? 0;
+  const empty = useMemo(() => ex.holdings !== null && bal === 0, [ex.holdings, bal]);
   return (
-    <div className="mt-6 space-y-3">
-      <p className="text-sm text-paper-2">
-        No usable price at the deadline. Pre-market orders are refunded pro-rata, so you may get back a little less than
-        you put in if the market moved. Live-market shares are not refunded.
-      </p>
-      <button
-        disabled={busy || !open || !client}
-        onClick={() =>
-          onClaim("Refunded", async () => {
-            // Anyone may void once the grace period is over; the keeper usually has already, so
-            // read the vault fresh rather than trusting the last poll.
-            if (!(await client!.fetchBetVault(take.betVault))?.voided) await client!.send.voidBetVault(take.betVault);
-            return client!.send.claimBet(take.betVault);
-          })
-        }
-        className="w-full rounded-[2px] border border-paper-3 py-3 text-sm font-semibold disabled:opacity-40"
-      >
-        {open ? `Reclaim your share of the ${musdc(stake)} you put in` : `Refunds open ${fullTime(opensAt)}`}
-      </button>
+    <div className="mt-6 border-t border-rule pt-4">
+      <div className="flex items-baseline justify-between">
+        <span className="label">Exchange balance</span>
+        <button onClick={() => setOpen((o) => !o)} className="num text-xs text-paper-2 underline decoration-rule underline-offset-2 hover:text-paper">
+          {musdc(bal)} · {open ? "close" : "deposit / withdraw"}
+        </button>
+      </div>
+      {empty && !open && <p className="mt-2 text-xs text-paper-3">Deposit mUSDC once; after that every order is just a signature.</p>}
+      {open && (
+        <div className="mt-3 space-y-2">
+          <Field label="Amount" value={amount} onChange={setAmount} unit="mUSDC" />
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              disabled={busy || !(a > 0) || a > walletUsdc || !ex.canSign}
+              onClick={() => run(`Deposited ${musdc(a)}`, () => ex.deposit(a))}
+              className="rounded-[2px] bg-paper py-2 text-xs font-semibold text-ink disabled:opacity-40"
+            >
+              Deposit
+            </button>
+            <button
+              disabled={busy || !(a > 0) || a > bal || !ex.canSign}
+              onClick={() => run(`Withdrew ${musdc(a)}`, () => ex.withdraw(a))}
+              className="rounded-[2px] border border-paper-3 py-2 text-xs font-semibold disabled:opacity-40"
+            >
+              Withdraw
+            </button>
+          </div>
+          <p className="num text-xs text-paper-3">In your wallet: {musdc(walletUsdc)}</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -323,56 +461,5 @@ function Row({ k, v, hint, tone }: { k: string; v: string; hint?: string; tone?:
       <dt className="text-paper-3">{k}</dt>
       <dd className={tone === "back" ? "text-back" : tone === "fade" ? "text-fade" : "text-paper"}>{v}</dd>
     </div>
-  );
-}
-
-/**
- * How far the pre-market is from launching. The keeper launches only with the creator's minimum
- * (the vault's min_total), orders on both sides and opening odds within 1% to 99%, the same rule
- * pm-AMM enforces; otherwise every order is refunded.
- */
-function MinimumToGoLive({ take }: { take: Take }) {
-  const min = Number(take.vault.minTotal.toString()) / 1e6;
-  const total = take.backTotal + take.fadeTotal;
-  const yes = Number(take.vault.yesTotal.toString());
-  const no = Number(take.vault.noTotal.toString());
-  const odds = yes > 0 && no > 0 ? betOddsBps(yes, no) : 0;
-  const status =
-    total < min ? `${musdc(total)} of ${musdc(min)}` : yes === 0 || no === 0 ? "needs orders on both sides" : odds < 100 || odds > 9900 ? "too one-sided to open" : "ready to go live";
-  return (
-    <div className="mt-4">
-      <div className="flex items-baseline justify-between text-xs">
-        <span className="text-paper-3">To go live</span>
-        <span className="num text-paper-2">
-          {status}
-        </span>
-      </div>
-      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-rule">
-        <div className="h-full rounded-full bg-paper-2" style={{ width: `${Math.min(100, min > 0 ? (total / min) * 100 : 100)}%` }} />
-      </div>
-      <p className="mt-2 text-xs leading-relaxed text-paper-3">
-        Pre-market orders set the opening odds. The market goes live only if they reach {musdc(min)} with orders on both sides
-        and neither side holds more than 99% of the money; otherwise everyone is refunded in full.
-      </p>
-    </div>
-  );
-}
-
-/** Why a market never opened for trading, for everyone who lands on it afterwards. */
-function NotOpened({ take }: { take: Take }) {
-  const min = Number(take.vault.minTotal.toString()) / 1e6;
-  const total = take.backTotal + take.fadeTotal;
-  const reason =
-    take.phase === "cancelled"
-      ? "It was cancelled during the pre-market."
-      : total < min
-        ? `The pre-market collected ${musdc(total)}, short of the creator's ${musdc(min)} minimum to go live.`
-        : take.backTotal === 0 || take.fadeTotal === 0
-          ? "One side had no orders when the pre-market ended."
-          : "The pre-market was too one-sided to open (odds outside 1% to 99%).";
-  return (
-    <p className="mt-3 text-xs leading-relaxed text-paper-3">
-      This market never opened for trading. {reason} Every pre-market order is refunded in full.
-    </p>
   );
 }

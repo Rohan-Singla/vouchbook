@@ -61,8 +61,8 @@ export function TakeRow({ take }: { take: Take }) {
           </p>
         )}
         <div className="num flex justify-between text-xs text-paper-3">
-          <span>vol {musdc(take.backTotal + take.fadeTotal)}</span>
-          <span>{take.vault.commitCount} {take.vault.commitCount === 1 ? "pre-market trader" : "pre-market traders"}</span>
+          <span>vol {musdc(take.backTotal + take.fadeTotal + take.tradedUsdc)}</span>
+          <span>{take.book.pairs.toLocaleString("en-US", { maximumFractionDigits: 0 })} pairs open</span>
         </div>
         <PhaseLine take={take} />
       </div>

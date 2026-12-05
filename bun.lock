@@ -36,7 +36,6 @@
         "@anchor-lang/core": "1.2.2",
         "@backtake/shared": "workspace:*",
         "@noble/hashes": "^1.8.0",
-        "@pm-amm/sdk": "0.2.0",
         "@privy-io/node": "0.43.0",
         "@privy-io/react-auth": "3.52.2",
         "@solana-program/memo": "0.12.0",
@@ -65,7 +64,6 @@
       "dependencies": {
         "@anchor-lang/core": "1.2.2",
         "@backtake/shared": "workspace:*",
-        "@pm-amm/sdk": "0.2.0",
         "@solana/web3.js": "^1.98.4",
       },
       "devDependencies": {
@@ -114,7 +112,6 @@
         "@backtake/chain": "workspace:*",
         "@backtake/db": "workspace:*",
         "@backtake/shared": "workspace:*",
-        "@pm-amm/sdk": "0.2.0",
         "@solana/web3.js": "^1.98.4",
         "kafkajs": "2.2.4",
       },
@@ -130,7 +127,6 @@
         "@backtake/chain": "workspace:*",
         "@backtake/db": "workspace:*",
         "@backtake/shared": "workspace:*",
-        "@pm-amm/sdk": "0.2.0",
         "@solana/spl-token": "^0.4.13",
         "@solana/web3.js": "^1.98.4",
       },
@@ -163,7 +159,6 @@
         "@backtake/chain": "workspace:*",
         "@backtake/db": "workspace:*",
         "@backtake/shared": "workspace:*",
-        "@pm-amm/sdk": "0.2.0",
         "@solana/web3.js": "^1.98.4",
         "kafkajs": "2.2.4",
       },
@@ -481,8 +476,6 @@
     "@noble/hashes": ["@noble/hashes@1.8.0", "", {}, "sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A=="],
 
     "@phosphor-icons/webcomponents": ["@phosphor-icons/webcomponents@2.1.5", "", { "dependencies": { "lit": "^3" } }, "sha512-JcvQkZxvcX2jK+QCclm8+e8HXqtdFW9xV4/kk2aL9Y3dJA2oQVt+pzbv1orkumz3rfx4K9mn9fDoMr1He1yr7Q=="],
-
-    "@pm-amm/sdk": ["@pm-amm/sdk@0.2.0", "", { "peerDependencies": { "@anchor-lang/core": "^1.0.1", "@solana/spl-token": "^0.4.14", "@solana/web3.js": "^1.98.4" } }, "sha512-motAmQ8RJ10NBnGbfbmQcfaf2pibZ/EHCCKsuGV5unAxcgZNTzXXvHPIyeaHzXqZXR1c6Sq/1uq6Bt7PyBdJJA=="],
 
     "@privy-io/api-base": ["@privy-io/api-base@2.2.0", "", {}, "sha512-LZJHc9c9kUDviYbnWBBarhnyayUtTBOBadYOY4OpXvzM3jzOIAKSK+C9zuo2XQMaeR81IhyPUfvOKPaGlxZKUA=="],
 

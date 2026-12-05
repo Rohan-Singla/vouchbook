@@ -7,6 +7,11 @@ import { PublicKey } from "@solana/web3.js";
 
 export const VOUCH_EXCHANGE_PROGRAM_ID = new PublicKey("5PHVkeXQ2LofzNsxaKBTFAiRb1jGYaTFq8eSGoQTtinD");
 export const ED25519_PROGRAM_ID = new PublicKey("Ed25519SigVerify111111111111111111111111111");
+/**
+ * One devnet key holds the registry's curator and resolver roles and is the exchange operator
+ * (it settles matches). Disclosed on every market page.
+ */
+export const OPERATOR_KEY = new PublicKey("8HnwA9vyAVT9aBHLamzhV62xq8FgrAQkUbrcZmBicGCK");
 /** Prices are basis points of 1 mUSDC: 6200 is 0.62. */
 export const BPS = 10_000;
 /** Shares and mUSDC both have 6 decimals; one share pays 1 mUSDC if it wins. */
@@ -36,20 +41,22 @@ export interface SignedOrder extends Order {
   signature: string;
 }
 
+// Uint8Array, not Buffer: this module runs in the browser too.
 const u64 = (n: number | bigint | string) => {
-  const b = Buffer.alloc(8);
-  b.writeBigUInt64LE(BigInt(n));
+  const b = new Uint8Array(8);
+  new DataView(b.buffer).setBigUint64(0, BigInt(n), true);
   return b;
 };
+const text = (s: string) => new TextEncoder().encode(s);
 
 export const exchangePdas = {
-  config: () => PublicKey.findProgramAddressSync([Buffer.from("config")], VOUCH_EXCHANGE_PROGRAM_ID)[0],
-  trader: (owner: PublicKey) => PublicKey.findProgramAddressSync([Buffer.from("trader"), owner.toBuffer()], VOUCH_EXCHANGE_PROGRAM_ID)[0],
-  market: (takeId: number) => PublicKey.findProgramAddressSync([Buffer.from("market"), u64(takeId)], VOUCH_EXCHANGE_PROGRAM_ID)[0],
+  config: () => PublicKey.findProgramAddressSync([text("config")], VOUCH_EXCHANGE_PROGRAM_ID)[0],
+  trader: (owner: PublicKey) => PublicKey.findProgramAddressSync([text("trader"), owner.toBytes()], VOUCH_EXCHANGE_PROGRAM_ID)[0],
+  market: (takeId: number) => PublicKey.findProgramAddressSync([text("market"), u64(takeId)], VOUCH_EXCHANGE_PROGRAM_ID)[0],
   position: (market: PublicKey, owner: PublicKey) =>
-    PublicKey.findProgramAddressSync([Buffer.from("position"), market.toBuffer(), owner.toBuffer()], VOUCH_EXCHANGE_PROGRAM_ID)[0],
+    PublicKey.findProgramAddressSync([text("position"), market.toBytes(), owner.toBytes()], VOUCH_EXCHANGE_PROGRAM_ID)[0],
   fill: (owner: PublicKey, nonce: string | number | bigint) =>
-    PublicKey.findProgramAddressSync([Buffer.from("fill"), owner.toBuffer(), u64(nonce)], VOUCH_EXCHANGE_PROGRAM_ID)[0],
+    PublicKey.findProgramAddressSync([text("fill"), owner.toBytes(), u64(nonce)], VOUCH_EXCHANGE_PROGRAM_ID)[0],
 };
 
 /** The exact text a wallet signs for an order. */
@@ -88,26 +95,23 @@ export const maxBuyCost = (size: number, priceBps: number) => {
 export const newNonce = () => (BigInt(Date.now()) * 1000n + BigInt(Math.floor(Math.random() * 1000))).toString();
 
 /** Ed25519 program instruction data verifying one or more signatures carried inline. */
-export function ed25519Data(entries: { publicKey: Uint8Array; message: Uint8Array; signature: Uint8Array }[]): Buffer {
+export function ed25519Data(entries: { publicKey: Uint8Array; message: Uint8Array; signature: Uint8Array }[]): Uint8Array {
   const header = 2 + entries.length * 14;
-  const parts: Buffer[] = [];
-  const offsets = Buffer.alloc(header);
-  offsets[0] = entries.length;
+  const size = entries.reduce((n, e) => n + 64 + 32 + e.message.length, header);
+  const out = new Uint8Array(size);
+  const view = new DataView(out.buffer);
+  out[0] = entries.length;
   let at = header;
   entries.forEach((e, i) => {
     const o = 2 + i * 14;
     const sigOff = at;
     const pkOff = sigOff + 64;
     const msgOff = pkOff + 32;
-    offsets.writeUInt16LE(sigOff, o);
-    offsets.writeUInt16LE(0xffff, o + 2);
-    offsets.writeUInt16LE(pkOff, o + 4);
-    offsets.writeUInt16LE(0xffff, o + 6);
-    offsets.writeUInt16LE(msgOff, o + 8);
-    offsets.writeUInt16LE(e.message.length, o + 10);
-    offsets.writeUInt16LE(0xffff, o + 12);
-    parts.push(Buffer.from(e.signature), Buffer.from(e.publicKey), Buffer.from(e.message));
+    for (const [k, v] of [[0, sigOff], [2, 0xffff], [4, pkOff], [6, 0xffff], [8, msgOff], [10, e.message.length], [12, 0xffff]] as const) view.setUint16(o + k, v, true);
+    out.set(e.signature, sigOff);
+    out.set(e.publicKey, pkOff);
+    out.set(e.message, msgOff);
     at = msgOff + e.message.length;
   });
-  return Buffer.concat([offsets, ...parts]);
+  return out;
 }

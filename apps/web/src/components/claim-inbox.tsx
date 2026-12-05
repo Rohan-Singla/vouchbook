@@ -6,6 +6,7 @@ import { musdc, shortTime, usd } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import { fetchPositions } from "@/lib/position";
 import { fetchTakes, questionOf, type Take } from "@/lib/takes";
+import { exchangeProgram } from "@/lib/exchange";
 import { useWallet } from "@/lib/wallet";
 
 const CLOSED = ["resolved", "refunded", "cancelled", "void"];
@@ -14,9 +15,8 @@ const keyOf = (c: Claim) => `${c.take.id}:${c.kind}`;
 
 /** No later on-chain step can create a new payout on this market (see claimsFor). */
 function isFinal(t: Take): boolean {
-  if (t.phase === "void") return t.vault.voided;
-  if (t.phase === "refunded" || t.phase === "cancelled") return Date.now() / 1000 >= t.commitEndTs;
-  return t.vault.settled && (!t.market || t.market.resolved);
+  if (t.phase === "refunded" || t.phase === "cancelled") return true;
+  return t.book.phase === "resolved" || t.book.phase === "void";
 }
 
 // Which payouts this browser has already announced, so a reload does not pop them up again.
@@ -71,7 +71,7 @@ export function ClaimInbox() {
         again.current = false;
         const closed = (await fetchTakes()).filter((t) => CLOSED.includes(t.phase));
         const positions = closed.length ? await fetchPositions(closed, owner) : new Map();
-        const due = closed.flatMap((t) => (positions.get(t.id) ? claimsFor(t, positions.get(t.id)!) : [])).filter((c) => c.amount > 0);
+        const due = closed.flatMap((t) => (positions.get(t.id) ? claimsFor(t, positions.get(t.id)!, owner) : [])).filter((c) => c.amount > 0);
         // The wallet changed while this ran: its result belongs to the old wallet.
         if (current.current !== ownerKey) return;
         // A market can still create a payout until it is final (settled, voided, refund open). Once
@@ -134,15 +134,15 @@ export function ClaimInbox() {
   }, [open]);
 
   const claim = async (list: Claim[]) => {
-    if (!wallet.client) return;
+    if (!exchangeProgram(wallet) || !wallet.publicKey) return;
     setBusy(list.length === 1 ? keyOf(list[0]) : "all");
     setNote(null);
     try {
       if (list.length === 1) {
-        await sendClaim(wallet.client, list[0]);
+        await sendClaim(exchangeProgram(wallet)!, wallet.publicKey!, list[0]);
         setNote(`Claimed ${musdc(list[0].amount)}`);
       } else {
-        const { paid, failed } = await claimAll(wallet.client, list);
+        const { paid, failed } = await claimAll(exchangeProgram(wallet)!, wallet.publicKey!, list);
         setNote(failed ? `Claimed ${musdc(paid)}; ${failed} did not go through, try again` : `Claimed ${musdc(paid)}`);
       }
       wallet.refresh();
@@ -156,7 +156,7 @@ export function ClaimInbox() {
 
   if (!owner || !claims.length) return null;
   const total = claims.reduce((n, c) => n + c.amount, 0);
-  const won = fresh.filter((c) => c.kind === "winnings" || c.kind === "shares");
+  const won = fresh.filter((c) => c.kind === "redeem" || c.kind === "creator");
 
   return (
     <div ref={ref} className="relative">
@@ -179,11 +179,11 @@ export function ClaimInbox() {
                 <Link href={`/take/${c.take.id}`} onClick={() => setOpen(false)} className="min-w-0">
                   <p className="truncate text-xs text-paper">{questionOf(c.take, usd, shortTime)}</p>
                   <p className="num text-[11px] text-paper-3">
-                    {c.kind === "refund" || c.kind === "void" ? "refund" : "winnings"} · {musdc(c.amount)}
+                    {c.kind === "creator" ? "creator fee" : "winnings"} · {musdc(c.amount)}
                   </p>
                 </Link>
                 <button
-                  disabled={!!busy || !wallet.client}
+                  disabled={!!busy || !wallet.provider}
                   onClick={() => claim([c])}
                   className="shrink-0 rounded-[3px] bg-paper px-2.5 py-1 text-xs font-semibold text-ink disabled:opacity-40"
                 >
@@ -194,7 +194,7 @@ export function ClaimInbox() {
           </ul>
           {claims.length > 1 && (
             <button
-              disabled={!!busy || !wallet.client}
+              disabled={!!busy || !wallet.provider}
               onClick={() => claim(claims)}
               className="mt-3 w-full rounded-[3px] border border-rule py-2 text-xs text-paper hover:border-paper-3 disabled:opacity-40"
             >

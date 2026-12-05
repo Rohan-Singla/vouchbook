@@ -1,61 +1,54 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BorshCoder } from "@anchor-lang/core";
 import type { PublicKey } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import type { BetPositionAccount } from "@pm-amm/sdk";
-import { ammReader, connection, scanConnection } from "./chain";
+import { VOUCH_EXCHANGE_PROGRAM_ID, exchangePdas, vouchExchangeIdl } from "@backtake/shared";
+import { connection, scanConnection } from "./chain";
 import type { Take } from "./takes";
 
 export interface Position {
-  /** Stake committed during the challenge, mUSDC. */
+  /** Bought in the opening auction (the pre-market), valued at its clearing price, mUSDC. */
   backStake: number;
   fadeStake: number;
+  /** Holds a position account on this market (it can be claimed or cleared). */
   hasBetPosition: boolean;
-  /** Outcome tokens bought on the live market (1 token pays 1 mUSDC if right). */
+  /** Shares held now, auction fills included (1 share pays 1 mUSDC if right). */
   backShares: number;
   fadeShares: number;
 }
 
-/**
- * Positions on many takes in 2 RPC calls: all bet positions in one getMultipleAccounts, all
- * YES/NO token accounts in another (chunked at 100, the RPC limit).
- */
-export async function fetchPositions(takes: Take[], owner: PublicKey): Promise<Map<number, Position>> {
-  const amm = ammReader();
-  const bps = (await amm.program.account.betPosition.fetchMultiple(
-    takes.map((t) => amm.betPosition(t.betVault, owner)),
-  )) as (BetPositionAccount | null)[];
+const coder = new BorshCoder(vouchExchangeIdl as never);
+type RawPosition = { market: PublicKey; owner: PublicKey; yes: { toString(): string }; no: { toString(): string }; auction_yes: { toString(): string }; auction_no: { toString(): string } };
+const decode = (data: Buffer) => coder.accounts.decode("Position", data) as RawPosition;
+const units = (v: { toString(): string }) => Number(v.toString()) / 1e6;
 
-  const atas = takes.flatMap((t) =>
-    t.market ? [getAssociatedTokenAddressSync(t.market.yesMint, owner), getAssociatedTokenAddressSync(t.market.noMint, owner)] : [],
-  );
-  const balances = new Map<string, number>();
-  for (let i = 0; i < atas.length; i += 100) {
-    const chunk = atas.slice(i, i + 100);
-    const infos = await connection().getMultipleParsedAccounts(chunk);
-    infos.value.forEach((info, j) => {
-      const parsed = info?.data && "parsed" in info.data ? info.data.parsed : null;
-      balances.set(chunk[j].toBase58(), Number(parsed?.info?.tokenAmount?.uiAmount ?? 0));
+function toPosition(take: Take, p: RawPosition | null): Position {
+  const yes = p ? units(p.yes) : 0;
+  const no = p ? units(p.no) : 0;
+  const clearing = take.book.clearingYesPrice ?? 0.5;
+  const ay = p ? units(p.auction_yes) * clearing : 0;
+  const an = p ? units(p.auction_no) * (1 - clearing) : 0;
+  const backIsYes = take.creatorSide === "yes";
+  return {
+    backStake: backIsYes ? ay : an,
+    fadeStake: backIsYes ? an : ay,
+    hasBetPosition: p !== null && yes + no > 0,
+    backShares: backIsYes ? yes : no,
+    fadeShares: backIsYes ? no : yes,
+  };
+}
+
+/** Positions on many takes in one getMultipleAccounts call per 100. */
+export async function fetchPositions(takes: Take[], owner: PublicKey): Promise<Map<number, Position>> {
+  const keys = takes.map((t) => exchangePdas.position(t.book.market, owner));
+  const out = new Map<number, Position>();
+  for (let i = 0; i < keys.length; i += 100) {
+    const infos = await connection().getMultipleAccountsInfo(keys.slice(i, i + 100));
+    infos.forEach((info, j) => {
+      const take = takes[i + j];
+      out.set(take.id, toPosition(take, info ? decode(info.data) : null));
     });
   }
-
-  const out = new Map<number, Position>();
-  takes.forEach((take, i) => {
-    const bp = bps[i];
-    const yesStake = bp ? bp.yesAmount.toNumber() / 1e6 : 0;
-    const noStake = bp ? bp.noAmount.toNumber() / 1e6 : 0;
-    const bal = (mint?: PublicKey) => (mint ? (balances.get(getAssociatedTokenAddressSync(mint, owner).toBase58()) ?? 0) : 0);
-    const yesShares = bal(take.market?.yesMint);
-    const noShares = bal(take.market?.noMint);
-    const backIsYes = take.creatorSide === "yes";
-    out.set(take.id, {
-      backStake: backIsYes ? yesStake : noStake,
-      fadeStake: backIsYes ? noStake : yesStake,
-      hasBetPosition: bp !== null,
-      backShares: backIsYes ? yesShares : noShares,
-      fadeShares: backIsYes ? noShares : yesShares,
-    });
-  });
   return out;
 }
 
@@ -66,7 +59,7 @@ export async function fetchPosition(take: Take, owner: PublicKey): Promise<Posit
 export function usePosition(take: Take | undefined, owner: PublicKey | null) {
   const [pos, setPos] = useState<Position | null>(null);
   // Only the latest wallet's read may land: switching or disconnecting must not show a previous
-  // wallet's stake (and its claim button).
+  // wallet's position (and its claim button).
   const current = useRef<string | null>(null);
   useEffect(() => {
     current.current = take && owner ? `${take.id}:${owner.toBase58()}` : null;
@@ -81,7 +74,7 @@ export function usePosition(take: Take | undefined, owner: PublicKey | null) {
     } catch {
       // Keep the last good read; the poll below retries.
     }
-  }, [take?.id, take?.market?.yesMint.toBase58(), owner?.toBase58()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [take?.id, owner?.toBase58()]); // eslint-disable-line react-hooks/exhaustive-deps
   // Polled, so one failed read (a public RPC 429) does not hide the claim buttons until a reload.
   useEffect(() => {
     refresh();
@@ -91,26 +84,24 @@ export function usePosition(take: Take | undefined, owner: PublicKey | null) {
   return { pos, refresh };
 }
 
-/** Everyone who took a side during the challenge, largest stake first. */
+/** Everyone who filled in the opening auction, largest first. */
 export async function fetchChallengers(take: Take) {
   // getProgramAccounts: sent to the public RPC, since free tiers of hosted RPCs refuse it.
-  const amm = ammReader();
-  const raw = await scanConnection().getProgramAccounts(amm.programId, {
-    filters: [{ memcmp: { offset: 8, bytes: take.betVault.toBase58() } }],
+  const raw = await scanConnection().getProgramAccounts(VOUCH_EXCHANGE_PROGRAM_ID, {
+    filters: [{ memcmp: { offset: 8, bytes: take.book.market.toBase58() } }],
   });
   const rows = raw.flatMap(({ account }) => {
     try {
-      return [{ account: amm.program.coder.accounts.decode("betPosition", account.data) as BetPositionAccount }];
+      return [decode(account.data)];
     } catch {
       return [];
     }
   });
-  const backIsYes = take.creatorSide === "yes";
   return rows
-    .map(({ account: a }) => {
-      const yes = a.yesAmount.toNumber() / 1e6;
-      const no = a.noAmount.toNumber() / 1e6;
-      return { owner: a.owner, back: backIsYes ? yes : no, fade: backIsYes ? no : yes };
+    .map((p) => {
+      const pos = toPosition(take, p);
+      return { owner: p.owner, back: pos.backStake, fade: pos.fadeStake };
     })
+    .filter((r) => r.back + r.fade > 0)
     .sort((x, y) => y.back + y.fade - (x.back + x.fade));
 }

@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import { pg } from "@backtake/db";
 import { UNIT } from "@backtake/shared";
 import { traderBalances } from "@backtake/chain";
-import { OrderError, bookView, cancelOrder, loadMarkets, placeOrder, resumePending, tick, type OrderInput } from "./engine";
+import { OrderError, bookView, cancelOrder, loadMarkets, marketIds, placeOrder, resumePending, tick, type OrderInput } from "./engine";
 import { operator } from "./settle";
 
 const TICK_MS = Number(process.env.TICK_MS ?? 2000);
@@ -27,6 +27,9 @@ app.post("/cancel", async (c) => {
   const b = (await c.req.json()) as { owner: string; nonce: string; signature: string };
   return c.json(await cancelOrder(b.owner, String(b.nonce), b.signature));
 });
+
+/** Markets the matcher is running, with their phase. */
+app.get("/markets", (c) => c.json({ markets: marketIds().map((id) => ({ takeId: id, phase: bookView(id)?.phase })) }));
 
 app.get("/book", (c) => {
   const view = bookView(Number(c.req.query("takeId")));

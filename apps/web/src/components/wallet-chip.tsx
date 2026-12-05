@@ -131,7 +131,7 @@ export function WalletChip() {
           )}
           {note && <p className="num mt-3 text-xs text-paper-2">{note}</p>}
           <p className="mt-4 border-t border-rule pt-3 text-[11px] leading-relaxed text-paper-3">
-            mUSDC is pm-AMM&apos;s devnet test dollar. It has no value. Everything here is play money.
+            mUSDC is a devnet test dollar. It has no value. Everything here is play money.
           </p>
         </div>
       )}

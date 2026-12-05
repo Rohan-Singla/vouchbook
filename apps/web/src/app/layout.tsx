@@ -73,11 +73,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <AutoClaim />
           <footer className="mx-auto mt-24 flex max-w-7xl flex-wrap items-center justify-between gap-3 border-t border-rule px-5 py-6 label">
             <span>
-              Vouchbook · markets on{" "}
-              <a href="https://github.com/sparkfun-labs/pm-amm" target="_blank" rel="noreferrer" className="underline decoration-rule underline-offset-4 hover:text-paper-2">
-                pm-AMM ↗
-              </a>{" "}
-              · Solana devnet · play money
+              Vouchbook · order book with on-chain settlement · Solana devnet · play money
             </span>
             <span className="flex flex-wrap gap-x-5 gap-y-2">
               <Link href="/feedback" className="hover:text-paper-2">Feedback</Link>

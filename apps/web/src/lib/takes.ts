@@ -1,15 +1,13 @@
 import { BN } from "@anchor-lang/core";
 import { canonicalToken } from "./palette";
 import { PublicKey } from "@solana/web3.js";
-import type { BetVaultAccount, MarketAccount } from "@pm-amm/sdk";
 import { comparatorFromChain, kindOf, questionText, sourceFromChain, type Comparator, type MarketKind, type Price, type PriceSource } from "@backtake/shared";
 import type { registryReader } from "./chain";
-import { marketState, type MarketState } from "./pm-amm/pm-amm-helpers";
 
 export type Phase =
   | "challenge" // backing / fading open
-  | "launching" // challenge closed, keeper about to open the market
-  | "live" // AMM trading
+  | "launching" // pre-market over, the opening auction is settling
+  | "live" // order-book trading
   | "observing" // trading closed, price window running
   | "resolving" // deadline passed, waiting on the resolver
   | "resolved"
@@ -54,9 +52,10 @@ export interface Take {
     evidenceHash: Uint8Array;
     resolvedAt: number;
   } | null;
-  vault: BetVaultAccount;
-  market: MarketAccount | null;
-  marketState: MarketState | null;
+  /** The take's market on the order-book exchange. */
+  book: BookState;
+  /** Last traded Yes price (live), or where the opening auction stands (pre-market). */
+  yesPrice: number | null;
   /** mUSDC of live trading (buys and sells), the base of the creator fee. */
   tradedUsdc: number;
   /** Stakes in mUSDC. */
@@ -67,13 +66,36 @@ export interface Take {
   phase: Phase;
 }
 
+/** A take's exchange market. Shares and mUSDC in whole units. */
+export interface BookState {
+  /** The exchange Market account; orders are signed for it. */
+  market: PublicKey;
+  /** On chain: auction until the opening auction settles, then live, then resolved or void. */
+  phase: "auction" | "live" | "resolved" | "void";
+  /** The matcher's view: "refunded" when the auction missed the minimum. */
+  matcherPhase: string | null;
+  minTotal: number;
+  /** Yes/No pairs outstanding, each backed by 1 mUSDC. */
+  pairs: number;
+  volume: number;
+  /** Fees waiting for the creator and pre-market winners. */
+  feePot: number;
+  auctionYes: number;
+  auctionNo: number;
+  clearingYesPrice: number | null;
+  outcome: "yes" | "no" | null;
+  creator: PublicKey | null;
+  creatorCut: number;
+  winnersCut: number;
+}
+
 const variant = (e: object) => Object.keys(e)[0];
 const num = (b: BN) => b.toNumber();
 const price = (p: { mantissa: BN; expo: number }): Price => ({ mantissa: BigInt(p.mantissa.toString()), expo: p.expo });
 
-export function phaseOf(status: string, v: BetVaultAccount, commitEnd: number, tradingEnd: number, deadline: number, now: number): Phase {
+export function phaseOf(status: string, b: BookState, commitEnd: number, tradingEnd: number, deadline: number, now: number): Phase {
   if (status !== "open") return status as Phase;
-  if (!v.launched) return now < commitEnd ? "challenge" : "launching";
+  if (b.phase === "auction") return now < commitEnd ? "challenge" : b.matcherPhase === "refunded" ? "refunded" : "launching";
   if (now < tradingEnd) return "live";
   if (now < deadline) return "observing";
   return "resolving";
@@ -89,7 +111,7 @@ const takeAddress = (programId: PublicKey, id: number) => {
 const apiBase = () => (typeof window !== "undefined" ? "" : (process.env.API_URL ?? "http://localhost:4000"));
 
 /**
- * All takes with their vault and market, from the API (the projector keeps them in step with the
+ * All takes with their exchange market, from the API (the projector keeps them in step with the
  * chain), so a page view costs no RPC calls however many people are looking.
  */
 export async function fetchTakes(): Promise<Take[]> {
@@ -114,14 +136,16 @@ interface ApiMarket {
   id: number;
   pda: string;
   take: Record<string, unknown>;
-  vault: Record<string, unknown> | null;
-  market: Record<string, unknown> | null;
+  exchange: Record<string, unknown> | null;
+  yesPrice: number | null;
+  backTotal: number;
+  fadeTotal: number;
   traded?: number;
 }
 
 // Text fields that can look numeric (a handle or quote of digits) and must stay strings.
 const TEXT = new Set(["creatorHandle", "postUrl", "quote", "assetSymbol", "network", "pool", "evidenceUri"]);
-const KEYS = new Set(["creatorWallet", "betVault", "authority", "resolver", "collateralMint", "market", "allowlist", "yesMint", "noMint", "vault", "group"]);
+const KEYS = new Set(["creatorWallet", "betVault", "creator"]);
 
 /** Turns the API's JSON back into what Anchor decodes: BN for big integers, PublicKey for addresses. */
 function revive(v: unknown, key = ""): unknown {
@@ -135,20 +159,33 @@ function revive(v: unknown, key = ""): unknown {
 }
 
 function fromApi(m: ApiMarket, now: number): Take[] {
-  if (!m.vault) return [];
+  if (!m.exchange) return [];
   const take = revive(m.take) as RawTake["account"];
-  const vault = revive(m.vault) as BetVaultAccount;
-  const market = m.market ? (revive(m.market) as MarketAccount) : null;
-  return [{ ...buildTake(new PublicKey(m.pda), take, vault, vault.launched ? market : null, now), tradedUsdc: m.traded ?? 0 }];
+  const e = revive(m.exchange) as Record<string, unknown> & { book: { phase: string; clearingBps: number | null; minTotal: number } | null };
+  const units = (v: unknown) => num(v as BN) / 1e6;
+  const book: BookState = {
+    market: take.betVault,
+    phase: variant(e.phase as object) as BookState["phase"],
+    matcherPhase: e.book?.phase ?? null,
+    minTotal: e.book?.minTotal ?? 0,
+    pairs: units(e.pairs),
+    volume: units(e.volume),
+    feePot: units(e.feePot),
+    auctionYes: units(e.auctionYes),
+    auctionNo: units(e.auctionNo),
+    clearingYesPrice: e.book?.clearingBps ? e.book.clearingBps / 10_000 : null,
+    outcome: e.outcome ? (variant(e.outcome as object) as "yes" | "no") : null,
+    creator: (e.creator as PublicKey | null) ?? null,
+    creatorCut: units(e.creatorCut),
+    winnersCut: units(e.winnersCut),
+  };
+  return [{ ...buildTake(new PublicKey(m.pda), take, book, num(e.tradingEndTs as BN), now), yesPrice: m.yesPrice, backTotal: m.backTotal, fadeTotal: m.fadeTotal, tradedUsdc: m.traded ?? 0 }];
 }
 
 type RawTake = { publicKey: PublicKey; account: NonNullable<Awaited<ReturnType<ReturnType<typeof registryReader>["account"]["take"]["fetch"]>>> };
 
-function buildTake(publicKey: PublicKey, t: RawTake["account"], vault: BetVaultAccount, market: MarketAccount | null, now: number): Omit<Take, "tradedUsdc"> {
+function buildTake(publicKey: PublicKey, t: RawTake["account"], book: BookState, tradingEnd: number, now: number): Omit<Take, "tradedUsdc" | "yesPrice" | "backTotal" | "fadeTotal"> {
   const creatorSide = variant(t.creatorSide) as "yes" | "no";
-  const yes = num(vault.yesTotal) / 1e6;
-  const no = num(vault.noTotal) / 1e6;
-  const tradingEnd = num(vault.marketEndTs);
   const { comparator, upper } = comparatorFromChain(t.comparator);
   const priceSource = sourceFromChain(t.priceSource);
   return {
@@ -185,35 +222,28 @@ function buildTake(publicKey: PublicKey, t: RawTake["account"], vault: BetVaultA
           resolvedAt: num(t.resolution.resolvedAt),
         }
       : null,
-    vault,
-    market,
-    marketState: market ? marketState(market, now) : null,
-    // "Back" is always the creator's side, whichever of YES/NO that is.
-    backTotal: creatorSide === "yes" ? yes : no,
-    fadeTotal: creatorSide === "yes" ? no : yes,
+    book,
     status: variant(t.status),
-    phase: phaseOf(variant(t.status), vault, num(t.commitEndTs), tradingEnd, num(t.deadlineTs), now),
+    phase: phaseOf(variant(t.status), book, num(t.commitEndTs), tradingEnd, num(t.deadlineTs), now),
   };
 }
 
-/** pm-AMM side for an action on a take. Back = the creator's side. */
+/** The outcome for an action on a take. Back = the creator's side. */
 export const sideFor = (take: Take, action: "back" | "fade"): "yes" | "no" =>
   action === "back" ? take.creatorSide : take.creatorSide === "yes" ? "no" : "yes";
 
-/** Probability the creator is right, from stakes before launch and the AMM after. */
+/** Probability the creator is right: the last Yes price, or the pre-market's stakes before any trade. */
 export function backOdds(take: Take): number | null {
-  const yesP = take.marketState
-    ? take.marketState.price
-    : take.backTotal + take.fadeTotal > 0
-      ? (take.creatorSide === "yes" ? take.backTotal : take.fadeTotal) / (take.backTotal + take.fadeTotal)
-      : null;
+  const yesP =
+    take.yesPrice ??
+    (take.backTotal + take.fadeTotal > 0 ? (take.creatorSide === "yes" ? take.backTotal : take.fadeTotal) / (take.backTotal + take.fadeTotal) : null);
   if (yesP === null) return null;
   return take.creatorSide === "yes" ? yesP : 1 - yesP;
 }
 
 /** Re-derive the phase for the current second, between chain refreshes. */
 export const atTime = (t: Take, now: number): Take => {
-  const phase = phaseOf(t.status, t.vault, t.commitEndTs, t.tradingEndTs, t.deadlineTs, now);
+  const phase = phaseOf(t.status, t.book, t.commitEndTs, t.tradingEndTs, t.deadlineTs, now);
   return phase === t.phase ? t : { ...t, phase };
 };
 

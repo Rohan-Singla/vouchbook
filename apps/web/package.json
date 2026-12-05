@@ -12,7 +12,6 @@
     "@anchor-lang/core": "1.2.2",
     "@backtake/shared": "workspace:*",
     "@noble/hashes": "^1.8.0",
-    "@pm-amm/sdk": "0.2.0",
     "@privy-io/node": "0.43.0",
     "@privy-io/react-auth": "3.52.2",
     "@solana-program/memo": "0.12.0",

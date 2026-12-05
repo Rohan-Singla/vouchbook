@@ -6,7 +6,6 @@
     "start": "bun src/keeper.ts",
     "init-config": "bun src/init-config.ts",
     "take:new": "bun src/take-new.ts",
-    "dev:commit": "bun src/dev-commit.ts",
     "typecheck": "tsc --noEmit -p .",
     "dev": "bun src/keeper.ts"
   },
@@ -14,7 +13,6 @@
     "@anchor-lang/core": "1.2.2",
     "@backtake/shared": "workspace:*",
     "@backtake/chain": "workspace:*",
-    "@pm-amm/sdk": "0.2.0",
     "@solana/spl-token": "^0.4.13",
     "@solana/web3.js": "^1.98.4",
     "@backtake/db": "workspace:*"
