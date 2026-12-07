@@ -1,6 +1,6 @@
 ---
 title: Creating a market
-description: Creators list their own calls. How it works, and how requests are reviewed.
+description: Anyone can list a public call from X. How it works, and how requests are reviewed.
 icon: PenLine
 ---
 
@@ -8,12 +8,18 @@ icon: PenLine
 
 <Step>
 
-### Sign in with X as the author
+### Sign in with X
 
-`/create` asks you to sign in with X (through Privy). **Only the author of a post can list it.**
-People post jokes, sarcasm and offhand takes all the time; if anyone could list anyone's post,
-a joke would turn into a "call" the creator never stood behind. So every market is listed by the
-creator who made the call, and shows **confirmed by the creator**.
+`/create` asks you to sign in with X (through Privy). **Anyone can list any public post**, their
+own or someone else's. Every listing is tied to the X account that made it, and the market shows
+who listed it.
+
+- **The author lists it:** the market shows **confirmed by the creator**.
+- **Someone else lists it:** the market shows **listed by @handle** and says the creator has not
+  confirmed it. If the author later lists the same post, it becomes confirmed.
+
+People post jokes, sarcasm and offhand takes all the time. The reviewer reads every post and turns
+those down, so only serious calls become markets.
 
 </Step>
 
@@ -22,8 +28,8 @@ creator who made the call, and shows **confirmed by the creator**.
 ### Paste the post and set the terms
 
 1. Paste the link to your post. The post and its author are read through X's public embed data,
-   and a snapshot is kept in case the post is later deleted. If the signed-in account did not
-   write it, the form says so and the API refuses it.
+   and a snapshot is kept in case the post is later deleted. The form says whether you are the
+   author (confirmed by the creator) or listing someone else's call.
 2. Pick the [market type](/docs/market-types).
 3. Pick the token with CoinGecko's on-chain search. Only listed coins with enough pool liquidity
    are allowed.

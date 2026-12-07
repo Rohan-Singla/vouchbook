@@ -59,25 +59,40 @@ export function joined(createdAt: string): string {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { month: "short", year: "numeric" });
 }
 
-let verified: Promise<Set<number>> | null = null;
+interface Listings {
+  confirmed: Set<number>;
+  listedBy: Map<number, string>;
+}
+let listings: Promise<Listings> | null = null;
 
-/** Whether the creator confirmed this take by logging in with X. Null while loading. */
-export function useCreatorConfirmed(takeId: number): boolean | null {
-  const [set, setSet] = useState<Set<number> | null>(null);
+/**
+ * Who listed a take: confirmed when the creator listed it logged in with X, and the X handle that
+ * listed it (the creator's own, or a community member's). Null while loading.
+ */
+export function useListing(takeId: number): { confirmed: boolean; listedBy: string | null } | null {
+  const [all, setAll] = useState<Listings | null>(null);
   useEffect(() => {
-    if (!verified) {
-      verified = fetch("/api/verified")
-        .then((r) => (r.ok ? (r.json() as Promise<{ takeIds: number[] }>) : { takeIds: [] }))
-        .then((b) => new Set(b.takeIds))
-        .catch(() => new Set<number>());
+    if (!listings) {
+      listings = fetch("/api/verified")
+        .then((r) => (r.ok ? (r.json() as Promise<{ takeIds: number[]; listedBy?: Record<string, string> }>) : { takeIds: [] }))
+        .then((b) => ({
+          confirmed: new Set(b.takeIds),
+          listedBy: new Map(Object.entries(b.listedBy ?? {}).map(([k, v]) => [Number(k), v])),
+        }))
+        .catch(() => ({ confirmed: new Set<number>(), listedBy: new Map<number, string>() }));
       // Refetch on the next mount after a while, so a fresh claim shows up without a reload.
-      setTimeout(() => (verified = null), 60_000);
+      setTimeout(() => (listings = null), 60_000);
     }
     let live = true;
-    verified.then((s) => live && setSet(s));
+    listings.then((l) => live && setAll(l));
     return () => {
       live = false;
     };
   }, []);
-  return set ? set.has(takeId) : null;
+  return all ? { confirmed: all.confirmed.has(takeId), listedBy: all.listedBy.get(takeId) ?? null } : null;
+}
+
+/** Whether the creator confirmed this take by logging in with X. Null while loading. */
+export function useCreatorConfirmed(takeId: number): boolean | null {
+  return useListing(takeId)?.confirmed ?? null;
 }

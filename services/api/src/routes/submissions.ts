@@ -60,14 +60,12 @@ export async function POST(req: Request) {
   const post = await fetchPost(id);
   if (!post) return bad("could not read that post; it must be public");
   const url = `https://x.com/${post.author.handle}/status/${id}`;
-  // Creators list only their own calls: a joke or sarcastic post listed by someone else would read as
-  // a real call the creator never stood behind.
+  // Anyone signed in with X can list any public call; a reviewer reads the post and keeps jokes and
+  // sarcasm out. A listing by the post's author is marked confirmed by the creator.
   // Compared by X's numeric user id when the embed data has it: handles change and get reused.
   const isAuthor = post.author.id ? post.author.id === account?.id : submittedBy?.toLowerCase() === post.author.handle.toLowerCase();
   // Proven by id, the post's current handle is the right name to show; Privy's copy can be stale.
   const submittedByName = isAuthor && post.author.id ? post.author.handle : submittedBy;
-  if (xLoginRequired() && !isAuthor)
-    return bad(`only @${post.author.handle} can list this post: sign in with X as its author`, 403);
 
   const kind = (b.kind ?? "above") as MarketKind;
   if (!KINDS.includes(kind)) return bad("pick a market type");

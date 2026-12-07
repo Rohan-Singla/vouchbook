@@ -158,9 +158,9 @@ the key stays server-side.
   the browser, the trade panel, the creator panel and related markets. Becomes a receipt once
   resolved; OG image for X unfurls. Activity comes from the indexer, which decodes each pm-AMM
   instruction of the bet vault and market with the IDL, amounts from token balance changes.
-- `/create`: a creator lists their own call. Requires an X login through Privy, and the API refuses
-  a post the signed-in account did not write, so jokes and offhand posts never become markets
-  without the creator.
+- `/create`: anyone lists a public call from X. Requires an X login through Privy. A listing by
+  the post's author is marked `by_creator` (shown as confirmed by the creator); any other shows the
+  lister's handle. The reviewer keeps jokes and offhand posts out.
 - `/admin`: the admin dashboard (X login on the `ADMIN_X_IDS` or `ADMIN_X_HANDLES` allowlist, or the review token;
   not indexed): needs-attention alerts, keeper heartbeat, curator balance, the review queue with live
   price and liquidity checks and edit-before-approve, every market, and an audit trail of decisions.

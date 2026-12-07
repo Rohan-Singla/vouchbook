@@ -69,6 +69,8 @@ const KEEPER_STALE_SECS = 90;
 const LOW_SOL = 0.5;
 const REASONS = [
   "Not a price call we can resolve",
+  "Reads as a joke or sarcasm, not a serious call",
+  "The side does not match what the creator said",
   "The price line or deadline does not match the post",
   "The quote changes what the creator said",
   "Duplicate of a listed market",
@@ -548,6 +550,12 @@ function Request({ s, act, now }: { s: Submission; act: (id: string, body: Recor
               <Badge>Community: not logged in</Badge>
             )}
           </p>
+          {!s.byCreator && (
+            <p className="mt-2 max-w-xl text-xs leading-relaxed text-gold">
+              Listed by someone other than @{s.handle}. Read the post: is it a serious call and not a joke, and do the side, line
+              and deadline match what @{s.handle} actually said?
+            </p>
+          )}
         </div>
         <span className="num text-xs text-paper-3">
           {s.submitter ? `wallet ${shortAddr(s.submitter)}` : "no wallet"} · {ago(s.createdAt, now)}

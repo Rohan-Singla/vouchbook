@@ -58,8 +58,8 @@ export default function Landing() {
             <span className="font-serif font-normal italic text-back">Now they stand behind them.</span>
           </h1>
           <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-paper-2">
-            Vouchbook turns a call on X into a market with a deadline. The creator lists it under their own name, you back them or fade
-            them, and real price data from CoinGecko decides who was right.
+            Vouchbook turns a call on X into a market with a deadline. Anyone can list one, you back the creator or fade them,
+            and real price data from CoinGecko decides who was right.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/markets" className="rounded-[4px] bg-back px-5 py-3 text-sm font-semibold text-on-accent hover:bg-back/90">
@@ -83,12 +83,12 @@ export default function Landing() {
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">Calls on X, every day</h2>
             <p className="mt-2 max-w-xl text-sm text-paper-2">
-              People post price targets all the time and rarely answer for them. If one of these is yours, list it as a market
-              with a deadline, settled by CoinGecko data. Only the author of a post can list it.
+              People post price targets all the time and rarely answer for them. Pick one and list it as a market with a
+              deadline, settled by CoinGecko data. A reviewer checks every call is serious before it opens.
             </p>
           </div>
           <Link href="/create" className="text-sm text-paper-2 hover:text-paper">
-            List your own call →
+            List a call →
           </Link>
         </div>
         <CallsWall />

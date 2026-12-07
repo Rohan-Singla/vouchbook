@@ -15,14 +15,15 @@ pm-AMM bounty) and the CoinGecko Long Tail hackathon. Everything uses play money
 
 ```
 listed ──────────> pre-market ─────────> live ───────────────> resolving ──────────> resolved
-creator lists      backers and faders    a pm-AMM market;      trading stops; the    outcome on chain,
-their own post;    put in orders; they   anyone buys or sells  mean of 1-minute      winners claim,
+anyone lists a     backers and faders    a pm-AMM market;      trading stops; the    outcome on chain,
+call from X;       put in orders; they   anyone buys or sells  mean of 1-minute      winners claim,
 terms go on chain  set the opening odds  Yes and No shares     closes is the price   page is a receipt
 ```
 
-1. **A creator lists their own call.** They sign in with X, and only a post's author can list it, so
-   nobody can turn someone else's joke into a market. They pick the type, token, line, deadline,
-   pre-market length and the **minimum to go live** (10 to 500 mUSDC). A reviewer approves it.
+1. **Anyone lists a call.** They sign in with X and paste a public post, their own or someone
+   else's. They pick the type, token, line, deadline, pre-market length and the **minimum to go
+   live** (10 to 500 mUSDC). A reviewer approves it, turning down jokes and offhand posts. A
+   listing by the post's author shows as confirmed by the creator; any other shows who listed it.
 2. **The terms are locked on chain.** Before anyone trades, the token, pool, line, deadline,
    resolution rule, source post and the creator's exact words are written to our `take_registry`
    program with a sha256 of the canonical terms. The market page re-checks that hash in your browser.

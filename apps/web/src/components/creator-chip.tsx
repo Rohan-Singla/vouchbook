@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { compact, joined, record, useCreatorConfirmed, useProfile } from "@/lib/creator";
+import { compact, joined, record, useCreatorConfirmed, useListing, useProfile } from "@/lib/creator";
 import type { Take } from "@/lib/takes";
 
 function Avatar({ src, handle, size }: { src: string | null | undefined; handle: string; size: number }) {
@@ -38,7 +38,8 @@ export function CreatorLine({ take, takes }: { take: Take; takes?: Take[] }) {
 /** The creator panel on a take page. */
 export function CreatorPanel({ take, takes }: { take: Take; takes: Take[] }) {
   const { profile, loaded } = useProfile(take.handle);
-  const confirmed = useCreatorConfirmed(take.id);
+  const listing = useListing(take.id);
+  const confirmed = listing?.confirmed;
   const r = record(takes, take.handle);
   const stats: [string, string][] = [
     ["Followers", profile ? compact(profile.followers) : loaded ? "n/a" : "…"],
@@ -65,7 +66,9 @@ export function CreatorPanel({ take, takes }: { take: Take; takes: Take[] }) {
       >
         {confirmed
           ? "✓ Confirmed by the creator: they listed this call logged in with X."
-          : "Listed by the community from a public post. The creator has not confirmed it."}
+          : listing?.listedBy
+            ? `Listed by @${listing.listedBy} from a public post. The creator has not confirmed it; a reviewer checked the call is real.`
+            : "Listed from a public post. The creator has not confirmed it; a reviewer checked the call is real."}
       </p>
       {profile?.bio && <p className="mt-3 line-clamp-3 text-sm leading-snug text-paper-2">{profile.bio}</p>}
       <dl className="mt-4 grid grid-cols-3 gap-2">

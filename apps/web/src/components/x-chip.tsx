@@ -53,7 +53,7 @@ export function XChip() {
         <div className="absolute right-0 z-30 mt-2 w-64 rounded-[4px] border border-rule bg-ink-2 p-4 text-sm shadow-[0_12px_32px_rgba(0,0,0,0.25)]">
           <p className="label">X account</p>
           <p className="mt-2 text-paper">@{x.handle}</p>
-          <p className="mt-2 text-xs leading-relaxed text-paper-3">Used to comment, to list your own calls, and to show who you are on markets.</p>
+          <p className="mt-2 text-xs leading-relaxed text-paper-3">Used to comment, to list calls, and to show who you are on markets.</p>
           <button
             onClick={() => {
               setOpen(false);

@@ -4,7 +4,7 @@ import { XPostCard } from "./x-post";
 
 /**
  * Real, public price calls from X, each checked through X's embed endpoint on 2026-12-05.
- * Nothing here is a Vouchbook market yet. Only a post's author can list it, so each card asks them to.
+ * Nothing here is a Vouchbook market yet. Anyone signed in with X can list one for review.
  */
 const CALLS = [
   "https://x.com/CoinMarketCap/status/1997238860313395709",
@@ -28,7 +28,7 @@ export function CallsWall() {
                 href={`/create?post=${encodeURIComponent(url)}`}
                 className="mt-3 rounded-[8px] border border-rule py-2 text-center text-sm text-paper hover:border-paper-3"
               >
-                Your call? List it
+                List this call
               </Link>
             }
           />

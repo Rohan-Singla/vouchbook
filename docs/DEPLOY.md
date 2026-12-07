@@ -203,6 +203,6 @@ In the Privy dashboard, add the app's Vercel URL (for example `https://vouchbook
 ### 6. Check it end to end
 
 1. Open the Vercel URL. Markets load, and odds update live without a refresh, which means the WebSocket works.
-2. Sign in with X. Open `/create` with one of your own posts and submit it.
+2. Sign in with X. Open `/create`, paste any public price call and submit it.
 3. Approve it at `/admin`. Within about 15 seconds the keeper opens it; check `journalctl -u vouchbook@keeper`.
 4. Place a pre-market order. It appears in Activity, which shows the indexer and projector are running.

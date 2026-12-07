@@ -98,11 +98,10 @@ export function SubmitForm() {
   }, []);
   const [post, setPost] = useState<Post | null>(null);
   const [postError, setPostError] = useState<string | null>(null);
-  // Only a post's author can list it (the API refuses anyone else). Compared by X's numeric id like
-  // the API, since a renamed account's handle in Privy can be stale.
+  // Anyone can list a post; one listed by its author shows as confirmed by the creator. Compared by
+  // X's numeric id like the API, since a renamed account's handle in Privy can be stale.
   const isAuthor = (a: Post["author"]) =>
     a.id && x.xId ? a.id === x.xId : !!x.handle && x.handle.toLowerCase() === a.handle.toLowerCase();
-  const notAuthor = !!post && x.enabled && !!x.handle && !isAuthor(post.author);
   const [quote, setQuote] = useState("");
 
   const [pool, setPool] = useState<PoolHit | null>(null);
@@ -231,11 +230,11 @@ export function SubmitForm() {
     <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
       <div className="space-y-8 lg:col-span-7">
         <XAccount />
-        <Step n={1} title="Your post">
+        <Step n={1} title="The post">
           <input
             value={link}
             onChange={(e) => setLink(e.target.value)}
-            placeholder="https://x.com/you/status/1234567890"
+            placeholder="https://x.com/someone/status/1234567890"
             className="w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2.5 text-sm outline-none placeholder:text-paper-3 focus:border-paper-3"
           />
           {postError && <p className="mt-2 text-sm text-fade">{postError}</p>}
@@ -510,7 +509,7 @@ export function SubmitForm() {
               </p>
               <div className="mt-4 flex gap-2">
                 <button
-                  disabled={!ready || busy || (x.enabled && !x.handle) || notAuthor}
+                  disabled={!ready || busy || (x.enabled && !x.handle)}
                   onClick={submit}
                   className="flex-1 rounded-[4px] bg-back py-3 text-sm font-semibold text-on-accent disabled:opacity-40"
                 >
@@ -527,7 +526,7 @@ export function SubmitForm() {
             </div>
           ) : (
             <button
-              disabled={!ready || busy || (x.enabled && !x.handle) || notAuthor}
+              disabled={!ready || busy || (x.enabled && !x.handle)}
               onClick={() => {
                 setResult(null);
                 setReviewing(true);
@@ -537,12 +536,11 @@ export function SubmitForm() {
               Review and submit
             </button>
           )}
-          {x.enabled && !x.handle && <p className="mt-3 text-sm text-gold">Connect the X account that wrote the post to create a market.</p>}
-          {notAuthor && <p className="mt-3 text-sm text-gold">Only @{post!.author.handle} can list this post.</p>}
+          {x.enabled && !x.handle && <p className="mt-3 text-sm text-gold">Connect your X account to create a market.</p>}
           {result && <p className={`mt-3 text-sm ${result.ok ? "text-paper-2" : "text-fade"}`}>{result.msg}</p>}
           <p className="mt-4 text-xs leading-relaxed text-paper-3">
             A reviewer checks every market before it goes live: that the post really makes this call, and that the terms are fair to
-            both sides. Every market is listed by the creator who made the call.
+            both sides. Jokes, sarcasm and offhand posts are turned down. Your X handle is shown on the market as the one who listed it.
           </p>
         </div>
 
@@ -716,7 +714,9 @@ function XAccount() {
         </>
       ) : (
         <>
-          <p className="text-sm text-paper-2">Connect the X account you posted the call from. Only a post&apos;s author can list it.</p>
+          <p className="text-sm text-paper-2">
+            Connect X to list a call. Anyone can list a public post; list one of your own and it shows as confirmed by the creator.
+          </p>
           <button
             onClick={x.login}
             disabled={!x.ready}
@@ -730,7 +730,7 @@ function XAccount() {
   );
 }
 
-/** Whether the connected X account wrote the post: if so, the market is confirmed by the creator. */
+/** Whether the connected X account wrote the post: if so, the market is confirmed by the creator; if not, it is a community listing. */
 function CreatorCheck({ author, mine }: { author: string; mine: boolean }) {
   const x = useXLogin();
   if (!x.enabled || !x.handle) return null;
@@ -739,9 +739,10 @@ function CreatorCheck({ author, mine }: { author: string; mine: boolean }) {
       <span className="font-medium text-back">✓ You wrote this post.</span> The market will show as confirmed by the creator.
     </p>
   ) : (
-    <p className="mt-3 rounded-[6px] border border-gold/50 bg-gold/10 px-4 py-3 text-sm text-paper-2">
-      This is @{author}&apos;s post, and you are signed in as @{x.handle}. Only the author can list a call, so jokes and offhand
-      posts never become markets without the creator. Share this page with @{author} if you want to see it listed.
+    <p className="mt-3 rounded-[6px] border border-rule bg-ink-2 px-4 py-3 text-sm text-paper-2">
+      This is @{author}&apos;s post, and you are listing it as @{x.handle}. The market will say you listed it and that @{author} has
+      not confirmed it. A reviewer checks that the post is a real call, not a joke, and that the terms match what @{author} said. If
+      @{author} lists it later, it shows as confirmed by the creator.
     </p>
   );
 }
