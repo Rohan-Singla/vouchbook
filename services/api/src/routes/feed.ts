@@ -32,7 +32,9 @@ export async function GET() {
       ),
       pg()`SELECT take_id, creator_handle, asset FROM markets WHERE take_id NOT IN (SELECT take_id FROM hidden_markets)`,
     ]);
-    const listed = new Map(markets.map((m: any) => [Number(m.take_id), { handle: m.creator_handle as string, asset: m.asset as string }]));
+    const listed = new Map<number, { handle: string; asset: string }>(
+      markets.map((m: any) => [Number(m.take_id), { handle: m.creator_handle, asset: m.asset }]),
+    );
     const out: FeedItem[] = [];
     for (const r of rows) {
       const m = listed.get(Number(r.take_id));
