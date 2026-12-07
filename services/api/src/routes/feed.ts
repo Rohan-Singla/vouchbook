@@ -25,7 +25,9 @@ export interface FeedItem {
 export async function GET() {
   const feed = await cached("api:feed", 3, async (): Promise<FeedItem[]> => {
     const markets = await pg()`SELECT take_id, creator_handle, asset, take_id IN (SELECT take_id FROM hidden_markets) AS hidden FROM markets`;
-    const listedIds = markets.filter((m: any) => !m.hidden).map((m: any) => Number(m.take_id));
+    const listed = new Map<number, { handle: string; asset: string }>(
+      markets.filter((m: any) => !m.hidden).map((m: any) => [Number(m.take_id), { handle: m.creator_handle, asset: m.asset }]),
+    );
     // Only listed markets are read, so hidden test markets and takes not yet in Postgres cannot
     // fill the window.
     const rows = await chQuery<{ id: string; signature: string; ts: number; take_id: number; kind: string; action: string | null; usdc: number; wallet: string }>(
@@ -33,15 +35,11 @@ export async function GET() {
        FROM market_events FINAL
        WHERE kind IN ('order', 'buy', 'sell') AND wallet IS NOT NULL AND take_id IN {listed:Array(UInt64)}
        ORDER BY slot DESC, id DESC LIMIT {limit:UInt32}`,
-      { listed: listedIds, limit: LIMIT },
-    );
-    const listed = new Map<number, { handle: string; asset: string }>(
-      markets.map((m: any) => [Number(m.take_id), { handle: m.creator_handle, asset: m.asset }]),
+      { listed: [...listed.keys()], limit: LIMIT },
     );
     const out: FeedItem[] = [];
     for (const r of rows) {
-      const m = listed.get(Number(r.take_id));
-      if (!m) continue;
+      const m = listed.get(Number(r.take_id))!;
       out.push({
         id: r.id,
         sig: r.signature,

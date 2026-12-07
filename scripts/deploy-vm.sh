@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Ships the backend to the Google Cloud VM: copies the code (and the gitignored .env files and
 # keypairs, which never go through GitHub), installs dependencies, runs migrations and restarts
-# the services. The web app and docs deploy separately, on Vercel, from a push to master.
+# the services. The keeper's evidence files (the price data behind each on-chain resolution) and
+# logs are written on the VM, so a deploy never overwrites or deletes them. The web app and docs
+# deploy separately, on Vercel, from a push to master.
 #
 #   scripts/deploy-vm.sh            copy, install, migrate, restart
 #   scripts/deploy-vm.sh status     what is running on the VM
@@ -25,6 +27,7 @@ case "${1:-deploy}" in
     rsync -az --delete -e "ssh -i $KEY -o UserKnownHostsFile=$HOME/.ssh/google_compute_known_hosts" \
       --exclude node_modules --exclude .next --exclude target --exclude spikes --exclude .serve \
       --exclude graphify-out --exclude '*.tsbuildinfo' --exclude .git \
+      --exclude services/keeper/evidence --exclude '*.log' \
       "$ROOT/" "$HOST:backtake/"
     "${SSH[@]}" "set -e; export PATH=\$HOME/.bun/bin:\$PATH; cd ~/backtake
       bun install --frozen-lockfile >/dev/null

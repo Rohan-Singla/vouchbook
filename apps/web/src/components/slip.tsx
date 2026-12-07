@@ -164,7 +164,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
             </button>
           ) : (
             <>
-            {wallet.status === "ready" && wallet.balances && (wallet.balances.usdc < 1 || wallet.balances.sol < LOW.sol) && <TopUp />}
+            {wallet.status === "ready" && wallet.balances && (wallet.balances.usdc < LOW.usdc || wallet.balances.sol < LOW.sol) && <TopUp />}
             {!terms.accepted && <TermsCheck checked={agreed} onChange={setAgreed} />}
             <button
               disabled={!ready || !valid || busy || (take.phase === "live" && !quote) || (!terms.accepted && !agreed)}
@@ -312,7 +312,7 @@ function TopUp() {
   return (
     <div className="mt-5 rounded-[2px] border border-rule bg-ink p-3">
       <p className="text-xs leading-relaxed text-paper-2">
-        {(wallet.balances?.usdc ?? 0) < 1 ? "This wallet has no test mUSDC yet." : "This wallet has no SOL to pay transaction fees."} Both are free on
+        {(wallet.balances?.usdc ?? 0) < LOW.usdc ? "This wallet is low on test mUSDC." : "This wallet has no SOL to pay transaction fees."} Both are free on
         Solana devnet{wallet.error ? `; the automatic top-up said: ${wallet.error}` : ""}.
       </p>
       <button
@@ -324,7 +324,7 @@ function TopUp() {
         }}
         className="mt-3 w-full rounded-[2px] bg-paper py-2 text-xs font-semibold text-ink disabled:opacity-40"
       >
-        {busy ? "Requesting…" : (wallet.balances?.usdc ?? 0) < 1 ? "Get 1,000 test mUSDC" : "Get fee SOL"}
+        {busy ? "Requesting…" : (wallet.balances?.usdc ?? 0) < LOW.usdc ? "Get 1,000 test mUSDC" : "Get fee SOL"}
       </button>
       {note && <p className="num mt-2 text-xs text-fade">{note}</p>}
     </div>

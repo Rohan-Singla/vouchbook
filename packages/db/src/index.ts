@@ -26,7 +26,10 @@ export async function chQuery<T>(query: string, params: Record<string, unknown> 
 
 let redisClient: RedisClient | null = null;
 /** Valkey for commands. Subscribing blocks a connection, so subscribers call `redisSubscriber()`. */
-export const redis = () => (redisClient ??= new RedisClient(env("REDIS_URL", "redis://localhost:6379")));
+// No offline queue: while Valkey is down a command fails at once, so the cache and the rate limits
+// fall back (load directly, let the request through) instead of every request waiting out reconnects.
+export const redis = () =>
+  (redisClient ??= new RedisClient(env("REDIS_URL", "redis://localhost:6379"), { enableOfflineQueue: false, connectionTimeout: 2000 }));
 export const redisSubscriber = () => new RedisClient(env("REDIS_URL", "redis://localhost:6379"));
 
 let kafkaClient: Kafka | null = null;

@@ -56,6 +56,8 @@ export async function POST(req: Request) {
         if (kind === "range" && !(Number(row.upper) > Number(line))) return bad(`the lower line must stay below the upper line (${row.upper})`);
         patch.above = line;
         edits.push(`price line ${row.above} to ${patch.above}`);
+        // The creator confirmed the old line, not this one.
+        if (row.byCreator) patch.byCreator = false;
       }
       let challengeSecs = row.challengeSecs;
       if (b.challengeMins !== undefined && Math.round(b.challengeMins * 60) !== row.challengeSecs) {

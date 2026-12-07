@@ -106,10 +106,18 @@ export async function addSubmission(s: Omit<Submission, "id" | "createdAt" | "st
         if (existing.side !== s.side)
           throw new Error("this post is already listed with you on the other side; send feedback if the listing gets your call wrong");
         // Confirming means the creator stands behind these exact terms, so they must match.
-        const same = (existing.kind ?? "above") === (s.kind ?? "above") && existing.above === s.above && (existing.upper ?? null) === (s.upper ?? null);
+        // Prices compare as numbers ("70" and "70.00" agree); asset and pool settle which coin, and
+        // for an outperform market which way round.
+        const num = (v: string | null | undefined) => (v == null ? null : Number(v));
+        const same =
+          (existing.kind ?? "above") === (s.kind ?? "above") &&
+          existing.asset === s.asset &&
+          existing.pool === s.pool &&
+          num(existing.above) === num(s.above) &&
+          num(existing.upper) === num(s.upper ?? null);
         if (!same)
           throw new Error(
-            `this post is already listed by @${existing.submitted_by ?? "someone"} with a different line (${existing.above}); send feedback if it gets your call wrong`,
+            `this post is already listed by @${existing.submitted_by ?? "someone"} with different terms; send feedback if they get your call wrong`,
           );
         const [row] = await tx`UPDATE submissions SET by_creator = true WHERE id = ${existing.id} RETURNING *`;
         return fromRow(row);
@@ -130,7 +138,7 @@ export async function addSubmission(s: Omit<Submission, "id" | "createdAt" | "st
 
 const COLUMNS: Partial<Record<keyof Submission, string>> = {
   status: "status", quote: "quote", above: "above", challengeSecs: "challenge_secs", reviewedAt: "reviewed_at",
-  reviewedBy: "reviewed_by", edits: "edits", reason: "reason", takeId: "take_id", error: "error",
+  reviewedBy: "reviewed_by", edits: "edits", reason: "reason", takeId: "take_id", error: "error", byCreator: "by_creator",
 };
 
 /** Applies `patch` if the row is still in one of the `from` states; the check and write are one statement. */
