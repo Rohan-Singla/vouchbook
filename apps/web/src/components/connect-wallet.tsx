@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { onWalletError, useWallet } from "@/lib/wallet";
 
@@ -122,6 +123,13 @@ export function ConnectWalletProvider({ children }: { children: ReactNode }) {
               </>
             )}
             {error && <p className="num mt-3 text-xs text-fade">{error}</p>}
+            <p className="mt-4 border-t border-rule pt-3 text-[11px] leading-relaxed text-paper-3">
+              By connecting you agree to the{" "}
+              <Link href="/terms" onClick={() => setOpen(false)} className="text-paper-2 underline underline-offset-2">
+                Terms of Use and Privacy
+              </Link>
+              . Beta on devnet: test money only, never real funds. We will never ask for your seed phrase.
+            </p>
           </div>
         </div>
       )}

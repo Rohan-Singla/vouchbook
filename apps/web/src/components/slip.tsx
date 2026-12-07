@@ -1,5 +1,7 @@
 "use client";
 import { useConnectWallet } from "./connect-wallet";
+import { TermsCheck } from "./terms-check";
+import { useTerms } from "@/lib/terms";
 import { sideText } from "@/lib/market-text";
 import { useMemo, useState } from "react";
 import { betOddsBps, mapAnchorError, type SwapDirection } from "@pm-amm/sdk";
@@ -25,6 +27,9 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
   const [amount, setAmount] = useState("10");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; msg: string; sig?: string; share?: string } | null>(null);
+  // The first trade in a browser needs the Terms ticked; after that the checkbox is gone.
+  const terms = useTerms();
+  const [agreed, setAgreed] = useState(false);
 
   const amt = Number(amount);
   const valid = Number.isFinite(amt) && amt >= 1 && (wallet.balances?.usdc ?? 0) >= amt;
@@ -146,19 +151,23 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
               Connect wallet to trade
             </button>
           ) : (
+            <>
+            {!terms.accepted && <TermsCheck checked={agreed} onChange={setAgreed} />}
             <button
-              disabled={!ready || !valid || busy || (take.phase === "live" && !quote)}
-              onClick={() =>
-                take.phase === "challenge"
+              disabled={!ready || !valid || busy || (take.phase === "live" && !quote) || (!terms.accepted && !agreed)}
+              onClick={() => {
+                if (!terms.accepted) terms.accept();
+                return take.phase === "challenge"
                   ? run(`Placed ${amt} on ${action}`, () => client!.send.betCommit(take.betVault, side, amt), tradeText(take, action, amt))
-                  : run(`Bought ${action}`, () => client!.send.swap(take.vault.market, quote!.dir, quote!.raw, minOutput(quote!.q)), tradeText(take, action, amt))
-              }
+                  : run(`Bought ${action}`, () => client!.send.swap(take.vault.market, quote!.dir, quote!.raw, minOutput(quote!.q)), tradeText(take, action, amt));
+              }}
               className={`mt-5 w-full rounded-[2px] py-3 text-sm font-semibold transition-opacity duration-150 disabled:opacity-40 ${
                 action === "back" ? "bg-back text-on-accent" : "bg-fade text-on-accent"
               }`}
             >
               {busy ? "Signing…" : !ready ? (wallet.status === "error" ? "Wallet not ready" : "Setting up wallet…") : !valid ? (amt > (wallet.balances?.usdc ?? 0) ? "Not enough mUSDC" : "Enter at least 1") : action === "back" ? `Back with ${amt}` : `Fade with ${amt}`}
             </button>
+            </>
           )}
           {wallet.status === "none" && (
             <p className="mt-2 text-xs leading-relaxed text-paper-3">
@@ -327,7 +336,7 @@ function Row({ k, v, hint, tone }: { k: string; v: string; hint?: string; tone?:
 }
 
 /**
- * How far the pre-market is from launching. The keeper launches only with the creator's minimum
+ * How far the pre-market is from launching. The keeper launches only with the market's minimum
  * (the vault's min_total), orders on both sides and opening odds within 1% to 99%, the same rule
  * pm-AMM enforces; otherwise every order is refunded.
  */
@@ -366,7 +375,7 @@ function NotOpened({ take }: { take: Take }) {
     take.phase === "cancelled"
       ? "It was cancelled during the pre-market."
       : total < min
-        ? `The pre-market collected ${musdc(total)}, short of the creator's ${musdc(min)} minimum to go live.`
+        ? `The pre-market collected ${musdc(total)}, short of the market's ${musdc(min)} minimum to go live.`
         : take.backTotal === 0 || take.fadeTotal === 0
           ? "One side had no orders when the pre-market ended."
           : "The pre-market was too one-sided to open (odds outside 1% to 99%).";

@@ -51,7 +51,7 @@ interface Submission {
   error?: string;
 }
 
-/** Pre-market lengths a creator can pick, in minutes. The API accepts 10 minutes to 7 days. */
+/** Pre-market lengths the lister can pick, in minutes. The API accepts 10 minutes to 7 days. */
 const CHALLENGE = [
   [10, "10 minutes"],
   [30, "30 minutes"],
@@ -541,6 +541,11 @@ export function SubmitForm() {
           <p className="mt-4 text-xs leading-relaxed text-paper-3">
             A reviewer checks every market before it goes live: that the post really makes this call, and that the terms are fair to
             both sides. Jokes, sarcasm and offhand posts are turned down. Your X handle is shown on the market as the one who listed it.
+            By submitting you agree to the{" "}
+            <Link href="/terms" className="underline underline-offset-2 hover:text-paper-2">
+              Terms of Use
+            </Link>
+            .
           </p>
         </div>
 

@@ -28,7 +28,7 @@ terms go on chain  set the opening odds  Yes and No shares     closes is the pri
    resolution rule, source post and the creator's exact words are written to our `take_registry`
    program with a sha256 of the canonical terms. The market page re-checks that hash in your browser.
 3. **Pre-market.** A pm-AMM bet vault collects orders on both sides; the split sets the opening
-   odds. If the total misses the creator's minimum, one side is empty, or the odds fall outside
+   odds. If the total misses the market's minimum, one side is empty, or the odds fall outside
    1% to 99%, everyone is refunded in full.
 4. **Live.** The vault seeds a pm-AMM market. Yes and No shares are SPL tokens in your wallet,
    priced in cents of probability, and pay 1 mUSDC if they win.

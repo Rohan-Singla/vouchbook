@@ -8,7 +8,7 @@ export default function SubmitPage() {
       <h1 className="text-3xl font-semibold tracking-tight">Create a market</h1>
       <p className="mt-2 max-w-2xl text-sm text-paper-2">
         Saw a price call on X, or made one? Paste the post, set the terms, and once a reviewer checks them it opens for backers and
-        faders. A reviewer turns down jokes and offhand posts. List your own call and the market shows as confirmed by the creator.
+        faders. A reviewer turns down jokes and offhand posts. The creator does not need to be involved; if they list their own call, the market shows as confirmed by the creator.
       </p>
       <div className="mt-8">
         <SubmitForm />

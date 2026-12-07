@@ -86,6 +86,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               · Solana devnet · play money
             </span>
             <span className="flex flex-wrap gap-x-5 gap-y-2">
+              <Link href="/terms" className="hover:text-paper-2">Terms &amp; privacy</Link>
               <Link href="/feedback" className="hover:text-paper-2">Feedback</Link>
               <a href="https://github.com/Rohan-Singla/backtaker" target="_blank" rel="noreferrer" className="hover:text-paper-2">
                 Source ↗
