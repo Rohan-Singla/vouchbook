@@ -106,19 +106,19 @@ for $0.
 ## Where it goes next
 
 - **Mainnet** with real USDC, after an audit of `take_registry`.
-- **Trust-minimised resolution:** verify the price on chain instead of trusting one key.
 - **Fee split:** every live trade pays pm-AMM's 2% fee, and 1% of it is ours to direct. Of live
   volume: 0.4% to the post's author only when the call is right, claimed by signing in with X
   whoever listed it (unclaimed after 90 days goes to pre-market winners); 0.2% to the lister; 0.2%
   to the platform; 0.2% to pre-market winners, plus the author's share when the call is wrong.
   Needs a registry change and an escrow the author claims with X.
 - **Creator identity on chain:** link the creator's wallet to their X account through `confirm_take`.
-- **Sybil resistance:** a minimum number of distinct wallets before a market goes live, and proof of
-  personhood for creators.
-- **Instant markets** seeded by market makers, so a call can trade the moment it is posted.
 - **Busier markets:** an off-chain order book with on-chain settlement. A working version is on
   the `orderbook` branch; `docs/AMM_VS_ORDERBOOK.md` there compares the two.
-- **Official X data:** the X API for reliable posts, profiles and follower counts.
+- **Paid X API access:** we already read X through its free public embeds, which are rate limited;
+  the paid X API means reliable posts, profiles and follower counts, and spotting new calls as
+  they are posted.
+- **A Vouchbook API:** a public API so other apps, bots and dashboards can build on Vouchbook:
+  markets, live odds, receipts and creator track records.
 - **Any call:** parse a free-form post into terms instead of a fixed set of types.
 - **Notifications** when a market goes live, refunds or resolves, and **automated review** for
   low-risk requests.

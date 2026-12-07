@@ -32,12 +32,10 @@ const LIMITS = [
 
 const NEXT = [
   ["Mainnet", "Real USDC after an audit of the registry program."],
-  ["Trust-minimised resolution", "Verify the price on chain instead of trusting one key."],
   ["Creators paid for being right", "Every live trade pays a 2% fee; half goes to pm-AMM. Of the other 1%: 0.4% to the person who made the call, only if it comes true, claimed by signing in with X even if someone else listed it; 0.2% to whoever listed the market; 0.2% to Vouchbook; 0.2% to pre-market winners, who also get the creator's share when the call is wrong. Shown on devnet, paid on mainnet."],
-  ["Sybil resistance", "A minimum number of distinct wallets before a market goes live."],
   ["Busier markets", "An order book with on-chain settlement: orders are free signed messages, and only matched trades touch the chain."],
-  ["Official X data", "The X API for reliable posts, profiles and follower counts, and to spot new calls as they are posted."],
-  ["Instant markets", "Seeded by market makers, so a call trades the moment it is posted."],
+  ["Paid X API access", "We already read X through its free public embeds, which are rate limited. The paid X API means reliable posts, profiles and follower counts, and spotting new calls as they are posted."],
+  ["A Vouchbook API", "A public API so other apps, bots and dashboards can build on Vouchbook: markets, live odds, receipts and creator track records."],
   ["Any call", "Turn a free-form post into terms, with alerts when a market goes live or resolves."],
 ];
 
