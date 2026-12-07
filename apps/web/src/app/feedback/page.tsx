@@ -8,7 +8,11 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
     <div className="py-10">
       <h1 className="text-3xl font-semibold tracking-tight">Feedback</h1>
       <p className="mt-2 max-w-xl text-sm text-paper-2">
-        Bugs, ideas, a creator call you want listed. It goes straight to the person building this. You can also reach{" "}
+        Bugs, ideas, a creator call you want listed. It goes straight to the person building this. Follow{" "}
+        <a href="https://x.com/vouchbook" target="_blank" rel="noreferrer" className="text-paper underline underline-offset-2">
+          @vouchbook
+        </a>{" "}
+        for updates, or reach{" "}
         <a href="https://x.com/rohanbuilds" target="_blank" rel="noreferrer" className="text-paper underline underline-offset-2">
           @rohanbuilds on X
         </a>

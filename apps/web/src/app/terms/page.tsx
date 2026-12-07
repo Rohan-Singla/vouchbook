@@ -126,7 +126,11 @@ const SECTIONS: [string, string, React.ReactNode][] = [
     <>
       <p>
         We may update these terms; the date below changes when we do, and you will be asked to agree again before your next trade. Reach
-        us through <Link href="/feedback" className="underline underline-offset-2">Feedback</Link> or{" "}
+        us through <Link href="/feedback" className="underline underline-offset-2">Feedback</Link>,{" "}
+        <a href="https://x.com/vouchbook" target="_blank" rel="noreferrer" className="underline underline-offset-2">
+          @vouchbook on X
+        </a>
+        , or{" "}
         <a href="https://x.com/rohanbuilds" target="_blank" rel="noreferrer" className="underline underline-offset-2">
           @rohanbuilds on X
         </a>

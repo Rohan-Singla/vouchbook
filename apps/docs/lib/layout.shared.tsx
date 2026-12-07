@@ -14,6 +14,7 @@ export function baseOptions(): BaseLayoutProps {
     links: [
       { text: 'Open the app', url: appUrl, external: true },
       { text: 'pm-AMM', url: 'https://github.com/sparkfun-labs/pm-amm', external: true },
+      { text: '@vouchbook on X', url: 'https://x.com/vouchbook', external: true },
     ],
     githubUrl: `https://github.com/${gitConfig.user}/${gitConfig.repo}`,
     // The product is dark only (brand.md), so the docs are too.
