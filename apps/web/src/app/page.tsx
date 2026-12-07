@@ -4,6 +4,7 @@ import { Markets } from "@/components/markets";
 import { CallsWall } from "@/components/calls-wall";
 import { Reveal, Rise } from "@/components/motion";
 import { XEmbed } from "@/components/x-embed";
+import { TradeTicker } from "@/components/trade-ticker";
 
 /** The 30-second explainer, posted from @vouchbook. */
 const EXPLAINER_POST = "https://x.com/vouchbook/status/2129913978809995318";
@@ -19,6 +20,7 @@ const EXPLAINER_POST = "https://x.com/vouchbook/status/2129913978809995318";
  *  320ms   intro paragraph rises in
  *  380ms   featured market slides in from the right
  *  480ms   stats row rises in, its numbers count up
+ *  560ms   live trade ticker rises in and starts scrolling
  *  scroll  each section below reveals once as it enters the view;
  *          cards inside stagger 80ms apart
  * ───────────────────────────────────────────────────────── */
@@ -29,6 +31,7 @@ const TIMING = {
   intro: 320,
   featured: 380,
   stats: 480,
+  ticker: 560,
 };
 
 // Rendered client-side from live API data; see app/layout.tsx.
@@ -112,6 +115,10 @@ export default function Landing() {
 
       <Rise delay={TIMING.stats}>
         <LandingStats />
+      </Rise>
+
+      <Rise delay={TIMING.ticker}>
+        <TradeTicker className="mt-6" />
       </Rise>
 
       <section className="py-20">

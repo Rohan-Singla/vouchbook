@@ -15,6 +15,7 @@ const routes: Record<string, () => Promise<RouteModule>> = {
   "/api/admin/me": () => import("./routes/admin-me"),
   "/api/candles": () => import("./routes/candles"),
   "/api/comments": () => import("./routes/comments"),
+  "/api/feed": () => import("./routes/feed"),
   "/api/feedback": () => import("./routes/feedback"),
   "/api/flows": () => import("./routes/flows"),
   "/api/fng": () => import("./routes/fng"),
