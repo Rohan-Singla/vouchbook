@@ -130,12 +130,16 @@ After the market resolves (give it up to a minute; scores are cached for 15 seco
 
 ## 7. Create and admin (needs X sign-in)
 
-1. http://localhost:3000/create: sign in with X, paste a real post link, pick a token and fill in
-   the terms. Expect it to say the request is waiting for review.
-2. http://localhost:3000/admin (your X account must be in `ADMIN_X_HANDLES`): the request is in
+1. http://localhost:3000/create: sign in with X, paste a real post link (yours or anyone's), pick a
+   token and fill in the terms. Expect it to say the request is waiting for review. On someone
+   else's post the form says you are listing it and the creator has not confirmed it; at `/admin`
+   the request shows a "Community" badge and the reviewer prompt.
+2. First trade in a fresh browser: the trade slip shows the Terms of Use checkbox and Back or Fade
+   stays disabled until it is ticked. After one trade it no longer shows.
+3. http://localhost:3000/admin (your X account must be in `ADMIN_X_HANDLES`): the request is in
    **Queue**. Approve it. Expect the keeper to open it on chain within about 15 seconds, and the
    request to move to **Decided**.
-3. **Overview** should show "Keeper online". Stop the keeper and it changes to offline after 90
+4. **Overview** should show "Keeper online". Stop the keeper and it changes to offline after 90
    seconds.
 
 ## 8. Behind the scenes (optional)

@@ -17,10 +17,14 @@ and a permanent record of what happened.
   deadline.
 - **CoinGecko** price data decides the result, and the market becomes a **receipt**: who called
   it, who took each side, and what happened.
+- **Right calls pay.** Part of every trade's fee is set aside for the creator, paid only if the call
+  comes true and claimed by signing in with X. Whoever listed the market and the platform also get
+  a small share. See [the fee split](/docs/odds-and-payouts#fee-split-planned-for-mainnet).
 
-<Callout title="Play money only">
-  Vouchbook runs on **Solana devnet**. Every amount is in mUSDC, pm-AMM's test dollar, which has no
-  value.
+<Callout title="Beta, play money only">
+  Vouchbook is a **beta** on **Solana devnet** and changes often. Every amount is in mUSDC, pm-AMM's
+  test dollar, which has no value. Using it means agreeing to the
+  [Terms of Use](https://backtaker.vercel.app/terms).
 </Callout>
 
 ## Why it exists
@@ -43,6 +47,8 @@ what their backers won or lost.
 | **Resolved** | The result is recorded on chain and winners claim. |
 | **Chance** | The current probability the creator is right. A share costs that many cents. |
 | **mUSDC** | pm-AMM's devnet test dollar. |
+| **Creator** | The person who posted the call on X. They do not have to use Vouchbook. |
+| **Lister** | Whoever listed the call as a market. Often not the creator. |
 
 <Cards>
   <Card title="Try it in five minutes" href="/docs/quickstart" />

@@ -113,7 +113,7 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
           <Tile
             k="Creator fees"
             v={s ? `${s.feeEarned.toFixed(2)}` : "…"}
-            hint={s ? `mUSDC earned on right calls${s.feeAtStake > 0 ? `, ${s.feeAtStake.toFixed(2)} riding on open ones` : ""}. Planned for mainnet; shown, not paid` : undefined}
+            hint={s ? `mUSDC earned on right calls${s.feeAtStake > 0 ? `, ${s.feeAtStake.toFixed(2)} riding on open ones` : ""}. On mainnet @${handle} claims it by signing in with X; on devnet it is shown, not paid` : undefined}
           />
         </dl>
       </section>
