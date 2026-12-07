@@ -26,10 +26,24 @@ export async function chQuery<T>(query: string, params: Record<string, unknown> 
 
 let redisClient: RedisClient | null = null;
 /** Valkey for commands. Subscribing blocks a connection, so subscribers call `redisSubscriber()`. */
+let downSince: number | null = null;
+/** How long the client may stay disconnected before it is replaced. */
+const REPLACE_AFTER_MS = 5000;
 // No offline queue: while Valkey is down a command fails at once, so the cache and the rate limits
 // fall back (load directly, let the request through) instead of every request waiting out reconnects.
-export const redis = () =>
-  (redisClient ??= new RedisClient(env("REDIS_URL", "redis://localhost:6379"), { enableOfflineQueue: false, connectionTimeout: 2000 }));
+// A client can also stay failed after Valkey comes back (seen 2026-12-07: the projector's publishes
+// kept failing until a restart), so one that has been disconnected for a while is replaced.
+export const redis = () => {
+  if (redisClient && !redisClient.connected) {
+    downSince ??= Date.now();
+    if (Date.now() - downSince > REPLACE_AFTER_MS) {
+      redisClient.close();
+      redisClient = null;
+      downSince = null;
+    }
+  } else downSince = null;
+  return (redisClient ??= new RedisClient(env("REDIS_URL", "redis://localhost:6379"), { enableOfflineQueue: false, connectionTimeout: 2000 }));
+};
 export const redisSubscriber = () => new RedisClient(env("REDIS_URL", "redis://localhost:6379"));
 
 let kafkaClient: Kafka | null = null;
