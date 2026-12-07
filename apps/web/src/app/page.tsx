@@ -3,6 +3,10 @@ import { FeaturedMarket, LandingStats } from "@/components/landing-live";
 import { Markets } from "@/components/markets";
 import { CallsWall } from "@/components/calls-wall";
 import { Reveal, Rise } from "@/components/motion";
+import { XEmbed } from "@/components/x-embed";
+
+/** The 30-second explainer, posted from @vouchbook. */
+const EXPLAINER_POST = "https://x.com/vouchbook/status/2129913978809995318";
 
 /* ─────────────────────────────────────────────────────────
  * LANDING STORYBOARD
@@ -129,8 +133,17 @@ export default function Landing() {
       <section id="how" className="scroll-mt-8 border-t border-rule py-20">
         <Reveal>
           <h2 className="text-2xl font-semibold tracking-tight">How it works</h2>
+          <p className="mt-2 max-w-xl text-sm text-paper-2">Thirty seconds on what Vouchbook is, then the four steps every market goes through.</p>
         </Reveal>
-        <ol className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-8 grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <Reveal className="lg:col-span-5">
+          <XEmbed
+            url={EXPLAINER_POST}
+            text="Crypto creators post price calls every day. Nobody keeps score. Vouchbook turns any call on X into a prediction market: back the creator or fade them."
+            className="card min-h-[320px] p-3"
+          />
+        </Reveal>
+        <ol className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:col-span-7">
           {STEPS.map(([t, d], i) => (
             <Reveal key={t} index={i + 1} className="flex">
               <li className={`card w-full border-t-2 p-5 ${STEP_TONE[i][0]}`}>
@@ -141,6 +154,7 @@ export default function Landing() {
             </Reveal>
           ))}
         </ol>
+        </div>
       </section>
 
       <section className="border-t border-rule py-16">
