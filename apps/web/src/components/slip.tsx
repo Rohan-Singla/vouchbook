@@ -152,6 +152,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
             </button>
           ) : (
             <>
+            {wallet.status !== "funding" && wallet.balances && wallet.balances.usdc < 1 && <TopUp />}
             {!terms.accepted && <TermsCheck checked={agreed} onChange={setAgreed} />}
             <button
               disabled={!ready || !valid || busy || (take.phase === "live" && !quote) || (!terms.accepted && !agreed)}
@@ -288,6 +289,35 @@ function Claims({
 }
 
 /** A void take: no usable price. Challengers get their stake back once the vault's grace period ends. */
+/**
+ * Shown when the wallet holds no test mUSDC: funding normally happens on connect, but the faucet
+ * allows one claim per wallet per hour and can be down, so say why and offer to try again.
+ */
+function TopUp() {
+  const wallet = useWallet();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  return (
+    <div className="mt-5 rounded-[2px] border border-rule bg-ink p-3">
+      <p className="text-xs leading-relaxed text-paper-2">
+        This wallet has no test mUSDC yet. It is free play money on Solana devnet{wallet.error ? `; the automatic top-up said: ${wallet.error}` : ""}.
+      </p>
+      <button
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setNote((await wallet.fund()) ?? null);
+          setBusy(false);
+        }}
+        className="mt-3 w-full rounded-[2px] bg-paper py-2 text-xs font-semibold text-ink disabled:opacity-40"
+      >
+        {busy ? "Requesting…" : "Get 1,000 test mUSDC"}
+      </button>
+      {note && <p className="num mt-2 text-xs text-fade">{note}</p>}
+    </div>
+  );
+}
+
 function VoidRefund({
   take,
   busy,

@@ -152,13 +152,9 @@ function Inner({ children }: { children: ReactNode }) {
     setBalances(null);
     if (!publicKey || !keyStr) return;
     let cancelled = false;
-    if (kind === "browser") {
-      setAccount({ status: "ready", error: null });
-      refresh().catch(() => {});
-      return;
-    }
-    // The embedded wallet is funded on first use (and whenever it runs low), so a new user can trade
-    // right after logging in.
+    // Any wallet is funded on first use (and whenever it runs low), so a new user can trade right
+    // after connecting. Browser wallets too: judges and new users connect Phantom, see 0 mUSDC and
+    // stop there otherwise. The faucet sends to the address, so nothing asks the wallet to sign.
     setAccount({ status: "funding", error: null });
     ensureFunded(connection, publicKey)
       .then(({ balances, fund }) => {
@@ -179,7 +175,12 @@ function Inner({ children }: { children: ReactNode }) {
     if (!publicKey) return "no wallet connected";
     const faucet = await faucetFund(connection, publicKey);
     const sol = await sponsorSol(publicKey);
-    await refresh().catch(() => {});
+    const b = await getBalances(connection, publicKey).catch(() => null);
+    if (b && currentKey.current === keyStr) {
+      setBalances(b);
+      // A manual top-up that worked clears an earlier "could not fund" state.
+      if (b.sol >= LOW.sol && b.usdc > 0) setAccount({ status: "ready", error: null });
+    }
     if (!faucet.funded) return faucet.reason;
     return sol;
   }, [keyStr, connection, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
