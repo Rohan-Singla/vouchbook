@@ -4,8 +4,8 @@
 
 | Piece | Where |
 | -- | -- |
-| Web app (`apps/web`) | Vercel Hobby, project `backtaker`: https://backtaker.vercel.app |
-| Docs (`apps/docs`) | Vercel Hobby, project `backtaker-12gk`: https://backtaker-12gk.vercel.app/docs |
+| Web app (`apps/web`) | Vercel Hobby, project `backtaker`: https://vouchbook.space (also https://backtaker.vercel.app) |
+| Docs (`apps/docs`) | Vercel Hobby, project `backtaker-12gk`: https://docs.vouchbook.space/docs |
 | API, indexer, projector, keeper and the data stack | this laptop, started by `scripts/serve.sh` |
 | Public HTTPS address for the API | a Cloudflare tunnel from the laptop |
 
@@ -202,7 +202,7 @@ Import the GitHub repo **twice** at vercel.com/new. Leave the build settings at 
 
 ### 5. Privy
 
-In the Privy dashboard, add the app's Vercel URL (for example `https://vouchbook.vercel.app`) to the app's allowed origins. X sign-in will not work from that origin until you do. The exact menu name is not verified.
+In the Privy dashboard, add `https://vouchbook.space` and `https://www.vouchbook.space` to the app's allowed origins. X sign-in will not work from that origin until you do. The exact menu name is not verified.
 
 ### 6. Check it end to end
 

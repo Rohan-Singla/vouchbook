@@ -24,6 +24,8 @@ const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"], variab
 export const instant = false;
 
 export const metadata: Metadata = {
+  // Absolute base for link previews (og:image and friends) so X unfurls point at our own domain.
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://vouchbook.space"),
   title: "Vouchbook",
   description: "Creators' price calls on X, turned into prediction markets. Back the creator or fade them. Resolved by CoinGecko data on Solana.",
 };
