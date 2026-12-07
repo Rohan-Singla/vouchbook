@@ -1,13 +1,19 @@
 # Deploying Vouchbook for $0
 
-## What runs today: Vercel plus this laptop
+## What runs today: Vercel plus a Google Cloud VM
+
+A plain-language walkthrough of all of this is in [how-vouchbook-is-deployed.md](how-vouchbook-is-deployed.md).
 
 | Piece | Where |
 | -- | -- |
 | Web app (`apps/web`) | Vercel Hobby, project `backtaker`: https://vouchbook.space (also https://backtaker.vercel.app) |
 | Docs (`apps/docs`) | Vercel Hobby, project `backtaker-12gk`: https://docs.vouchbook.space/docs |
-| API, indexer, projector, keeper and the data stack | this laptop, started by `scripts/serve.sh` |
-| Public HTTPS address for the API | a Cloudflare tunnel from the laptop |
+| API, indexer, projector, keeper and the data stack | Google Cloud VM `vouchbook-backend` (asia-south1-a), systemd services and Docker; ship with `scripts/deploy-vm.sh` |
+| Public HTTPS address for the API | the named Cloudflare tunnel `vouchbook` at https://api.vouchbook.space, run on the VM |
+
+Running the backend on the laptop instead (below) still works. Stop the VM's tunnel first
+(`sudo systemctl stop vouchbook-tunnel` on the VM): two machines running the same tunnel split
+the traffic between them.
 
 Start, check and stop the backend:
 
