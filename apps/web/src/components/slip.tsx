@@ -324,7 +324,7 @@ function TopUp() {
         }}
         className="mt-3 w-full rounded-[2px] bg-paper py-2 text-xs font-semibold text-ink disabled:opacity-40"
       >
-        {busy ? "Requesting…" : "Get 1,000 test mUSDC"}
+        {busy ? "Requesting…" : (wallet.balances?.usdc ?? 0) < 1 ? "Get 1,000 test mUSDC" : "Get fee SOL"}
       </button>
       {note && <p className="num mt-2 text-xs text-fade">{note}</p>}
     </div>

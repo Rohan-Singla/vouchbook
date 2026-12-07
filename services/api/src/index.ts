@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { MARKETS_CHANNEL } from "@backtake/shared";
 import { allow, redisSubscriber } from "@backtake/db";
-import { IP_HEADER, clientIp } from "./lib/http";
+import { IP_HEADER, clientIp, isLoopback } from "./lib/http";
 
 // Every route module exports Web-standard handlers named by HTTP method (GET, POST, ...).
 type Handler = (req: Request) => Response | Promise<Response>;
@@ -58,12 +58,13 @@ const LIMITS = {
   upstream: { max: 300, windowSecs: 60 },
 };
 const UPSTREAM = new Set(["/api/candles", "/api/pool", "/api/tokens", "/api/relative", "/api/majors", "/api/news", "/api/fng", "/api/xpost", "/api/xprofile"]);
-const LOCAL = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1", "unknown"]);
+// "unknown" (no socket address) is exempt from the request limits too; never from the admin lockout.
+const isLocal = (ip: string) => isLoopback(ip) || ip === "unknown";
 const tooMany = (secs: number) => Response.json({ error: "too many requests; slow down and try again shortly" }, { status: 429, headers: { "retry-after": String(secs) } });
 
 app.use("/api/*", async (c, next) => {
   const ip = clientIp(c.req.raw);
-  if (!LOCAL.has(ip)) {
+  if (!isLocal(ip)) {
     if (!(await allow(`api:${ip}`, LIMITS.all.max, LIMITS.all.windowSecs))) return tooMany(LIMITS.all.windowSecs);
     if (UPSTREAM.has(c.req.path) && !(await allow(`up:${ip}`, LIMITS.upstream.max, LIMITS.upstream.windowSecs))) return tooMany(LIMITS.upstream.windowSecs);
   }
@@ -131,7 +132,7 @@ const server = Bun.serve<{ topics: Set<string>; ip: string; window: number; mess
   fetch(req, srv) {
     if (new URL(req.url).pathname === "/ws") {
       const ip = clientIpOf(req, srv);
-      if (!LOCAL.has(ip) && (sockets.get(ip) ?? 0) >= WS_PER_IP) return tooMany(60);
+      if (!isLocal(ip) && (sockets.get(ip) ?? 0) >= WS_PER_IP) return tooMany(60);
       return srv.upgrade(req, { data: { topics: new Set(), ip, window: 0, messages: 0 } }) ? undefined : new Response("upgrade failed", { status: 400 });
     }
     const headers = new Headers(req.headers);

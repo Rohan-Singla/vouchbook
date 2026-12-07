@@ -78,7 +78,8 @@ export function AnimatedNumber({ value, format, className }: { value: number; fo
   const seen = useInView(ref, { once: true, amount: 0.5 });
   const reduce = useReducedMotion();
   const shown = useRef(0);
-  const [text, setText] = useState(() => format(value));
+  // Start from zero when it will count up, so it does not flash the final value first.
+  const [text, setText] = useState(() => format(reduce ? value : 0));
   const started = useRef(false);
 
   useEffect(() => {

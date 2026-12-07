@@ -22,7 +22,15 @@ export function useIsAdmin(): boolean {
     let live = true;
     adminHeaders({ authHeaders })
       .then((headers) => (Object.keys(headers).length ? fetch("/api/admin/me", { headers }).then((r) => r.json()) : { admin: false }))
-      .then((b) => live && setAdmin(!!b.admin))
+      .then((b) => {
+        if (!live) return;
+        setAdmin(!!b.admin);
+        // A stored token the API rejects is stale (rotated, or never right): drop it, or every page
+        // view keeps counting as a failed guess and locks this address out.
+        try {
+          if (!b.admin && localStorage.getItem(REVIEW_TOKEN_KEY)) localStorage.removeItem(REVIEW_TOKEN_KEY);
+        } catch {}
+      })
       .catch(() => {});
     return () => {
       live = false;

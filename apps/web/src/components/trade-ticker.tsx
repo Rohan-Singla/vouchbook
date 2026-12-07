@@ -111,7 +111,7 @@ export function TradeTicker({ className = "" }: { className?: string }) {
           {/* Two copies back to back: the track slides one copy's width, then loops seamlessly. */}
           <div className="ticker-track flex w-max" style={{ animationDuration: `${items.length * SECS_PER_ITEM}s` }}>
             {[0, 1].map((copy) => (
-              <div key={copy} aria-hidden={copy === 1} className="flex gap-8 pr-8">
+              <div key={copy} aria-hidden={copy === 1} className={`flex gap-8 pr-8 ${copy === 1 ? "motion-reduce:hidden" : ""}`}>
                 {items.map((t) => (
                   <Trade key={`${copy}:${t.id}`} t={t} now={now} />
                 ))}

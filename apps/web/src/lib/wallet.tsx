@@ -4,7 +4,7 @@ import { AnchorProvider } from "@anchor-lang/core";
 import { ConnectionProvider, WalletProvider as AdapterProvider, useConnection, useWallet as useAdapter } from "@solana/wallet-adapter-react";
 import { PublicKey, Transaction, VersionedTransaction, type Connection } from "@solana/web3.js";
 import { PmAmmClient } from "@pm-amm/sdk";
-import { DEVNET, ensureFunded, faucetFund, getBalances, LOW, sponsorSol, type Balances } from "./pm-amm/devnet";
+import { DEVNET, ensureFunded, faucetFund, getBalances, LOW, sponsorSol, type Balances, type FundResult } from "./pm-amm/devnet";
 import { useEmbeddedWallet } from "./embedded-wallet";
 import { useXLogin } from "./x-login";
 import { RPC_URL, WS_URL } from "./chain";
@@ -179,7 +179,10 @@ function Inner({ children }: { children: ReactNode }) {
 
   const fund = useCallback(async () => {
     if (!publicKey) return "no wallet connected";
-    const faucet = await faucetFund(connection, publicKey);
+    // The faucet only when mUSDC is short: a wallet missing just fee SOL would spend its hourly
+    // faucet claim for nothing and hear the faucet's refusal instead of the sponsor's answer.
+    const start = await getBalances(connection, publicKey).catch(() => null);
+    const faucet: FundResult | null = !start || start.usdc < LOW.usdc ? await faucetFund(connection, publicKey) : null;
     // Fee SOL only when the wallet is short of it: every sponsor call spends one of the network's
     // hourly grants, and its "topped up recently" refusal is noise when the wallet has SOL anyway.
     const mid = await getBalances(connection, publicKey).catch(() => null);
@@ -190,7 +193,7 @@ function Inner({ children }: { children: ReactNode }) {
       // A manual top-up that worked clears an earlier "could not fund" state.
       if (b.sol >= LOW.sol && b.usdc > 0) setAccount({ status: "ready", error: null });
     }
-    if (!faucet.funded) return faucet.reason;
+    if (faucet && !faucet.funded) return faucet.reason;
     return b && b.sol < LOW.sol ? (sol ?? "no SOL for fees yet") : null;
   }, [keyStr, connection, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
 

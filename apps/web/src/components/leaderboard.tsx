@@ -85,12 +85,12 @@ export function Leaderboard() {
       .filter((r) => !needle || r.wallet.toLowerCase().includes(needle))
       .filter((r) => r.markets >= minimum)
       .filter((r) => !profitOnly || r.pnl > 0)
-      .filter((r) => !mineOnly || r.wallet === me)
+      .filter((r) => !(mineOnly && me) || r.wallet === me)
       .sort(traderOrder[traderSort]);
   }, [data, q, minimum, profitOnly, mineOnly, me, traderSort]);
 
   const filtered =
-    q.trim() !== "" || minimum > 0 || (tab === "creators" ? window !== "all" || openOnly : profitOnly || mineOnly);
+    q.trim() !== "" || minimum > 0 || (tab === "creators" ? window !== "all" || openOnly : profitOnly || (mineOnly && !!me));
   const reset = () => {
     setQ("");
     setMinimum(0);
@@ -230,7 +230,7 @@ export function Leaderboard() {
               r.spent.toFixed(2),
             ]) ?? (error ? [] : null)
           }
-          empty={mineOnly ? "Your wallet has no finished markets yet." : filtered ? "No traders match these filters." : "Nobody here yet."}
+          empty={mineOnly && me ? "Your wallet has no finished markets yet." : filtered ? "No traders match these filters." : "Nobody here yet."}
           note={error ? `Could not load the leaderboard: ${error}` : "P&L in mUSDC on finished markets: paid out plus still claimable, minus paid in, across pre-market orders and trades. Voided markets are left out."}
         />
       )}

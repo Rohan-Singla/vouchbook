@@ -105,6 +105,12 @@ export async function addSubmission(s: Omit<Submission, "id" | "createdAt" | "st
       if (s.byCreator && !existing.by_creator) {
         if (existing.side !== s.side)
           throw new Error("this post is already listed with you on the other side; send feedback if the listing gets your call wrong");
+        // Confirming means the creator stands behind these exact terms, so they must match.
+        const same = (existing.kind ?? "above") === (s.kind ?? "above") && existing.above === s.above && (existing.upper ?? null) === (s.upper ?? null);
+        if (!same)
+          throw new Error(
+            `this post is already listed by @${existing.submitted_by ?? "someone"} with a different line (${existing.above}); send feedback if it gets your call wrong`,
+          );
         const [row] = await tx`UPDATE submissions SET by_creator = true WHERE id = ${existing.id} RETURNING *`;
         return fromRow(row);
       }

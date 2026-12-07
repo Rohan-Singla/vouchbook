@@ -22,10 +22,18 @@ export async function cached<T>(key: string, ttlSecs: number, load: () => Promis
  * Fixed-window rate limit shared by every API instance: at most `max` hits per `windowSecs` for
  * `key`, a hit costing `cost`. Returns true when this hit is allowed. Fails open if Valkey is down.
  */
+/** How long a rate-limit check may wait on Valkey before letting the request through. */
+const LIMIT_TIMEOUT_MS = 250;
+
 export async function allow(key: string, max: number, windowSecs: number, cost = 1): Promise<boolean> {
   try {
     const bucket = `rl:${key}:${Math.floor(Date.now() / 1000 / windowSecs)}`;
-    const n = await redis().incrby(bucket, cost);
+    // The client queues commands while Valkey is down; without a deadline every request would
+    // wait out the reconnects instead of failing open.
+    const n = await Promise.race([
+      redis().incrby(bucket, cost),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("limiter timeout")), LIMIT_TIMEOUT_MS)),
+    ]);
     if (n === cost) await redis().expire(bucket, windowSecs);
     return n <= max;
   } catch {

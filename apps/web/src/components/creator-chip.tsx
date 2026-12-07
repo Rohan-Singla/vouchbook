@@ -65,7 +65,9 @@ export function CreatorPanel({ take, takes }: { take: Take; takes: Take[] }) {
         className={`mt-3 rounded-[4px] border px-2.5 py-1.5 text-xs ${confirmed ? "border-back/40 bg-back/10 text-back" : "border-rule text-paper-3"}`}
       >
         {confirmed
-          ? "✓ Confirmed by the creator: they listed this call logged in with X."
+          ? listing?.listedBy && listing.listedBy.toLowerCase() !== take.handle.toLowerCase()
+            ? `✓ Confirmed by the creator, signed in with X. Listed by @${listing.listedBy}.`
+            : "✓ Confirmed by the creator: they listed this call logged in with X."
           : listing?.listedBy
             ? `Listed by @${listing.listedBy} from a public post. The creator has not confirmed it; a reviewer checked the call is real.`
             : "Listed from a public post. The creator has not confirmed it; a reviewer checked the call is real."}

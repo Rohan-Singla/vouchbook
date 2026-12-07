@@ -21,3 +21,6 @@ export const IP_HEADER = "x-vouch-client-ip";
 
 /** The caller's IP as the server entry worked it out (see clientIpOf in index.ts). */
 export const clientIp = (req: Request): string => req.headers.get(IP_HEADER) ?? "unknown";
+
+/** The keeper and local tools on this machine: exempt from rate limits and the admin lockout. */
+export const isLoopback = (ip: string) => ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";

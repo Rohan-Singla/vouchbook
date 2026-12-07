@@ -1,5 +1,5 @@
 import { allow, pg } from "@backtake/db";
-import { clientIp } from "./http";
+import { clientIp, isLoopback } from "./http";
 import { authorised } from "./submissions";
 import { verifiedX } from "./x-auth";
 
@@ -37,7 +37,7 @@ export async function reviewer(req: Request): Promise<string | null> {
   // burst of parallel guesses cannot all slip past the check; a right token hands its count back.
   // Loopback is the keeper on this machine; it is never locked out by someone else's guesses.
   const ip = clientIp(req);
-  const local = ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
+  const local = isLoopback(ip);
   const key = `adminfail:${ip}`;
   if (local) return authorised(header) ? "token" : null;
   if (!(await allow(key, TOKEN_FAILS, TOKEN_LOCK_SECS))) return null;
