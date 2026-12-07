@@ -90,21 +90,18 @@ for $0.
 
 ## Limitations today
 
-- **Devnet and play money only.** Nothing here has been audited.
-- **The resolver is trusted.** A disclosed keeper key reports the CoinGecko price. The program
-  derives the outcome from that price and the evidence is public, but no oracle verifies the price
-  on chain. If it never resolves, the vault refunds pre-market orders after a grace period.
-- **Reviews are manual.** An admin approves every market, which keeps quality up but does not scale.
+- **Beta, devnet and play money only.** Nothing here has been audited, and it changes often.
+- **About 55 trades a second per market.** Every trade is a pm-AMM swap of about 530k compute
+  units that writes the market's one pool account, so one market fits about 22 trades per Solana
+  block. Each trade is its own wallet transaction with a network fee. Markets run in parallel.
 - **Thin markets.** A market is only as deep as its pre-market, and nothing checks how many
   different wallets filled it, so one wallet can meet the minimum alone.
-- **The creator's wallet is not linked to their X account.** Creators can and should trade on their
-  own markets, but because their wallet is not tied to their X identity, nobody can see which
-  trades are theirs, so a creator could quietly fade their own call.
 - **The creator fee is shown, not paid yet.** Each market and creator page shows what the creator
   earned; on devnet that 1% still goes to the vault for pre-market winners.
-- **Six fixed market types.** Free-form calls are not supported.
-- **X data comes from unofficial public embed endpoints** and can stop working without notice.
-- **About 55 trades a second per market,** because every trade writes the same pm-AMM account.
+- **A fixed set of market types.** Free-form calls are not supported.
+- **Limited X data.** Posts and profiles come from X's free public embed pages, not the paid X API:
+  undocumented, rate limited, sometimes empty (follower counts show n/a), and they can stop
+  working without notice.
 
 ## Where it goes next
 
@@ -117,9 +114,10 @@ for $0.
 - **Sybil resistance:** a minimum number of distinct wallets before a market goes live, and proof of
   personhood for creators.
 - **Instant markets** seeded by market makers, so a call can trade the moment it is posted.
-- **Busier markets:** an off-chain order book with on-chain settlement (`docs/SYSTEM_DESIGN.md`
-  section 8).
-- **Any call:** parse a free-form post into terms instead of six fixed types.
+- **Busier markets:** an off-chain order book with on-chain settlement. A working version is on
+  the `orderbook` branch; `docs/AMM_VS_ORDERBOOK.md` there compares the two.
+- **Official X data:** the X API for reliable posts, profiles and follower counts.
+- **Any call:** parse a free-form post into terms instead of a fixed set of types.
 - **Notifications** when a market goes live, refunds or resolves, and **automated review** for
   low-risk requests.
 

@@ -40,8 +40,14 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <header className="sticky top-0 z-20 border-b border-rule bg-ink/85 backdrop-blur">
             <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-5">
               <div className="flex items-center gap-8">
-                <Link href="/" aria-label="Vouchbook home">
+                <Link href="/" aria-label="Vouchbook home, beta" className="flex items-center gap-2">
                   <Logo />
+                  <span
+                    className="rounded-[3px] border border-back/40 px-1.5 py-px font-mono text-[10px] uppercase tracking-[0.08em] text-back"
+                    title="Vouchbook is in beta: expect frequent updates"
+                  >
+                    Beta
+                  </span>
                 </Link>
                 <Suspense>
                   <NavLinks />

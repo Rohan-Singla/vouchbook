@@ -4,19 +4,21 @@ description: What Vouchbook does not do yet, stated plainly.
 icon: TriangleExclamationPoint
 ---
 
-- **Devnet only.** Everything is play money.
-- **The resolver is a trusted key.** It cannot record an outcome that disagrees with the price, but
-  it is trusted to report the price honestly. See [Resolution](/docs/resolution).
-- **One busy market has a ceiling.** Every trade on a market writes the same pm-AMM account, so
-  Solana processes them one after another: about 55 trades a second per market. Different markets
-  run in parallel. We keep pm-AMM for now; for mainnet or a much busier market, the plan is an
-  off-chain order book with on-chain settlement.
+- **Beta, devnet only.** Everything is play money, nothing is audited, and things change often.
+- **One market has a speed limit.** Every trade is a swap against the market's pm-AMM pool. A swap
+  uses about 530k compute units and writes the same pool account, and Solana lets one account take
+  about 12M compute units of writes per block, so one market tops out around 22 trades a block,
+  roughly 55 a second. Each trade is also its own wallet transaction with a network fee. Different
+  markets run in parallel. For busy markets the plan is an order book with on-chain settlement,
+  where orders are free signed messages and only matched trades touch the chain.
 - **Live shares get nothing from a void.** Only pre-market orders are refunded.
 - **The creator fee is shown, not paid.** On mainnet creators will earn 0.5% of live trading
   volume when their call is right; on devnet the amount is displayed but the fee still goes to the
   bet vault.
-- **"Confirmed by the creator"** comes from X sign-in, not yet from the on-chain `confirm_take`.
-- **Anyone can list anyone's call.** Whether a post is a serious call rests on the reviewer's
-  judgement. A creator's record includes calls listed by others, labelled as not confirmed.
-- **X data** comes from undocumented public embed endpoints and can stop working without notice.
-- **Only six market types.** Arbitrary natural-language calls are not supported.
+- **Limited X data.** We read posts and profiles through X's free public embed pages, not the paid
+  X API. They are undocumented and rate limited, return nothing for some accounts (follower counts
+  then show n/a), and can stop working without notice. We cache a post for 10 minutes and a profile
+  for 30, and keep a snapshot of every listed post in case it is deleted. The plan is the official
+  X API.
+- **A fixed set of market types.** Above or below, up or down, range, hit, drop to, outperform and
+  Fear & Greed. Free-form calls are not supported.

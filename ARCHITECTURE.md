@@ -61,9 +61,13 @@ What a user holds:
 
 Known limits we show in the UI:
 
+- Beta on devnet with play money.
+- About 55 trades a second per market: every trade is a pm-AMM swap writing the market's one pool
+  account.
+- X data comes from X's free public embed pages, not the paid X API, so it is rate limited and can
+  come back empty.
 - Outside traders holding one side get nothing if a vault is voided. Only pre-market orders are
   refunded.
-- Resolution is by a signing key. There is no oracle in the pm-AMM. We disclose the resolver.
 
 ## 3. System overview
 

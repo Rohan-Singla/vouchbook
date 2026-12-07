@@ -23,12 +23,11 @@ const STEP_TONE = [
 
 // Stated plainly on the landing page: what this devnet build does not do yet, and where it goes.
 const LIMITS = [
-  ["Devnet and play money", "Nothing is audited and mUSDC has no value."],
-  ["A trusted resolver", "A disclosed key reports the CoinGecko price. The program derives the outcome and the evidence is public, but no oracle checks the price on chain."],
-  ["Manual review", "An admin approves every market before it opens."],
+  ["Beta, devnet and play money", "Nothing is audited, mUSDC has no value, and things change often."],
+  ["A speed limit per market", "Every trade is a swap against one pm-AMM pool, so a single market handles about 55 trades a second, and each trade is its own wallet transaction with a network fee. Different markets run in parallel."],
+  ["Limited X data", "We read posts and profiles through X's free public embed pages, not the paid X API. They are rate limited, sometimes return nothing (follower counts show n/a), and can stop working without notice."],
   ["Thin markets", "A market is only as deep as its pre-market, and one wallet can meet the minimum alone."],
-  ["Creator identity", "Creators can trade their own markets, but their wallet is not linked to their X account, so nobody can see which trades are theirs."],
-  ["Six market types", "Above, below, range, hit, outperform and Fear & Greed. Free-form calls are not supported."],
+  ["A fixed set of market types", "Above or below, up or down, range, hit, drop to, outperform and Fear & Greed. Free-form calls are not supported."],
 ];
 
 const NEXT = [
@@ -36,6 +35,8 @@ const NEXT = [
   ["Trust-minimised resolution", "Verify the price on chain instead of trusting one key."],
   ["Creators paid for being right", "0.5% of live trading volume to the creator, only when the call comes true; pre-market winners get the other half, or all of it when the creator is wrong. Shown on devnet, paid on mainnet."],
   ["Sybil resistance", "A minimum number of distinct wallets before a market goes live."],
+  ["Busier markets", "An order book with on-chain settlement: orders are free signed messages, and only matched trades touch the chain."],
+  ["Official X data", "The X API for reliable posts, profiles and follower counts, and to spot new calls as they are posted."],
   ["Instant markets", "Seeded by market makers, so a call trades the moment it is posted."],
   ["Any call", "Turn a free-form post into terms, with alerts when a market goes live or resolves."],
 ];
@@ -51,7 +52,7 @@ export default function Landing() {
     <div>
       <section className="grid grid-cols-1 items-center gap-10 py-14 lg:grid-cols-12 lg:py-20">
         <div className="lg:col-span-7">
-          <p className="label">Prediction markets on creators&apos; price calls · Solana devnet</p>
+          <p className="label">Prediction markets on creators&apos; price calls · Solana devnet · Beta</p>
           <h1 className="mt-5 text-[44px] font-semibold leading-[1.02] tracking-tight md:text-[64px]">
             Creators call prices.
             <br />
@@ -131,7 +132,7 @@ export default function Landing() {
 
       <section className="border-t border-rule py-16">
         <h2 className="text-2xl font-semibold tracking-tight">Where it stands</h2>
-        <p className="mt-2 max-w-xl text-sm text-paper-2">This is a hackathon build on devnet. Here is what it does not do yet, and what comes next.</p>
+        <p className="mt-2 max-w-xl text-sm text-paper-2">Vouchbook is in beta on devnet and changes often. Here is what it does not do yet, and what comes next.</p>
         <div className="mt-8 grid grid-cols-1 gap-10 md:grid-cols-2">
           {(
             [
