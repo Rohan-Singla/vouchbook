@@ -2,6 +2,30 @@ import Link from "next/link";
 import { FeaturedMarket, LandingStats } from "@/components/landing-live";
 import { Markets } from "@/components/markets";
 import { CallsWall } from "@/components/calls-wall";
+import { Reveal, Rise } from "@/components/motion";
+
+/* ─────────────────────────────────────────────────────────
+ * LANDING STORYBOARD
+ *
+ * Header and the hero buttons never wait: they are there on first paint.
+ *
+ *    0ms   eyebrow label rises in
+ *   80ms   headline line 1 rises in
+ *  200ms   headline line 2 (serif, lime) rises in
+ *  320ms   intro paragraph rises in
+ *  380ms   featured market slides in from the right
+ *  480ms   stats row rises in, its numbers count up
+ *  scroll  each section below reveals once as it enters the view;
+ *          cards inside stagger 80ms apart
+ * ───────────────────────────────────────────────────────── */
+const TIMING = {
+  eyebrow: 0,
+  line1: 80,
+  line2: 200,
+  intro: 320,
+  featured: 380,
+  stats: 480,
+};
 
 // Rendered client-side from live API data; see app/layout.tsx.
 export const instant = false;
@@ -50,18 +74,25 @@ export default function Landing() {
     <div>
       <section className="grid grid-cols-1 items-center gap-10 py-14 lg:grid-cols-12 lg:py-20">
         <div className="lg:col-span-7">
-          <p className="label">Prediction markets on creators&apos; price calls · Solana devnet · Beta</p>
+          <Rise delay={TIMING.eyebrow}>
+            <p className="label">Prediction markets on creators&apos; price calls · Solana devnet · Beta</p>
+          </Rise>
           <h1 className="mt-5 text-[44px] font-semibold leading-[1.02] tracking-tight md:text-[64px]">
-            Creators call prices.
-            <br />
-            <span className="font-serif font-normal italic text-back">Now they stand behind them.</span>
+            <Rise delay={TIMING.line1} y={16}>
+              Creators call prices.
+            </Rise>
+            <Rise delay={TIMING.line2} y={16}>
+              <span className="font-serif font-normal italic text-back">Now they stand behind them.</span>
+            </Rise>
           </h1>
-          <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-paper-2">
-            Vouchbook turns a call on X into a market with a deadline. Anyone can list one, you back the creator or fade them,
-            and real price data from CoinGecko decides who was right.
-          </p>
+          <Rise delay={TIMING.intro}>
+            <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-paper-2">
+              Vouchbook turns a call on X into a market with a deadline. Anyone can list one, you back the creator or fade them,
+              and real price data from CoinGecko decides who was right.
+            </p>
+          </Rise>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/markets" className="rounded-[4px] bg-back px-5 py-3 text-sm font-semibold text-on-accent hover:bg-back/90">
+            <Link href="/markets" className="press rounded-[4px] bg-back px-5 py-3 text-sm font-semibold text-on-accent hover:bg-back/90">
               Browse markets
             </Link>
             <a href="#how" className="rounded-[4px] border border-rule px-5 py-3 text-sm text-paper-2 hover:border-paper-3 hover:text-paper">
@@ -70,15 +101,17 @@ export default function Landing() {
           </div>
           <p className="mt-4 text-xs text-paper-3">No wallet? Create one with your X account and get test mUSDC. Or connect Phantom, Solflare or Backpack set to devnet.</p>
         </div>
-        <div className="lg:col-span-5">
+        <Rise delay={TIMING.featured} x={24} y={0} className="lg:col-span-5">
           <FeaturedMarket />
-        </div>
+        </Rise>
       </section>
 
-      <LandingStats />
+      <Rise delay={TIMING.stats}>
+        <LandingStats />
+      </Rise>
 
       <section className="py-20">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <Reveal className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">Calls on X, every day</h2>
             <p className="mt-2 max-w-xl text-sm text-paper-2">
@@ -89,19 +122,23 @@ export default function Landing() {
           <Link href="/create" className="text-sm text-paper-2 hover:text-paper">
             List a call →
           </Link>
-        </div>
+        </Reveal>
         <CallsWall />
       </section>
 
       <section id="how" className="scroll-mt-8 border-t border-rule py-20">
-        <h2 className="text-2xl font-semibold tracking-tight">How it works</h2>
+        <Reveal>
+          <h2 className="text-2xl font-semibold tracking-tight">How it works</h2>
+        </Reveal>
         <ol className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(([t, d], i) => (
-            <li key={t} className={`card border-t-2 p-5 ${STEP_TONE[i][0]}`}>
-              <span className={`num text-xs ${STEP_TONE[i][1]}`}>0{i + 1}</span>
-              <h3 className="mt-3 text-[15px] font-medium">{t}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-paper-2">{d}</p>
-            </li>
+            <Reveal key={t} index={i + 1} className="flex">
+              <li className={`card w-full border-t-2 p-5 ${STEP_TONE[i][0]}`}>
+                <span className={`num text-xs ${STEP_TONE[i][1]}`}>0{i + 1}</span>
+                <h3 className="mt-3 text-[15px] font-medium">{t}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-paper-2">{d}</p>
+              </li>
+            </Reveal>
           ))}
         </ol>
       </section>
@@ -117,28 +154,32 @@ export default function Landing() {
       </section>
 
       <section className="border-t border-rule py-16">
-        <h2 className="text-2xl font-semibold tracking-tight">Why the outcome is fair</h2>
+        <Reveal>
+          <h2 className="text-2xl font-semibold tracking-tight">Why the outcome is fair</h2>
+        </Reveal>
         <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-3">
-          {FAIR.map(([t, d]) => (
-            <div key={t}>
+          {FAIR.map(([t, d], i) => (
+            <Reveal key={t} index={i + 1}>
               <h3 className="text-[15px] font-medium">{t}</h3>
               <p className="mt-2 text-sm leading-relaxed text-paper-2">{d}</p>
-            </div>
+            </Reveal>
           ))}
         </div>
       </section>
 
       <section id="limits" className="scroll-mt-20 border-t border-rule py-16">
-        <h2 className="text-2xl font-semibold tracking-tight">Where it stands</h2>
-        <p className="mt-2 max-w-xl text-sm text-paper-2">Vouchbook is in beta on devnet and changes often. Here is what it does not do yet, and what comes next.</p>
+        <Reveal>
+          <h2 className="text-2xl font-semibold tracking-tight">Where it stands</h2>
+          <p className="mt-2 max-w-xl text-sm text-paper-2">Vouchbook is in beta on devnet and changes often. Here is what it does not do yet, and what comes next.</p>
+        </Reveal>
         <div className="mt-8 grid grid-cols-1 gap-10 md:grid-cols-2">
           {(
             [
               ["Limits today", LIMITS, "text-gold"],
               ["Next", NEXT, "text-back"],
             ] as const
-          ).map(([title, items, tone]) => (
-            <div key={title}>
+          ).map(([title, items, tone], col) => (
+            <Reveal key={title} index={col + 1}>
               <p className="label">
                 <span className={tone}>{title}</span>
               </p>
@@ -150,7 +191,7 @@ export default function Landing() {
                   </li>
                 ))}
               </ul>
-            </div>
+            </Reveal>
           ))}
         </div>
       </section>

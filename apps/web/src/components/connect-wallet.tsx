@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { onWalletError, useWallet } from "@/lib/wallet";
+import { SPRING } from "./motion";
 
 const Ctx = createContext<() => void>(() => {});
 
@@ -55,9 +57,20 @@ export function ConnectWalletProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={show}>
       {children}
+      <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4" onMouseDown={() => setOpen(false)}>
-          <div
+        <motion.div
+          key="connect"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4"
+          onMouseDown={() => setOpen(false)}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1, transition: { duration: 0.2 } }}
+          exit={{ opacity: 0, transition: { duration: 0.15 } }}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0, transition: SPRING.popup }}
+            exit={{ opacity: 0, scale: 0.97, y: 4, transition: { duration: 0.15 } }}
             role="dialog"
             aria-modal="true"
             aria-labelledby="connect-title"
@@ -130,9 +143,10 @@ export function ConnectWalletProvider({ children }: { children: ReactNode }) {
               </Link>
               . Beta on devnet: test money only, never real funds. We will never ask for your seed phrase.
             </p>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </Ctx.Provider>
   );
 }

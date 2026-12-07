@@ -10,6 +10,7 @@ import { ClaimInbox } from "@/components/claim-inbox";
 import { AutoClaim } from "@/components/auto-claim";
 import { XLoginProvider } from "@/lib/x-login";
 import { Logo } from "@/components/logo";
+import { MotionRoot } from "@/components/motion";
 import { NavLinks } from "@/components/nav-links";
 import { ThemeToggle, themeBootScript } from "@/components/theme-toggle";
 import "./globals.css";
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
       </head>
       <body className="min-h-dvh">
+        <MotionRoot>
         <XLoginProvider>
         <WalletProvider>
         <ConnectWalletProvider>
@@ -79,7 +81,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <AutoClaim />
           <footer className="mx-auto mt-24 flex max-w-7xl flex-wrap items-center justify-between gap-3 border-t border-rule px-5 py-6 label">
             <span>
-              Vouchbook · markets on{" "}
+              Vouchbook by Cadmus Labs · markets on{" "}
               <a href="https://github.com/sparkfun-labs/pm-amm" target="_blank" rel="noreferrer" className="underline decoration-rule underline-offset-4 hover:text-paper-2">
                 pm-AMM ↗
               </a>{" "}
@@ -103,6 +105,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         </ConnectWalletProvider>
         </WalletProvider>
         </XLoginProvider>
+        </MotionRoot>
       </body>
     </html>
   );

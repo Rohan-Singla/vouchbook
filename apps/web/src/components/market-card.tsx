@@ -35,7 +35,7 @@ export function MarketCard({ take, featured = false }: { take: Take; takes?: Tak
   const sideOf = (s: "yes" | "no") => (s === take.creatorSide ? "back" : "fade");
 
   return (
-    <article className="group relative flex flex-col rounded-[12px] border border-rule bg-ink-2 p-4 transition-colors duration-150 hover:border-paper-3">
+    <article className="group relative flex w-full flex-col rounded-[12px] border border-rule bg-ink-2 p-4 transition-[border-color,transform] duration-200 ease-out hover:border-paper-3 motion-safe:hover:-translate-y-0.5">
       <Link href={`/take/${take.id}`} className="absolute inset-0 z-0 rounded-[12px]" aria-label={question} />
 
       <div className="flex items-start gap-3">

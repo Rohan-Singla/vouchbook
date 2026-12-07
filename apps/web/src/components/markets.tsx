@@ -10,6 +10,7 @@ import { useMajors } from "@/lib/use-majors";
 import { canonicalToken, MAJORS } from "@/lib/palette";
 import { nextClock } from "./phase";
 import { MarketCard } from "./market-card";
+import { StaggerItem } from "./motion";
 import { OddsFormatPicker } from "./prefs-ui";
 import { AssetBadge } from "./asset-badge";
 import { CoinPriceCard } from "./coin-price-card";
@@ -101,7 +102,11 @@ export function Markets({ limit, filterable = true }: { limit?: number; filterab
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {!takes
           ? [0, 1, 2].slice(0, limit ?? 3).map((i) => <div key={i} className="h-[210px] animate-pulse rounded-[12px] bg-ink-2" aria-busy />)
-          : rows.map((t) => <MarketCard key={t.id} take={t} featured={featured.includes(t.id)} />)}
+          : rows.map((t, i) => (
+              <StaggerItem key={t.id} index={i} className="flex">
+                <MarketCard take={t} featured={featured.includes(t.id)} />
+              </StaggerItem>
+            ))}
       </div>
     );
   }
@@ -242,7 +247,11 @@ export function Markets({ limit, filterable = true }: { limit?: number; filterab
           {pinnedCoin && <CoinPriceCard coin={pinnedCoin} />}
           {!takes
             ? [0, 1, 2, 3, 4].map((i) => <div key={i} className="h-[210px] animate-pulse rounded-[12px] bg-ink-2" aria-busy />)
-            : rows.map((t) => <MarketCard key={t.id} take={t} featured={featured.includes(t.id)} />)}
+            : rows.map((t, i) => (
+                <StaggerItem key={t.id} index={i} className="flex">
+                  <MarketCard take={t} featured={featured.includes(t.id)} />
+                </StaggerItem>
+              ))}
         </div>
         {takes && rows.length === 0 && (
           <div className="mt-4 rounded-[12px] border border-dashed border-rule px-6 py-10 text-center">

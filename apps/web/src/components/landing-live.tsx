@@ -1,6 +1,8 @@
 "use client";
+import type { ReactNode } from "react";
 import { useTakes } from "@/lib/use-takes";
 import { MarketCard } from "./market-card";
+import { AnimatedNumber } from "./motion";
 
 const OPEN = ["challenge", "launching", "live", "observing"];
 
@@ -9,10 +11,15 @@ export function LandingStats() {
   const { takes } = useTakes();
   const settled = takes?.filter((t) => t.resolution) ?? [];
   const called = settled.filter((t) => t.resolution!.outcome === t.creatorSide).length;
-  const stats: [string, string][] = [
-    ["Markets", takes ? String(takes.length) : "…"],
-    ["Open now", takes ? String(takes.filter((t) => OPEN.includes(t.phase)).length) : "…"],
-    ["Volume", takes ? `${Math.round(takes.reduce((s, t) => s + t.backTotal + t.fadeTotal, 0)).toLocaleString("en-US")} mUSDC` : "…"],
+  const whole = (n: number) => Math.round(n).toLocaleString("en-US");
+  // Counts tick up from zero the first time the row is seen; the text ones stay plain.
+  const stats: [string, ReactNode][] = [
+    ["Markets", takes ? <AnimatedNumber value={takes.length} format={whole} /> : "…"],
+    ["Open now", takes ? <AnimatedNumber value={takes.filter((t) => OPEN.includes(t.phase)).length} format={whole} /> : "…"],
+    [
+      "Volume",
+      takes ? <AnimatedNumber value={takes.reduce((s, t) => s + t.backTotal + t.fadeTotal, 0)} format={(n) => `${whole(n)} mUSDC`} /> : "…",
+    ],
     ["Creators right", takes ? (settled.length ? `${called} of ${settled.length}` : "none resolved yet") : "…"],
   ];
   return (

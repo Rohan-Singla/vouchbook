@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Reveal } from "./motion";
 import { XPostCard } from "./x-post";
 
 /**
@@ -18,8 +19,8 @@ const CALLS = [
 export function CallsWall() {
   return (
     <div className="mt-8 columns-1 gap-4 md:columns-2 lg:columns-3">
-      {CALLS.map((url) => (
-        <div key={url} className="mb-4 break-inside-avoid">
+      {CALLS.map((url, i) => (
+        <Reveal key={url} index={i} className="mb-4 break-inside-avoid">
           <XPostCard
             url={url}
             clamp
@@ -32,7 +33,7 @@ export function CallsWall() {
               </Link>
             }
           />
-        </div>
+        </Reveal>
       ))}
     </div>
   );

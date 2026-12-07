@@ -131,3 +131,11 @@ body {
     cursor: not-allowed;
   }
 }
+
+/* Press feedback: buttons sink a touch while held. Instant, so it never lags the click. */
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):active,
+  a.press:active {
+    transform: scale(0.98);
+  }
+}

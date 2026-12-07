@@ -4,6 +4,7 @@ import { useState } from "react";
 import { bytesToHex } from "@noble/hashes/utils";
 import { fullTime, musdc, usdObserved } from "@/lib/format";
 import type { Take } from "@/lib/takes";
+import { Stamp } from "./motion";
 
 /** The permanent record of a settled take: what was called, what happened, and the evidence. */
 export function Receipt({ take }: { take: Take }) {
@@ -33,13 +34,13 @@ export function Receipt({ take }: { take: Take }) {
           <p className="num mt-4 text-4xl">{shown}</p>
           <p className="label mt-1">{take.kind === "fear-greed" ? "index for the day" : take.kind === "outperform" ? "relative change since the pre-market ended" : take.kind === "hit-high" ? "highest price in the period" : take.kind === "hit-low" ? "lowest price in the period" : `resolution price · ${Math.round(take.windowSecs / 60)}-minute mean`}</p>
         </div>
-        <div
+        <Stamp
           className={`w-fit self-start border-2 px-3 py-1.5 font-mono text-sm font-medium uppercase tracking-[0.12em] ${
             right ? "border-back text-back" : "border-fade text-fade"
-          } -rotate-3`}
+          }`}
         >
           {right ? "Called it" : "Missed"}
-        </div>
+        </Stamp>
       </div>
       <dl className="num divide-y divide-dashed divide-rule border-t border-dashed border-rule px-5 text-xs">
         <Line k="Backed the creator" v={musdc(take.backTotal)} />

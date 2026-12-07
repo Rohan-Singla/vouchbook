@@ -10,7 +10,7 @@ const SECTIONS: [string, string, React.ReactNode][] = [
     <>
       <p>
         Vouchbook is an experimental beta. It turns public price calls posted on X into prediction markets on the Solana devnet. It is a
-        hackathon project, it has not been audited, and it changes often. Markets, balances and history may be reset or removed.
+        hackathon project built by Cadmus Labs, it has not been audited, and it changes often. Markets, balances and history may be reset or removed.
       </p>
     </>,
   ],
