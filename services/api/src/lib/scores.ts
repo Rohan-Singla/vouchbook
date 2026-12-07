@@ -64,9 +64,11 @@ interface Flow {
 
 const OPEN = new Set(["open"]);
 
+/** Hidden markets (test markets, misquoted listings) count toward nobody's record. */
 async function load() {
   const [markets, positions, flows] = await Promise.all([
-    pg()`SELECT take_id, creator_handle, creator_side, status, volume_usdc, resolution, vault, terms->>'createdAt' AS created FROM markets` as Promise<MarketRow[]>,
+    pg()`SELECT take_id, creator_handle, creator_side, status, volume_usdc, resolution, vault, terms->>'createdAt' AS created FROM markets
+        WHERE take_id NOT IN (SELECT take_id FROM hidden_markets)` as Promise<MarketRow[]>,
     pg()`SELECT wallet, take_id, premarket_yes, premarket_no, yes_shares, no_shares FROM positions`,
     chQuery<Flow>(
       `SELECT take_id, wallet,
