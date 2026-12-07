@@ -172,6 +172,10 @@ Caddy gets the certificate on the first request and proxies the `/ws` WebSocket 
 
 **Per-visitor rate limits:** the web app reaches the API through its `/api` and `/rpc` rewrites, so the API would otherwise see Vercel's address for everyone. The app's proxy (`apps/web/src/proxy.ts`) passes the visitor's IP, which Vercel sets and clients cannot spoof, in `x-client-ip` together with `PROXY_SECRET`. The API trusts that header only when the secret matches. Without the secret, requests fall back to `TRUST_PROXY_HEADER` and then the socket address.
 
+**Limits in place** (`services/api/src/index.ts`, `lib/admin.ts`): 600 requests a minute per visitor on every `/api` route; 120 a minute on routes that call CoinGecko or X; 20 live-update sockets per visitor, and a socket that sends more than 100 messages in 10 seconds is closed; 10 wrong review tokens lock that address out for 15 minutes. Per-action limits sit on top: submissions, comments, likes, feedback, the faucet and `/rpc`. Loopback and unknown addresses are never limited, so a missing header cannot throttle everyone at once, and the keeper on the same machine is never locked out.
+
+**Behind the Cloudflare tunnel**, set `TRUST_PROXY_HEADER=cf-connecting-ip` so WebSocket and direct requests are told apart per visitor. Cloudflare rejects requests that send their own `CF-Connecting-IP` (error 1000, seen 2026-12-07), so it cannot be spoofed through the tunnel.
+
 This was tested locally through the Next dev server. It is unverified on Vercel until the first deploy. To check, send 6 empty feedback posts through the Vercel URL: the 6th should get a 429. Then send one from another network (for example a phone on mobile data): it should get a 400, not a 429.
 
 ```bash

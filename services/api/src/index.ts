@@ -3,8 +3,8 @@ import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { MARKETS_CHANNEL } from "@backtake/shared";
-import { redisSubscriber } from "@backtake/db";
-import { IP_HEADER } from "./lib/http";
+import { allow, redisSubscriber } from "@backtake/db";
+import { IP_HEADER, clientIp } from "./lib/http";
 
 // Every route module exports Web-standard handlers named by HTTP method (GET, POST, ...).
 type Handler = (req: Request) => Response | Promise<Response>;
@@ -39,6 +39,32 @@ const routes: Record<string, () => Promise<RouteModule>> = {
 export const app = new Hono();
 app.use(logger());
 app.get("/health", (c) => c.json({ ok: true }));
+
+/**
+ * Per-visitor request limits, on top of the per-action ones inside routes (submissions, comments,
+ * feedback, the faucet, /rpc). Generous for a person clicking around; they stop scripts from
+ * burning the CoinGecko and X quotas by varying query strings past the cache, or hammering the
+ * database. A loopback or unknown address means the real visitor could not be worked out, so it is
+ * not limited here: limiting it would throttle every visitor at once.
+ */
+const LIMITS = {
+  /** Every /api route. */
+  all: { max: 600, windowSecs: 60 },
+  /** Routes that call CoinGecko or X on a cache miss. */
+  upstream: { max: 120, windowSecs: 60 },
+};
+const UPSTREAM = new Set(["/api/candles", "/api/pool", "/api/tokens", "/api/relative", "/api/majors", "/api/news", "/api/fng", "/api/xpost", "/api/xprofile"]);
+const LOCAL = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1", "unknown"]);
+const tooMany = (secs: number) => Response.json({ error: "too many requests; slow down and try again shortly" }, { status: 429, headers: { "retry-after": String(secs) } });
+
+app.use("/api/*", async (c, next) => {
+  const ip = clientIp(c.req.raw);
+  if (!LOCAL.has(ip)) {
+    if (!(await allow(`api:${ip}`, LIMITS.all.max, LIMITS.all.windowSecs))) return tooMany(LIMITS.all.windowSecs);
+    if (UPSTREAM.has(c.req.path) && !(await allow(`up:${ip}`, LIMITS.upstream.max, LIMITS.upstream.windowSecs))) return tooMany(LIMITS.upstream.windowSecs);
+  }
+  await next();
+});
 
 for (const [path, load] of Object.entries(routes)) {
   const mod = await load();
@@ -84,13 +110,20 @@ function clientIpOf(req: Request, srv: Bun.Server<unknown>): string {
   return fromEdge || srv.requestIP(req)?.address || "unknown";
 }
 
-const server = Bun.serve<{ topics: Set<string> }>({
+/** Live-update sockets per visitor, and subscribe messages per socket per 10 seconds. */
+const WS_PER_IP = 20;
+const WS_MESSAGES = 100;
+const sockets = new Map<string, number>();
+
+const server = Bun.serve<{ topics: Set<string>; ip: string; window: number; messages: number }>({
   port: Number(process.env.PORT ?? 4000),
   // Nothing the app sends is near this; a cap here also covers chunked bodies with no content-length.
   maxRequestBodySize: 1024 * 1024,
   fetch(req, srv) {
     if (new URL(req.url).pathname === "/ws") {
-      return srv.upgrade(req, { data: { topics: new Set() } }) ? undefined : new Response("upgrade failed", { status: 400 });
+      const ip = clientIpOf(req, srv);
+      if (!LOCAL.has(ip) && (sockets.get(ip) ?? 0) >= WS_PER_IP) return tooMany(60);
+      return srv.upgrade(req, { data: { topics: new Set(), ip, window: 0, messages: 0 } }) ? undefined : new Response("upgrade failed", { status: 400 });
     }
     const headers = new Headers(req.headers);
     headers.set(IP_HEADER, clientIpOf(req, srv));
@@ -98,7 +131,19 @@ const server = Bun.serve<{ topics: Set<string> }>({
     return app.fetch(new Request(req, { headers }));
   },
   websocket: {
+    open(ws) {
+      sockets.set(ws.data.ip, (sockets.get(ws.data.ip) ?? 0) + 1);
+    },
+    close(ws) {
+      const n = (sockets.get(ws.data.ip) ?? 1) - 1;
+      if (n > 0) sockets.set(ws.data.ip, n);
+      else sockets.delete(ws.data.ip);
+    },
     message(ws, raw) {
+      // A page sends a handful of subscribe messages; a flood is a script, so the socket is closed.
+      const window = Math.floor(Date.now() / 10_000);
+      if (window !== ws.data.window) (ws.data.window = window), (ws.data.messages = 0);
+      if (++ws.data.messages > WS_MESSAGES) return ws.close(1008, "too many messages");
       try {
         const msg = JSON.parse(String(raw)) as { subscribe?: string; unsubscribe?: string };
         const ok = (t?: string): t is string => !!t && (t === MARKETS_CHANNEL || /^market:\d{1,10}$/.test(t));

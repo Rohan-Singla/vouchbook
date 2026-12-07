@@ -1,4 +1,5 @@
-import { pg } from "@backtake/db";
+import { allow, pg } from "@backtake/db";
+import { clientIp } from "./http";
 import { authorised } from "./submissions";
 import { verifiedX } from "./x-auth";
 
@@ -29,9 +30,21 @@ export async function reviewer(req: Request): Promise<string | null> {
   const x = await verifiedX(req);
   const ids = adminIds();
   if (x && (ids.size ? ids.has(x.id) : adminHandles().has(x.handle.toLowerCase()))) return `@${x.handle}`;
-  if (authorised(req.headers.get("authorization"))) return "token";
+  const header = req.headers.get("authorization");
+  if (!header) return null;
+  // Guessing the review token: after TOKEN_FAILS wrong tries an address is locked out for the
+  // window, even with the right token. A cost of 0 reads the count without adding to it.
+  // Loopback is the keeper on this machine; it is never locked out by someone else's guesses.
+  const ip = clientIp(req);
+  const local = ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
+  const key = `adminfail:${ip}`;
+  if (!local && !(await allow(key, TOKEN_FAILS, TOKEN_LOCK_SECS, 0))) return null;
+  if (authorised(header)) return "token";
+  if (!local) await allow(key, TOKEN_FAILS, TOKEN_LOCK_SECS);
   return null;
 }
+const TOKEN_FAILS = 10;
+const TOKEN_LOCK_SECS = 900;
 
 // The keeper writes this heartbeat every tick; the admin dashboard shows it.
 export async function keeperSeenAt(): Promise<number | null> {
