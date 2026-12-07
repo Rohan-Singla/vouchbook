@@ -45,7 +45,18 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
       sig = await fn();
     } catch (e) {
       const m = mapAnchorError(e);
-      setResult({ ok: false, msg: m ? `${m.name}${m.msg ? `: ${m.msg}` : ""}` : String((e as Error).message ?? e).split("\n")[0] });
+      const raw = String((e as Error).message ?? e).split("\n")[0];
+      // fetch() failing outright ("Failed to fetch" in Chrome, "Load failed" in Safari, "NetworkError"
+      // in Firefox) means the request never got an answer: it may or may not have reached the chain.
+      const offline = /failed to fetch|load failed|networkerror/i.test(raw);
+      setResult({
+        ok: false,
+        msg: m
+          ? `${m.name}${m.msg ? `: ${m.msg}` : ""}`
+          : offline
+            ? "Could not reach the network. Check your connection, then look at Activity before trying again: if your wallet sent it, it may have gone through."
+            : raw,
+      });
       setBusy(false);
       return;
     }
