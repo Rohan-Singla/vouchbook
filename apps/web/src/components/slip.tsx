@@ -12,6 +12,7 @@ import { usePosition } from "@/lib/position";
 import { minOutput, quoteSwap } from "@/lib/pm-amm/pm-amm-helpers";
 import { backOdds, sideFor, type Take } from "@/lib/takes";
 import { useWallet } from "@/lib/wallet";
+import { LOW } from "@/lib/pm-amm/devnet";
 import { OddsBar } from "./odds-bar";
 import { ShareLink } from "./share-link";
 import { tradeText, winText } from "@/lib/share";
@@ -163,7 +164,7 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
             </button>
           ) : (
             <>
-            {wallet.status !== "funding" && wallet.balances && wallet.balances.usdc < 1 && <TopUp />}
+            {wallet.status === "ready" && wallet.balances && (wallet.balances.usdc < 1 || wallet.balances.sol < LOW.sol) && <TopUp />}
             {!terms.accepted && <TermsCheck checked={agreed} onChange={setAgreed} />}
             <button
               disabled={!ready || !valid || busy || (take.phase === "live" && !quote) || (!terms.accepted && !agreed)}
@@ -311,7 +312,8 @@ function TopUp() {
   return (
     <div className="mt-5 rounded-[2px] border border-rule bg-ink p-3">
       <p className="text-xs leading-relaxed text-paper-2">
-        This wallet has no test mUSDC yet. It is free play money on Solana devnet{wallet.error ? `; the automatic top-up said: ${wallet.error}` : ""}.
+        {(wallet.balances?.usdc ?? 0) < 1 ? "This wallet has no test mUSDC yet." : "This wallet has no SOL to pay transaction fees."} Both are free on
+        Solana devnet{wallet.error ? `; the automatic top-up said: ${wallet.error}` : ""}.
       </p>
       <button
         disabled={busy}

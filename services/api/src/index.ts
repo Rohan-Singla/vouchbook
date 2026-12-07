@@ -51,8 +51,11 @@ app.get("/health", (c) => c.json({ ok: true }));
 const LIMITS = {
   /** Every /api route. */
   all: { max: 600, windowSecs: 60 },
-  /** Routes that call CoinGecko or X on a cache miss. */
-  upstream: { max: 120, windowSecs: 60 },
+  /**
+   * Routes that call CoinGecko or X on a cache miss. One Markets page makes three of these per card
+   * (candles, pool, creator profile), so this must sit well above three times the listed markets.
+   */
+  upstream: { max: 300, windowSecs: 60 },
 };
 const UPSTREAM = new Set(["/api/candles", "/api/pool", "/api/tokens", "/api/relative", "/api/majors", "/api/news", "/api/fng", "/api/xpost", "/api/xprofile"]);
 const LOCAL = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1", "unknown"]);
@@ -92,6 +95,11 @@ app.onError((err, c) => {
  * the one the edge appended, earlier entries come from the client.
  */
 const PROXY_HEADER = process.env.TRUST_PROXY_HEADER?.toLowerCase();
+if (!PROXY_HEADER && process.env.NODE_ENV !== "test")
+  console.warn(
+    "TRUST_PROXY_HEADER is not set. Fine when callers reach this port directly; behind a tunnel or proxy every " +
+      "direct caller looks like loopback and skips the rate limits and the admin token lockout.",
+  );
 /**
  * The web app forwards /api and /rpc, so behind it every caller has the app host's address. Its
  * proxy (apps/web/src/proxy.ts) sends the visitor's IP in x-client-ip with PROXY_SECRET, and only

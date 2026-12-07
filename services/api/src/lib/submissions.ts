@@ -99,9 +99,13 @@ export async function addSubmission(s: Omit<Submission, "id" | "createdAt" | "st
     await tx`SELECT pg_advisory_xact_lock(hashtext(${s.post}))`;
     const [existing] = await tx`SELECT * FROM submissions WHERE post = ${s.post} AND status IN ('pending', 'approved', 'listed') LIMIT 1`;
     if (existing) {
-      // The creator, logged in with X, claims a call someone else already listed or submitted.
+      // The creator, logged in with X, confirms a call someone else already listed. The listing
+      // keeps its lister (they earn the lister share) and its terms; a creator who says the other
+      // side is refused rather than shown as confirming terms they contradict.
       if (s.byCreator && !existing.by_creator) {
-        const [row] = await tx`UPDATE submissions SET by_creator = true, submitted_by = ${s.submittedBy ?? null} WHERE id = ${existing.id} RETURNING *`;
+        if (existing.side !== s.side)
+          throw new Error("this post is already listed with you on the other side; send feedback if the listing gets your call wrong");
+        const [row] = await tx`UPDATE submissions SET by_creator = true WHERE id = ${existing.id} RETURNING *`;
         return fromRow(row);
       }
       throw new Error("this post already has a market or a submission under review");

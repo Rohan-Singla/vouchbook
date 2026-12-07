@@ -7,6 +7,7 @@ import { useLive } from "@/lib/live";
 import { ago, shortAddr } from "@/lib/format";
 
 interface FeedItem {
+  id: string;
   sig: string;
   ts: number;
   takeId: number;
@@ -94,7 +95,7 @@ export function TradeTicker({ className = "" }: { className?: string }) {
       <div className="relative hidden shrink-0 overflow-hidden md:block">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div
-            key={latest.sig}
+            key={latest.id}
             initial={{ opacity: 0, y: -14 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 14 }}
@@ -112,7 +113,7 @@ export function TradeTicker({ className = "" }: { className?: string }) {
             {[0, 1].map((copy) => (
               <div key={copy} aria-hidden={copy === 1} className="flex gap-8 pr-8">
                 {items.map((t) => (
-                  <Trade key={`${copy}:${t.sig}`} t={t} now={now} />
+                  <Trade key={`${copy}:${t.id}`} t={t} now={now} />
                 ))}
               </div>
             ))}

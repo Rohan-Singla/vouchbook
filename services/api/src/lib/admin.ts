@@ -33,15 +33,17 @@ export async function reviewer(req: Request): Promise<string | null> {
   const header = req.headers.get("authorization");
   if (!header) return null;
   // Guessing the review token: after TOKEN_FAILS wrong tries an address is locked out for the
-  // window, even with the right token. A cost of 0 reads the count without adding to it.
+  // window, even with the right token. Every try is counted before the token is compared, so a
+  // burst of parallel guesses cannot all slip past the check; a right token hands its count back.
   // Loopback is the keeper on this machine; it is never locked out by someone else's guesses.
   const ip = clientIp(req);
   const local = ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
   const key = `adminfail:${ip}`;
-  if (!local && !(await allow(key, TOKEN_FAILS, TOKEN_LOCK_SECS, 0))) return null;
-  if (authorised(header)) return "token";
-  if (!local) await allow(key, TOKEN_FAILS, TOKEN_LOCK_SECS);
-  return null;
+  if (local) return authorised(header) ? "token" : null;
+  if (!(await allow(key, TOKEN_FAILS, TOKEN_LOCK_SECS))) return null;
+  if (!authorised(header)) return null;
+  await allow(key, TOKEN_FAILS, TOKEN_LOCK_SECS, -1);
+  return "token";
 }
 const TOKEN_FAILS = 10;
 const TOKEN_LOCK_SECS = 900;

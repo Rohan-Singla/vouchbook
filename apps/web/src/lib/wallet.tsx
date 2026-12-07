@@ -156,15 +156,21 @@ function Inner({ children }: { children: ReactNode }) {
     // after connecting. Browser wallets too: judges and new users connect Phantom, see 0 mUSDC and
     // stop there otherwise. The faucet sends to the address, so nothing asks the wallet to sign.
     setAccount({ status: "funding", error: null });
+    // A top-up that fails leaves the wallet usable: it stays "ready" with the reason in `error`, and
+    // the slip offers a retry. Only a wallet whose balances cannot be read at all is "error".
     ensureFunded(connection, publicKey)
       .then(({ balances, fund }) => {
         if (cancelled) return;
         setBalances(balances);
         const empty = balances.sol < LOW.sol || balances.usdc === 0;
-        setAccount(fund && !fund.funded && empty ? { status: "error", error: fund.reason } : { status: "ready", error: null });
+        setAccount({ status: "ready", error: fund && !fund.funded && empty ? fund.reason : null });
       })
-      .catch((e: unknown) => {
-        if (!cancelled) setAccount({ status: "error", error: e instanceof Error ? e.message : String(e) });
+      .catch(async (e: unknown) => {
+        const reason = e instanceof Error ? e.message : String(e);
+        const b = await getBalances(connection, publicKey).catch(() => null);
+        if (cancelled) return;
+        if (b) setBalances(b);
+        setAccount(b ? { status: "ready", error: reason } : { status: "error", error: reason });
       });
     return () => {
       cancelled = true;
@@ -174,15 +180,18 @@ function Inner({ children }: { children: ReactNode }) {
   const fund = useCallback(async () => {
     if (!publicKey) return "no wallet connected";
     const faucet = await faucetFund(connection, publicKey);
-    const sol = await sponsorSol(publicKey);
-    const b = await getBalances(connection, publicKey).catch(() => null);
+    // Fee SOL only when the wallet is short of it: every sponsor call spends one of the network's
+    // hourly grants, and its "topped up recently" refusal is noise when the wallet has SOL anyway.
+    const mid = await getBalances(connection, publicKey).catch(() => null);
+    const sol = mid && mid.sol < LOW.sol ? await sponsorSol(publicKey) : null;
+    const b = await getBalances(connection, publicKey).catch(() => mid);
     if (b && currentKey.current === keyStr) {
       setBalances(b);
       // A manual top-up that worked clears an earlier "could not fund" state.
       if (b.sol >= LOW.sol && b.usdc > 0) setAccount({ status: "ready", error: null });
     }
     if (!faucet.funded) return faucet.reason;
-    return sol;
+    return b && b.sol < LOW.sol ? (sol ?? "no SOL for fees yet") : null;
   }, [keyStr, connection, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const available = useMemo(

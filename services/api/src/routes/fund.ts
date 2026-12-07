@@ -50,7 +50,12 @@ export async function POST(req: Request) {
     wsEndpoint: process.env.WS_URL ?? "wss://api.devnet.solana.com",
   });
   try {
-    if ((await conn.getBalance(wallet)) >= ONLY_BELOW) return Response.json({ ok: true, sol: 0 });
+    if ((await conn.getBalance(wallet)) >= ONLY_BELOW) {
+      // Nothing to send: give the grant back, so a wallet that already has SOL does not use up the
+      // network's hourly top-ups.
+      await release();
+      return Response.json({ ok: true, sol: 0 });
+    }
   } catch (e) {
     // Nothing was sent, so the wallet may retry straight away.
     await release();
