@@ -12,9 +12,10 @@ icon: TriangleExclamationPoint
   markets run in parallel. For busy markets the plan is an order book with on-chain settlement,
   where orders are free signed messages and only matched trades touch the chain.
 - **Live shares get nothing from a void.** Only pre-market orders are refunded.
-- **The creator fee is shown, not paid.** On mainnet creators will earn 0.5% of live trading
-  volume when their call is right; on devnet the amount is displayed but the fee still goes to the
-  bet vault.
+- **Fees are shown, not paid.** The planned split (0.4% of live volume to a creator who was right,
+  0.2% to the lister, 0.2% to Vouchbook, the rest to pre-market winners) is displayed, but on
+  devnet the whole 1% still goes to the bet vault for pre-market winners. See
+  [Odds and payouts](/docs/odds-and-payouts).
 - **Limited X data.** We read posts and profiles through X's free public embed pages, not the paid
   X API. They are undocumented and rate limited, return nothing for some accounts (follower counts
   then show n/a), and can stop working without notice. We cache a post for 10 minutes and a profile

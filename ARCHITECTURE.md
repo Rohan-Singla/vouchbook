@@ -215,8 +215,10 @@ backtake/
 ## 7. Out of scope for the hackathon
 
 Arbitrary natural-language markets, mainnet, on-chain oracle verification of
-the resolution, and a creator fee share (it needs a registry change to take a cut out of the vault,
-since pm-AMM's creator share of the swap fee goes to the vault).
+the resolution, and paying the fee split (creator, lister, platform, pre-market winners; see the
+docs' Odds and payouts page). It needs a registry change to take a cut out of the vault, since
+pm-AMM's market-authority share of the swap fee goes to the vault, plus an escrow the post's
+author claims with X.
 
 ## 8. Open questions
 

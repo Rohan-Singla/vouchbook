@@ -96,8 +96,8 @@ for $0.
   block. Each trade is its own wallet transaction with a network fee. Markets run in parallel.
 - **Thin markets.** A market is only as deep as its pre-market, and nothing checks how many
   different wallets filled it, so one wallet can meet the minimum alone.
-- **The creator fee is shown, not paid yet.** Each market and creator page shows what the creator
-  earned; on devnet that 1% still goes to the vault for pre-market winners.
+- **Fees are shown, not paid yet.** Each market and creator page shows what the creator earned; on
+  devnet the 1% still goes to the vault for pre-market winners, and the platform earns nothing.
 - **A fixed set of market types.** Free-form calls are not supported.
 - **Limited X data.** Posts and profiles come from X's free public embed pages, not the paid X API:
   undocumented, rate limited, sometimes empty (follower counts show n/a), and they can stop
@@ -107,9 +107,11 @@ for $0.
 
 - **Mainnet** with real USDC, after an audit of `take_registry`.
 - **Trust-minimised resolution:** verify the price on chain instead of trusting one key.
-- **Creator fee, paid only for being right:** of pm-AMM's 1% market-authority share, the creator
-  gets 0.5% of live trading volume when the call is right and pre-market winners get the other
-  0.5%; when it is wrong, pre-market winners get all of it. Needs a registry change.
+- **Fee split:** every live trade pays pm-AMM's 2% fee, and 1% of it is ours to direct. Of live
+  volume: 0.4% to the post's author only when the call is right, claimed by signing in with X
+  whoever listed it (unclaimed after 90 days goes to pre-market winners); 0.2% to the lister; 0.2%
+  to the platform; 0.2% to pre-market winners, plus the author's share when the call is wrong.
+  Needs a registry change and an escrow the author claims with X.
 - **Creator identity on chain:** link the creator's wallet to their X account through `confirm_take`.
 - **Sybil resistance:** a minimum number of distinct wallets before a market goes live, and proof of
   personhood for creators.

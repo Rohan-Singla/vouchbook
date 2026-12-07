@@ -33,7 +33,7 @@ const LIMITS = [
 const NEXT = [
   ["Mainnet", "Real USDC after an audit of the registry program."],
   ["Trust-minimised resolution", "Verify the price on chain instead of trusting one key."],
-  ["Creators paid for being right", "0.5% of live trading volume to the creator, only when the call comes true; pre-market winners get the other half, or all of it when the creator is wrong. Shown on devnet, paid on mainnet."],
+  ["Creators paid for being right", "Every live trade pays a 2% fee; half goes to pm-AMM. Of the other 1%: 0.4% to the person who made the call, only if it comes true, claimed by signing in with X even if someone else listed it; 0.2% to whoever listed the market; 0.2% to Vouchbook; 0.2% to pre-market winners, who also get the creator's share when the call is wrong. Shown on devnet, paid on mainnet."],
   ["Sybil resistance", "A minimum number of distinct wallets before a market goes live."],
   ["Busier markets", "An order book with on-chain settlement: orders are free signed messages, and only matched trades touch the chain."],
   ["Official X data", "The X API for reliable posts, profiles and follower counts, and to spot new calls as they are posted."],

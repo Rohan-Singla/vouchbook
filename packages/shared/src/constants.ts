@@ -19,10 +19,16 @@ export const MIN_TOTALS = [10, 50, 100, 500] as const;
 export const DEFAULT_MIN_TOTAL = 50;
 
 /**
- * Planned creator fee (mainnet; on devnet it is shown, not paid). pm-AMM sends 1% of every trade
- * to the market's authority, today the bet vault, where it joins what pre-market winners split.
- * The plan: when the creator's call is right, half of that (0.5% of live trading volume) goes to
- * the creator and half to pre-market winners; when it is wrong, all of it goes to pre-market winners.
+ * Planned fee split (mainnet; on devnet it is shown, not paid). Every live trade pays pm-AMM's 2%
+ * fee: 1% goes to pm-AMM's protocol and 1% to the market's authority, today the bet vault, where it
+ * joins what pre-market winners split. The plan for that 1%, in basis points of live volume:
+ * the post's author 0.4% when the call is right (claimed by signing in with X, whoever listed the
+ * market), the lister 0.2%, the platform 0.2%, and pre-market winners 0.2%, plus the author's 0.4%
+ * when the call is wrong or unclaimed after 90 days.
  */
-export const CREATOR_FEE_BPS = 50;
+export const CREATOR_FEE_BPS = 40;
+export const LISTER_FEE_BPS = 20;
+export const PLATFORM_FEE_BPS = 20;
+export const WINNERS_FEE_BPS = 20;
+export const CREATOR_CLAIM_DAYS = 90;
 export const creatorFeeOf = (tradedUsdc: number) => (tradedUsdc * CREATOR_FEE_BPS) / 10_000;

@@ -1,6 +1,6 @@
 "use client";
 import { claimText, sourceText } from "@/lib/market-text";
-import { CREATOR_FEE_BPS, KIND_LABEL, creatorFeeOf, usesPool, yesRule } from "@backtake/shared";
+import { CREATOR_CLAIM_DAYS, CREATOR_FEE_BPS, KIND_LABEL, creatorFeeOf, usesPool, yesRule } from "@backtake/shared";
 import { use, useState } from "react";
 import Link from "next/link";
 import { bytesToHex } from "@noble/hashes/utils";
@@ -389,8 +389,9 @@ function MarketNews({ take }: { take: Take }) {
 }
 
 /**
- * The planned creator fee for this market: 0.5% of live trading volume, paid to the creator only if
- * the call is right, otherwise to pre-market winners. Devnet shows it; mainnet will pay it.
+ * The planned creator fee for this market: 0.4% of live trading volume, claimable by the post's
+ * author with X only if the call is right, otherwise to pre-market winners. Devnet shows it;
+ * mainnet will pay it.
  */
 function CreatorFee({ take }: { take: Take }) {
   const fee = creatorFeeOf(take.tradedUsdc);
@@ -398,8 +399,9 @@ function CreatorFee({ take }: { take: Take }) {
   const right = take.resolution ? take.resolution.outcome === take.creatorSide : null;
   return (
     <>
-      Creator fee: {CREATOR_FEE_BPS / 100}% of live trading goes to @{take.handle}, but only if the call is right; if it is wrong, it goes to
-      pre-market winners, who also get an equal share when it is right.{" "}
+      Creator fee: {CREATOR_FEE_BPS / 100}% of live trading goes to @{take.handle}, but only if the call is right. They claim it by signing
+      in with X, even if someone else listed the market; if the call is wrong or it goes unclaimed for {CREATOR_CLAIM_DAYS} days, it goes to
+      pre-market winners.{" "}
       <span className="text-paper">
         {right === null ? `So far: ${amount}.` : right ? `Earned: ${amount}.` : `Missed call: ${amount} went to pre-market winners.`}
       </span>{" "}
