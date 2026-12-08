@@ -259,7 +259,7 @@ function Rules({ take }: { take: Take }) {
           <span className="text-back">Back</span> means you agree with @{take.handle} ({yes ? "Yes" : "No"}).{" "}
           <span className="text-fade">Fade</span> means you don&apos;t ({yes ? "No" : "Yes"}).
         </li>
-        <li>If the pre-market misses the market&apos;s minimum to go live, or one side has no orders, every pre-market order is refunded.</li>
+        <li>If the pre-market misses the market&apos;s minimum to go live, one side has no orders, or the odds would open below 1% or above 99%, every pre-market order is refunded.</li>
         <li>If no usable price exists at the deadline, the market is voided and pre-market orders are refunded pro-rata.</li>
         <li>
           <CreatorFee take={take} />

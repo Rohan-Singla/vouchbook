@@ -86,7 +86,7 @@ const takeAddress = (programId: PublicKey, id: number) => {
 };
 
 /** Where the API is: same-origin in the browser (Next rewrites /api), direct on the server. */
-const apiBase = () => (typeof window !== "undefined" ? "" : (process.env.API_URL ?? "http://localhost:4000"));
+export const apiBase = () => (typeof window !== "undefined" ? "" : (process.env.API_URL ?? "http://localhost:4000"));
 
 /**
  * All takes with their vault and market, from the API (the projector keeps them in step with the

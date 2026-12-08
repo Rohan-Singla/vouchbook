@@ -6,7 +6,7 @@ import { backOdds, questionOf } from "@/lib/takes";
 /** The market as a blink: its question, the creator's words, and Back / Fade buttons. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
-  if (!Number.isInteger(id)) return actionError("no such market", 404);
+  if (!Number.isSafeInteger(id) || id < 0) return actionError("no such market", 404);
   const got = await blinkMarket(id, visitorHeaders(req)).catch(() => null);
   if (!got) return actionError("Vouchbook could not be reached; try again in a moment", 503);
   const { take, closed } = got;
@@ -60,7 +60,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   } catch {
     return actionError("send the wallet address as `account`");
   }
-  if (!Number.isInteger(id)) return actionError("no such market", 404);
+  if (!Number.isSafeInteger(id) || id < 0) return actionError("no such market", 404);
   const got = await blinkMarket(id, visitorHeaders(req)).catch(() => null);
   if (!got) return actionError("Vouchbook could not be reached; try again in a moment", 503);
   const { take, closed } = got;

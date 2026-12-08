@@ -5,7 +5,8 @@ import { Connection, PublicKey, Transaction, type TransactionInstruction } from 
 import { RPC_URL } from "./chain";
 import { quoteSwap, minOutput } from "./pm-amm/pm-amm-helpers";
 import { DEVNET } from "./pm-amm/devnet";
-import { fetchTake, sideFor, takingBets, type Take } from "./takes";
+import { apiBase, fetchTake, sideFor, takingBets, type Take } from "./takes";
+import type { PublicModeration } from "./use-moderation";
 
 /**
  * Solana Actions (blinks): a market's Back and Fade buttons outside the site, in any blink client.
@@ -44,7 +45,6 @@ export function visitorHeaders(req: Request): Record<string, string> {
   return ip && secret ? { "x-client-ip": ip, "x-proxy-secret": secret } : {};
 }
 
-const apiBase = () => process.env.API_URL ?? "http://localhost:4000";
 
 /**
  * The market for a blink and why it cannot take bets, if so: an admin cancelling it or hiding it
@@ -52,17 +52,18 @@ const apiBase = () => process.env.API_URL ?? "http://localhost:4000";
  * a missing market.
  */
 export async function blinkMarket(id: number, headers: Record<string, string>): Promise<{ take: Take | null; closed: string | null }> {
+  // Moderation that cannot be read counts as none, as on the market page: one failing endpoint
+  // must not take every blink down.
   const [take, mod] = await Promise.all([
     fetchTake(id, headers),
-    fetch(`${apiBase()}/api/moderation`, { headers, cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`moderation HTTP ${r.status}`)))) as Promise<{
-      hidden: { takeId: number }[];
-      cancelling: number[];
-    }>,
+    fetch(`${apiBase()}/api/moderation`, { headers, cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<PublicModeration>) : null))
+      .catch(() => null),
   ]);
   if (!take) return { take: null, closed: null };
-  const closed = mod.cancelling.includes(id)
+  const closed = mod?.cancelling.includes(id)
     ? "Vouchbook is cancelling this market; every order is refunded."
-    : mod.hidden.some((h) => h.takeId === id)
+    : mod?.hidden.some((h) => h.takeId === id)
       ? "This market was removed from listings."
       : !takingBets(take)
         ? take.resolution
@@ -87,13 +88,18 @@ export async function blinkTransaction(take: Take, account: PublicKey, action: "
     return "";
   };
   const side = sideFor(take, action);
-  if (!takingBets(take)) throw new Error("this market is not taking bets right now");
   const raw = Math.round(usdc * 1e6);
   // The slip refuses a bet the wallet cannot pay for; a blink says so too, instead of handing over a
   // transaction that fails in the wallet with a token-program error.
-  const have = await connection.getTokenAccountBalance(getAssociatedTokenAddressSync(DEVNET.usdcMint, account, true)).catch(() => null);
-  if (Number(have?.value.amount ?? 0) < raw) throw new Error(`this wallet has ${Number(have?.value.uiAmount ?? 0)} mUSDC; get free devnet mUSDC at vouchbook.space first`);
+  // No token account at all means no mUSDC; any other failure is a read error, not a zero balance.
+  const ata = getAssociatedTokenAddressSync(DEVNET.usdcMint, account, true);
+  const info = await connection.getAccountInfo(ata).catch(() => undefined);
+  if (info === undefined) throw new Error("could not read this wallet's balance; try again in a moment");
+  const have = info ? Number((await connection.getTokenAccountBalance(ata)).value.amount) : 0;
+  if (have < raw) throw new Error(`this wallet has ${have / 1e6} mUSDC; get free devnet mUSDC at vouchbook.space first`);
   const blockhash = connection.getLatestBlockhash("confirmed");
+  // Started early to save a round trip; handled here so a failure is never left unobserved.
+  blockhash.catch(() => {});
   // The SDK floors amount * 1e6; half a raw unit more lands it on the intended amount.
   if (take.phase === "challenge") await client.send.betCommit(take.betVault, side, (raw + 0.5) / 1e6);
   else {
