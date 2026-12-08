@@ -46,7 +46,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <ConnectWalletProvider>
           <header className="sticky top-0 z-20 border-b border-rule bg-ink/85 backdrop-blur">
             <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-5">
-              <div className="flex items-center gap-8">
+              <div className="flex shrink-0 items-center gap-8">
                 <Link href="/" aria-label="Vouchbook home, beta" className="flex items-center gap-2">
                   <Logo />
                   <span
@@ -60,17 +60,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                   <NavLinks />
                 </Suspense>
               </div>
-              <div className="flex items-center gap-2">
-                <Link
-                  href="/markets"
-                  className="hidden rounded-[4px] bg-back px-3.5 py-1.5 text-sm font-semibold text-on-accent transition-colors hover:bg-back/85 sm:block"
-                >
-                  Start trading
-                </Link>
+              {/* Search is the one element that stretches; everything personal sits in the wallet menu. */}
+              <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
                 <Suspense>
                   <Search />
                 </Suspense>
-                <ThemeToggle />
                 <ClaimInbox />
                 <XChip />
                 <Suspense>
@@ -115,6 +109,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               </a>
               <span>Data by CoinGecko API</span>
             </span>
+            <ThemeToggle />
           </footer>
         </ConnectWalletProvider>
         </WalletProvider>

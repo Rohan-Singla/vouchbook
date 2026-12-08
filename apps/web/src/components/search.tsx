@@ -159,7 +159,7 @@ export function Search() {
       <button
         onClick={() => setOpen(true)}
         aria-label="Search"
-        className="flex h-8 items-center gap-2 rounded-[4px] border border-rule px-2 text-paper-2 hover:border-paper-3 hover:text-paper lg:w-44 lg:px-2.5"
+        className="flex h-8 min-w-0 items-center gap-2 rounded-[4px] border border-rule px-2 text-paper-2 hover:border-paper-3 hover:text-paper lg:w-full lg:max-w-64 lg:px-2.5"
       >
         <SearchIcon />
         <span className="hidden text-sm lg:inline">Search</span>

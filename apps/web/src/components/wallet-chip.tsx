@@ -35,7 +35,7 @@ export function WalletChip() {
       <>
         <span className="text-paper">{w.balances ? Math.floor(w.balances.usdc).toLocaleString("en-US") : "0"}</span>
         <span className="text-paper-3">mUSDC</span>
-        <span className="hidden text-paper-3 sm:inline">{shortAddr(addr)}</span>
+        <span className="hidden text-paper-3 xl:inline">{shortAddr(addr)}</span>
       </>
     );
 
@@ -80,9 +80,19 @@ export function WalletChip() {
             </p>
           )}
           {w.error && <p className="num mt-2 text-xs text-fade">{w.error}</p>}
-          <Link href="/me" onClick={() => setOpen(false)} className="mt-3 flex items-center justify-between rounded-[3px] border border-rule px-3 py-2 text-xs text-paper hover:border-paper-3">
-            Your profile<span className="text-paper-3">following, saved, history</span>
-          </Link>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {(
+              [
+                ["/me", "Profile", "follows, saved"],
+                ["/portfolio", "Portfolio", "positions, P&L"],
+              ] as const
+            ).map(([href, t, sub]) => (
+              <Link key={href} href={href} onClick={() => setOpen(false)} className="rounded-[3px] border border-rule px-3 py-2 text-xs text-paper hover:border-paper-3">
+                {t}
+                <span className="block text-[11px] text-paper-3">{sub}</span>
+              </Link>
+            ))}
+          </div>
           <ShowHandle />
 
           {w.kind ? (

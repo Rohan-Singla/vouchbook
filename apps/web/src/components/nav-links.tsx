@@ -8,9 +8,8 @@ const DOCS_URL = process.env.NEXT_PUBLIC_DOCS_URL ?? (process.env.NODE_ENV === "
 
 const LINKS = [
   ["/markets", "Markets"],
-  ["/portfolio", "Portfolio"],
   ["/leaderboard", "Leaderboard"],
-  ["/create", "Create market"],
+  ["/create", "Create"],
 ] as const;
 
 export function NavLinks({ mobile = false }: { mobile?: boolean }) {
