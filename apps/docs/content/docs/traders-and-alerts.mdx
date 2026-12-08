@@ -1,0 +1,71 @@
+---
+title: Traders, tailing and alerts
+description: Show your X handle on your trades, copy someone's bet, follow traders and get notified.
+icon: Users
+---
+
+Vouchbook is a room full of people betting on the same calls. These features make the people
+visible, and let you act on what they do.
+
+## The live floor and ticker
+
+Every order and trade on a listed market shows up on the homepage and in the ticker about two
+seconds after it confirms on Solana. Each one shows who placed it, which call it was on and how
+much went in.
+
+## Show your X handle on your trades
+
+By default a trader shows as a short wallet address, like `8hqF…J7Sz`. If you sign in with X, you
+can show your handle and photo instead:
+
+1. Open the wallet menu (top right).
+2. Turn on **Show @yourhandle on my trades**.
+
+With the built-in X wallet that is one click. A browser wallet (Phantom, Solflare, Backpack) asks
+you to sign a short message first, to prove the wallet is yours. Signing it sends no transaction
+and costs nothing. Turn the switch off to go back to the address.
+
+Your handle then appears on the ticker, the leaderboard, market activity and order lists.
+
+## Trader pages
+
+Every trader has a page: `/trader/@handle` for traders who show their handle, or
+`/trader/<wallet address>` for everyone. It shows:
+
+- **Record on finished markets:** P&L, win rate, markets, money paid in and rank, counted the
+  same way as the [leaderboard](/docs/scorecards).
+- **Coins they trade:** each coin's logo, live price and 24-hour move from CoinGecko, and how much
+  they put on it.
+- **Finished markets** with what they made or lost on each, and their **latest activity**.
+
+Names on the leaderboard and on market pages link to these pages.
+
+## Tail a bet
+
+**Tail** copies someone's bet. It appears next to orders and buys on the homepage floor, the
+ticker, a market's activity list and trader pages, while that market is still trading.
+
+Tail opens the market with the trade panel set to the same side and amount, and a note saying who
+you are tailing. Nothing is placed until you press the button, and you can change the side or the
+amount first. Sells, claims and refunds are not offered: those are someone leaving, not a call.
+
+## Follow traders and get notified
+
+Vouchbook can send notifications in your browser, even when the tab is closed:
+
+- **A market you hold resolved**, so you know when to claim.
+- **Someone bet against you**: a new order or buy on the other side of a market where you hold one
+  side. At most once per market every 30 minutes.
+- **A trader you follow placed a bet**, with a link that tails it.
+
+Turn them on in the wallet menu with **Notify me in this browser**, and press **Follow** on any
+trader's page. Following turns notifications on if they are off.
+
+<Callout type="info">
+  On iPhone, browsers only allow notifications for sites added to the home screen. Open
+  vouchbook.space in Safari, tap Share, then **Add to Home Screen**, and turn notifications on from
+  there.
+</Callout>
+
+Notifications are tied to the browser, not your account: turn them on again on each device.
+Everything they report is public on Solana.
