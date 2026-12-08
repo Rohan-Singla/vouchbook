@@ -9,6 +9,8 @@ import { questionOf, type Take } from "@/lib/takes";
 import { useNow, useTakes } from "@/lib/use-takes";
 import { useLive } from "@/lib/live";
 import { AssetBadge } from "./asset-badge";
+import { usePush } from "@/lib/push";
+import { useWallet } from "@/lib/wallet";
 import { tailHref, tailable } from "@/lib/tail";
 
 interface Profile {
@@ -97,7 +99,7 @@ export function TraderProfile({ params }: { params: Promise<{ id: string }> }) {
         ) : (
           <span className="grid size-16 place-items-center rounded-full border border-rule bg-ink-2 font-serif text-2xl italic">{title.replace("@", "").slice(0, 1).toUpperCase()}</span>
         )}
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
           <p className="mt-1 text-sm text-paper-2">
             {p.name && (
@@ -118,6 +120,7 @@ export function TraderProfile({ params }: { params: Promise<{ id: string }> }) {
             ))}
           </p>
         </div>
+        <FollowButton wallets={p.wallets} />
       </header>
 
       <section className="mt-8">
@@ -210,6 +213,41 @@ export function TraderProfile({ params }: { params: Promise<{ id: string }> }) {
           <p className="mt-3 text-sm text-paper-2">No trades yet.</p>
         )}
       </section>
+    </div>
+  );
+}
+
+/**
+ * Follow: a browser notification each time this trader bets, with a link to tail it. Follows every
+ * wallet they show the handle on. Turns on notifications first if they are off.
+ */
+function FollowButton({ wallets }: { wallets: string[] }) {
+  const me = useWallet().publicKey?.toBase58() ?? null;
+  const push = usePush(me);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (push.state === "unsupported" || (me && wallets.includes(me))) return null;
+  const on = wallets.every((w) => push.following.has(w));
+  return (
+    <div className="shrink-0 text-right">
+      <button
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            for (const w of wallets) await push.follow(w, !on);
+          } catch (e) {
+            setError((e as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+        className={`rounded-full px-4 py-2 text-sm font-semibold ${on ? "border border-rule text-paper-2 hover:border-paper-3" : "bg-paper text-ink"} disabled:opacity-50`}
+      >
+        {busy ? "…" : on ? "Following" : "Follow"}
+      </button>
+      <p className="mt-1 max-w-[200px] text-[11px] leading-snug text-paper-3">{error ?? (on ? "You get a notification when they bet." : "Get notified when they bet.")}</p>
     </div>
   );
 }

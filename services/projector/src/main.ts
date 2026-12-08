@@ -10,6 +10,7 @@
 import { kafka, pg } from "@backtake/db";
 import { CHAIN_EVENTS_TOPIC, type ChainEvent } from "@backtake/shared";
 import { knownMarkets, refreshMarkets } from "./markets";
+import { notify } from "./notify";
 
 const REFRESH_MS = Number(process.env.REFRESH_MS ?? 45_000);
 const GROUP = process.env.KAFKA_GROUP ?? "projector";
@@ -119,6 +120,7 @@ async function main() {
     eachBatchAutoResolve: false,
     eachBatch: async ({ batch, resolveOffset, heartbeat, commitOffsetsIfNecessary, isRunning, isStale }) => {
       const touched = new Set<number>();
+      const fresh: ChainEvent[] = [];
       let applied = 0;
       let dup = 0;
       for (const m of batch.messages) {
@@ -142,6 +144,7 @@ async function main() {
           if (ok) {
             applied++;
             touched.add(e.takeId);
+            fresh.push(e);
           } else dup++;
         }
         resolveOffset(m.offset);
@@ -149,6 +152,8 @@ async function main() {
       }
       // State comes from chain, once per batch per market rather than once per event.
       if (touched.size) await refreshMarkets([...touched]);
+      // After the refresh, so a resolve notice goes out with positions current. Never blocks the topic.
+      if (fresh.length) notify(fresh).catch((err) => log("push failed:", (err as Error).message));
       await commitOffsetsIfNecessary();
       if (applied || dup) log(`partition ${batch.partition}: applied ${applied}, already applied ${dup}, markets refreshed ${touched.size}`);
     },
