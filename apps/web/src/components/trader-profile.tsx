@@ -111,7 +111,7 @@ export function TraderProfile({ params }: { params: Promise<{ id: string }> }) {
               <span key={w}>
                 {i > 0 && ", "}
                 <a href={explorer("address", w)} target="_blank" rel="noreferrer" className="num hover:text-paper">
-                  {shortAddr(w)}
+                  {p.name ? shortAddr(w) : "Wallet on Solana Explorer ↗"}
                 </a>
               </span>
             ))}
@@ -126,7 +126,12 @@ export function TraderProfile({ params }: { params: Promise<{ id: string }> }) {
           <Tile k="Win rate" v={t.markets ? `${Math.round((t.won / t.markets) * 100)}%` : "n/a"} hint={t.markets ? `${t.won} of ${t.markets} markets in profit` : "nothing finished yet"} />
           <Tile k="Markets" v={String(t.markets)} hint="finished, with money in" />
           <Tile k="Paid in" v={t.spent.toFixed(2)} hint="mUSDC on finished markets" />
-          <Tile k="Rank" v={p.rank ? `#${p.rank}` : "n/a"} hint={p.rank ? `of ${p.ranked} traders by P&L` : "ranked once a market finishes"} />
+          <Tile
+            k="Rank"
+            v={p.rank ? `#${p.rank}` : "n/a"}
+            hint={p.rank ? `of ${p.ranked} traders by P&L` : "ranked once a market finishes"}
+            className="col-span-2 md:col-span-1"
+          />
         </dl>
       </section>
 
@@ -223,9 +228,9 @@ function Coin({ take, paid, markets }: { take: Take; paid: number; markets: numb
   );
 }
 
-function Tile({ k, v, hint, tone }: { k: string; v: string; hint?: string; tone?: "up" | "down" }) {
+function Tile({ k, v, hint, tone, className = "" }: { k: string; v: string; hint?: string; tone?: "up" | "down"; className?: string }) {
   return (
-    <div className="bg-ink-2 px-4 py-4">
+    <div className={`bg-ink-2 px-4 py-4 ${className}`}>
       <dt className="label">{k}</dt>
       <dd className={`num mt-2 text-xl ${tone === "up" ? "text-up" : tone === "down" ? "text-down" : "text-paper"}`}>{v}</dd>
       {hint && <p className="mt-1 text-[11px] leading-snug text-paper-3">{hint}</p>}
