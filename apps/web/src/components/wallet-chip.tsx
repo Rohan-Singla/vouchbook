@@ -1,4 +1,5 @@
 "use client";
+import { Info } from "@/components/info";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useWallet } from "@/lib/wallet";
@@ -69,8 +70,9 @@ export function WalletChip() {
           )}
           {w.balances && (
             <p className="num mt-3 flex justify-between text-xs text-paper-3">
-              <span>
+              <span className="flex items-center gap-1">
                 <span className="text-paper">{w.balances.usdc.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span> mUSDC
+                <Info>mUSDC is devnet play money with no value. SOL pays network fees. Use Get test funds when either runs low.</Info>
               </span>
               <span>
                 <span className="text-paper">{w.balances.sol.toFixed(3)}</span> SOL

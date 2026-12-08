@@ -1,4 +1,5 @@
 "use client";
+import { Info } from "@/components/info";
 import { usesPool, yesRule } from "@backtake/shared";
 import { valueText } from "@/lib/market-text";
 import { explorer } from "@/lib/chain";
@@ -12,7 +13,13 @@ export function ResolutionCard({ take }: { take: Take }) {
   const r = take.resolution;
   return (
     <section className="card p-4">
-      <h2 className="label">Resolution</h2>
+      <h2 className="label flex items-center">
+        Resolution
+        <Info>
+          At the deadline CoinGecko data decides Yes or No. Price markets use the mean of the one-minute closes over a short window ending at the deadline,
+          so one spike cannot flip the result. The price, the evidence link and a hash of the response are stored on chain.
+        </Info>
+      </h2>
       <dl className="mt-3 space-y-3 text-sm">
         <div>
           <dt className="label text-[10px]">Source</dt>

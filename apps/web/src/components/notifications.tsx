@@ -1,4 +1,5 @@
 "use client";
+import { Info } from "@/components/info";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -163,7 +164,10 @@ export function Notifications() {
             transition={SPRING.settle}
             className="absolute right-0 z-30 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-[8px] border border-rule bg-ink-2 shadow-[0_12px_32px_rgba(0,0,0,0.25)]"
           >
-            <p className="label border-b border-rule px-4 py-3">What happened</p>
+            <p className="label flex items-center border-b border-rule px-4 py-3">
+              What happened
+              <Info>mUSDC received, tails of your bets and yours, bets from traders you follow, someone betting against you, and markets you hold going live or resolving.</Info>
+            </p>
             {items.length === 0 ? (
               <p className="px-4 py-6 text-sm text-paper-3">
                 Nothing yet. Trade, tail someone or follow a trader, and it shows up here.

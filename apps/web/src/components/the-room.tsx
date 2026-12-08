@@ -1,4 +1,5 @@
 "use client";
+import { Info } from "@/components/info";
 import Link from "next/link";
 import { useMemo } from "react";
 import type { Activity } from "@/lib/activity";
@@ -37,7 +38,10 @@ export function TheRoom({ take, activity }: { take: Take; activity: Activity[] |
 
   return (
     <section>
-      <h2 className="label mb-3">The room</h2>
+      <h2 className="label mb-3 flex items-center">
+        The room
+        <Info>Everyone with money in this market, split by side and biggest first. Backers think the creator is right, faders think they are wrong.</Info>
+      </h2>
       {empty ? (
         <p className="text-sm text-paper-2">Nobody is in yet. The first order sets the opening odds.</p>
       ) : (

@@ -1,4 +1,5 @@
 "use client";
+import { Info } from "@/components/info";
 import { useConnectWallet } from "./connect-wallet";
 import { TraderLabel } from "./trader-label";
 import { TermsCheck } from "./terms-check";
@@ -113,7 +114,13 @@ export function Slip({
   return (
     <div className="slip p-5">
       <div className="flex items-baseline justify-between">
-        <span className="label">Trade</span>
+        <span className="label flex items-center">
+          Trade
+          <Info>
+            <b className="text-back">Back</b> if you think the creator is right, <b className="text-fade">Fade</b> if you think they are wrong. In the
+            pre-market you place an order; once live you buy shares that pay 1 mUSDC each if your side wins, and you can sell them before trading stops.
+          </Info>
+        </span>
         <span className="num text-xs text-paper-3">vol {musdc(take.backTotal + take.fadeTotal)}</span>
       </div>
       <div className="mt-4">
@@ -172,8 +179,8 @@ export function Slip({
             {take.phase === "live" && quote && (
               <>
                 <Row k="You get" v={`${(quote.q.out / 1e6).toFixed(2)} shares`} />
-                <Row k="Pays if right" v={musdc(quote.q.out / 1e6)} />
-                <Row k="Fee (2%)" v={musdc(quote.q.fee / 1e6)} />
+                <Row k="Pays if right" v={musdc(quote.q.out / 1e6)} hint="Each winning share pays exactly 1 mUSDC. Losing shares pay nothing." />
+                <Row k="Fee (2%)" v={musdc(quote.q.fee / 1e6)} hint="Every live trade pays 2%. Half goes to pm-AMM, the protocol that runs the market; the other half stays in this market for its pre-market winners." />
               </>
             )}
           </dl>
@@ -394,8 +401,11 @@ function VoidRefund({
 
 function Row({ k, v, hint, tone }: { k: string; v: string; hint?: string; tone?: "back" | "fade" }) {
   return (
-    <div className="flex justify-between gap-4" title={hint}>
-      <dt className="text-paper-3">{k}</dt>
+    <div className="flex justify-between gap-4">
+      <dt className="flex items-center text-paper-3">
+        {k}
+        {hint && <Info>{hint}</Info>}
+      </dt>
       <dd className={tone === "back" ? "text-back" : tone === "fade" ? "text-fade" : "text-paper"}>{v}</dd>
     </div>
   );

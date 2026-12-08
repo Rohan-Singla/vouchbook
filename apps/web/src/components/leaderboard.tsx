@@ -1,4 +1,5 @@
 "use client";
+import { Info } from "@/components/info";
 import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { signed } from "@/lib/format";
@@ -185,6 +186,12 @@ export function Leaderboard() {
       {tab === "creators" ? (
         <Table
           head={["#", "Creator", "Called", "Hit rate", "Backers won", "Faders won", "Calls", "Volume"]}
+          tips={{
+            2: "Finished calls that came true.",
+            3: "Calls that came true, out of the calls that have finished.",
+            4: "What everyone who sided with the creator got back minus what they paid, on finished markets.",
+            5: "The same for everyone who bet against the creator.",
+          }}
           sortable={{ 2: "called", 3: "hitRate", 4: "backers", 5: "faders", 6: "calls", 7: "volume" }}
           active={creatorSort}
           onSort={(k) => setCreatorSort(k as CreatorSort)}
@@ -216,6 +223,7 @@ export function Leaderboard() {
       ) : (
         <Table
           head={["#", "Trader", "P&L", "Markets", "Won", "Paid in"]}
+          tips={{ 2: "Paid out plus still claimable, minus paid in, in mUSDC on finished markets.", 4: "Finished markets where this wallet came out ahead." }}
           sortable={{ 2: "pnl", 3: "markets", 4: "won", 5: "spent" }}
           active={traderSort}
           onSort={(k) => setTraderSort(k as TraderSort)}
@@ -275,6 +283,7 @@ function Toggle({ on, onChange, children }: { on: boolean; onChange: (v: boolean
 
 function Table({
   head,
+  tips = {},
   rows,
   note,
   empty,
@@ -283,6 +292,8 @@ function Table({
   onSort,
 }: {
   head: string[];
+  /** Column index to a short explanation shown in an "i" beside that header. */
+  tips?: Record<number, string>;
   rows: ReactNode[][] | null;
   note: string;
   empty: string;
@@ -310,6 +321,7 @@ function Table({
                     ) : (
                       h
                     )}
+                    {tips[i] && <Info>{tips[i]}</Info>}
                   </th>
                 );
               })}

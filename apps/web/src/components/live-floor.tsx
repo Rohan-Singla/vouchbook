@@ -1,4 +1,5 @@
 "use client";
+import { Info } from "@/components/info";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo } from "react";
@@ -28,7 +29,13 @@ export function LiveFloor() {
     <section className="grid grid-cols-1 gap-x-12 gap-y-14 border-t border-rule py-16 lg:grid-cols-12">
       <div className="lg:col-span-7">
         <div className="flex items-baseline justify-between gap-4">
-          <h2 className="text-2xl font-semibold tracking-tight">On the floor</h2>
+          <h2 className="flex items-center text-2xl font-semibold tracking-tight">
+            On the floor
+            <Info>
+              Every order and buy across Vouchbook, about a second after it confirms on Solana. <b className="text-paper">Tail</b> copies a bet: it opens the market
+              with the same side and amount, and nothing is placed until you press the button.
+            </Info>
+          </h2>
           <span className="label flex items-center gap-1.5">
             <span className="relative flex size-1.5">
               <span className="absolute inline-flex size-full rounded-full bg-back opacity-60 motion-safe:animate-ping" />
@@ -120,7 +127,10 @@ function SharpTraders() {
   return (
     <div>
       <div className="flex items-baseline justify-between">
-        <h3 className="label">Sharpest traders</h3>
+        <h3 className="label flex items-center">
+          Sharpest traders
+          <Info>Ranked by P&amp;L on finished markets: what they got back, paid out or still claimable, minus what they put in.</Info>
+        </h3>
         <Link href="/leaderboard" className="text-xs text-paper-3 hover:text-paper">
           Leaderboard →
         </Link>
@@ -160,7 +170,10 @@ function EndingToday({ takes, now }: { takes: Take[] | null; now: number }) {
     .slice(0, 4);
   return (
     <div>
-      <h3 className="label">Settles within a day</h3>
+      <h3 className="label flex items-center">
+        Settles within a day
+        <Info>Fast markets resolve within a day of listing, often in a few hours, with a 10 minute pre-market.</Info>
+      </h3>
       {soon.length === 0 ? (
         <p className="mt-3 text-sm text-paper-2">
           Nothing settles today. Fast markets run for hours, not weeks:{" "}

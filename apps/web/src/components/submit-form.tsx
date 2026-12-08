@@ -1,4 +1,5 @@
 "use client";
+import { Info } from "@/components/info";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ShareLink } from "./share-link";
@@ -456,7 +457,10 @@ export function SubmitForm() {
               </span>
             </label>
             <label className="block">
-              <span className="label">Minimum to go live</span>
+              <span className="label flex items-center">
+                Minimum to go live
+                <Info>If the pre-market collects less than this in total, or one side gets no orders, the market never opens and every order is refunded.</Info>
+              </span>
               <select
                 value={minTotal}
                 onChange={(e) => setMinTotal(Number(e.target.value))}

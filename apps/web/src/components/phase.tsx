@@ -1,4 +1,5 @@
 "use client";
+import { Info } from "@/components/info";
 import type { Take } from "@/lib/takes";
 import { countdown } from "@/lib/format";
 import { useNow } from "@/lib/use-takes";
@@ -42,6 +43,19 @@ export const PHASE_TONE: Record<Take["phase"], string> = {
   cancelled: "text-paper-3",
 };
 
+/** One or two sentences per phase, for the "i" beside the phase on a market page. */
+export const PHASE_HELP: Record<Take["phase"], string> = {
+  challenge: "Early orders on both sides set the opening odds. If the market misses its minimum to go live, or one side gets no orders, everyone is refunded in full.",
+  launching: "The pre-market is over and the live market is being opened.",
+  live: "Anyone can buy or sell Yes and No shares, and the odds move with every trade. Each winning share pays 1 mUSDC.",
+  observing: "Trading has stopped while the resolution price is measured, so nobody can trade on a price that is already partly known.",
+  resolving: "The deadline has passed. The final price is read from CoinGecko and recorded on chain.",
+  resolved: "The outcome is recorded on chain. Winners claim their payout from the trade panel.",
+  refunded: "It never went live: the minimum was not met, one side was empty, or the opening odds were outside 1% to 99%. Every pre-market order is returned in full.",
+  void: "No usable price came in after the deadline. Pre-market orders are refunded pro rata; live shares get nothing.",
+  cancelled: "An admin pulled it during its pre-market. Every order is refunded in full.",
+};
+
 export function PhaseLine({ take, compact = false }: { take: Take; compact?: boolean }) {
   const now = useNow();
   const clock = nextClock(take);
@@ -51,6 +65,7 @@ export function PhaseLine({ take, compact = false }: { take: Take; compact?: boo
     <div className="label flex items-center gap-2">
       {active && <span className={`pulse-dot inline-block size-1.5 rounded-full bg-current ${tone}`} />}
       <span className={active ? tone : undefined}>{PHASE_LABEL[take.phase]}</span>
+      {!compact && <Info>{PHASE_HELP[take.phase]}</Info>}
       {clock && (
         <span className="num whitespace-nowrap">
           · {compact ? "" : `${clock.what} in `}

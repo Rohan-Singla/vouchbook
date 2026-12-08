@@ -1,4 +1,5 @@
 "use client";
+import { Info } from "@/components/info";
 import { ODDS_FORMATS, useBookmarks, useOddsFormat } from "@/lib/prefs";
 
 /** Star that adds a market to this browser's watchlist. */
@@ -29,7 +30,13 @@ export function OddsFormatPicker({ stacked = false }: { stacked?: boolean }) {
   const [format, setFormat] = useOddsFormat();
   return (
     <label className={`label flex gap-2 ${stacked ? "flex-col" : "items-center"}`}>
-      <span>Show odds as</span>
+      <span className="flex items-center">
+        Show odds as
+        <Info>
+          The same number three ways. Price: what one share costs, a winning share pays $1. Chance: the market&apos;s probability. Decimal payout: what each 1
+          staked returns if right.
+        </Info>
+      </span>
       <select
         value={format}
         onChange={(e) => setFormat(e.target.value as typeof format)}
