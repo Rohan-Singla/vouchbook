@@ -51,3 +51,7 @@ export interface Note {
   ts: number;
   read: boolean;
 }
+
+/** What a browser wallet signs to comment and like without an X login; good for an hour. */
+export const commentAuthMessage = (wallet: string, ts: number) =>
+  `Vouchbook: comment as ${wallet}\nTime: ${ts}\nThis costs nothing and sends no transaction.`;

@@ -14,7 +14,8 @@ import { useNow } from "@/lib/use-takes";
 import { useWallet } from "@/lib/wallet";
 import { adminHeaders, useIsAdmin } from "@/lib/use-admin";
 import { useXLogin } from "@/lib/x-login";
-import { TraderLabel, TraderLink } from "./trader-label";
+import { TraderAvatar, TraderLabel, TraderLink } from "./trader-label";
+import { useCommentAuth } from "@/lib/comment-auth";
 import { tailHref, tailable } from "@/lib/tail";
 
 type Tab = "discussion" | "activity" | "position" | "history" | "orders";
@@ -24,6 +25,8 @@ interface Comment {
   takeId: number;
   at: number;
   handle: string;
+  /** Set when a wallet wrote it without an X login; `handle` is then the same address. */
+  wallet?: string;
   avatar: string | null;
   text: string;
   parentId?: string;
@@ -318,9 +321,15 @@ function Orders({ take, me }: { take: Take; me: string | null }) {
   );
 }
 
-/** Comments from X-verified accounts: newest or most liked first, with one level of replies. */
+/**
+ * Comments from X-verified accounts or signed browser wallets: newest or most liked first, with
+ * one level of replies. X wins when both are there; a wallet shows its X handle if it opted in.
+ */
 function Discussion({ take, comments, reload }: { take: Take; comments: Comment[] | null; activity?: Activity[] | null; me?: string | null; reload: () => Promise<void> }) {
   const x = useXLogin();
+  const auth = useCommentAuth();
+  const connectWallet = useConnectWallet();
+  const [authError, setAuthError] = useState<string | null>(null);
   const admin = useIsAdmin();
   const now = useNow();
   const [order, setOrder] = useState<"newest" | "top">("newest");
@@ -332,11 +341,27 @@ function Discussion({ take, comments, reload }: { take: Take; comments: Comment[
   const likes = (c: Comment) => c.likes?.length ?? 0;
   roots.sort(order === "top" ? (a, b) => likes(b) - likes(a) || b.at - a.at : (a, b) => b.at - a.at);
 
+  // A wallet signature the user cancels is an answer, not an error to dwell on.
+  const signed = async () => {
+    try {
+      return await auth.headers();
+    } catch (e) {
+      const msg = (e as Error).message;
+      throw new Error(/reject|cancel|denied/i.test(msg) ? "Signature cancelled" : msg);
+    }
+  };
+
   const send = async (text: string, parent?: Comment) => {
+    let headers: Record<string, string>;
+    try {
+      headers = await signed();
+    } catch (e) {
+      return (e as Error).message;
+    }
     const res = await fetch("/api/comments", {
       method: "POST",
-      headers: { "content-type": "application/json", ...(await x.authHeaders()) },
-      body: JSON.stringify({ takeId: take.id, text, avatar: x.avatar, parentId: parent?.id }),
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({ takeId: take.id, text, avatar: auth.mode === "x" ? x.avatar : undefined, parentId: parent?.id }),
     }).catch(() => null);
     const body = res ? await res.json().catch(() => ({})) : { error: "could not reach the server" };
     if (!res?.ok) return (body.error as string) ?? "could not post";
@@ -347,10 +372,16 @@ function Discussion({ take, comments, reload }: { take: Take; comments: Comment[
   };
 
   const like = async (c: Comment) => {
-    if (!x.handle) return x.login();
-    await fetch(`/api/comments?id=${c.id}`, { method: "PATCH", headers: await x.authHeaders() });
+    if (!auth.mode) return x.enabled ? x.login() : connectWallet();
+    setAuthError(null);
+    try {
+      await fetch(`/api/comments?id=${c.id}`, { method: "PATCH", headers: await signed() });
+    } catch (e) {
+      return setAuthError((e as Error).message);
+    }
     await reload();
   };
+  const liked = (c: Comment) => !!auth.id && !!c.likes?.includes(auth.id);
 
   const remove = async (id: string) => {
     if (!window.confirm("Remove this comment for everyone?")) return;
@@ -360,12 +391,18 @@ function Discussion({ take, comments, reload }: { take: Take; comments: Comment[
 
   const row = (c: Comment, nested = false) => (
     <div key={c.id} className={`flex gap-3 ${nested ? "mt-4" : ""}`}>
-      <Avatar src={c.avatar} handle={c.handle} size={nested ? 32 : 40} />
+      {c.wallet ? <TraderAvatar wallet={c.wallet} size={nested ? 32 : 40} /> : <Avatar src={c.avatar} handle={c.handle} size={nested ? 32 : 40} />}
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-2">
-          <a href={`https://x.com/${c.handle}`} target="_blank" rel="noreferrer" className="text-[15px] font-semibold text-paper hover:underline">
-            {c.handle}
-          </a>
+          {c.wallet ? (
+            <TraderLink wallet={c.wallet} className="text-[15px] font-semibold text-paper hover:underline">
+              <TraderLabel wallet={c.wallet} avatar={false} />
+            </TraderLink>
+          ) : (
+            <a href={`https://x.com/${c.handle}`} target="_blank" rel="noreferrer" className="text-[15px] font-semibold text-paper hover:underline">
+              {c.handle}
+            </a>
+          )}
           {c.handle.toLowerCase() === take.handle.toLowerCase() && <span className="rounded-[4px] bg-ink-3 px-1.5 py-0.5 text-[11px] text-paper-2">Creator</span>}
           <span className="text-sm text-paper-3">{ago(c.at, now)}</span>
           {admin && (
@@ -374,21 +411,24 @@ function Discussion({ take, comments, reload }: { take: Take; comments: Comment[
             </button>
           )}
         </p>
-        {c.replyTo && <p className="mt-0.5 text-[15px] text-[#1d9bf0]">@{c.replyTo}</p>}
+        {c.replyTo && <p className="mt-0.5 text-[15px] text-[#1d9bf0]">{replyLabel(c.replyTo)}</p>}
         <p className="mt-0.5 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-paper">{c.text}</p>
         <div className="mt-2 flex items-center gap-5 text-sm text-paper-2">
-          <button onClick={() => like(c)} className={`flex items-center gap-1.5 hover:text-paper ${x.handle && c.likes?.includes(x.handle) ? "text-down" : ""}`} aria-label="Like">
-            <Glyph d={HEART} filled={!!x.handle && !!c.likes?.includes(x.handle)} />
+          <button onClick={() => like(c)} className={`flex items-center gap-1.5 hover:text-paper ${liked(c) ? "text-down" : ""}`} aria-label="Like">
+            <Glyph d={HEART} filled={liked(c)} />
             <span className="num">{likes(c)}</span>
           </button>
-          <button onClick={() => (x.handle ? setReplyTo(replyTo?.id === c.id ? null : c) : x.login())} className="flex items-center gap-1.5 hover:text-paper">
+          <button
+            onClick={() => (auth.mode ? setReplyTo(replyTo?.id === c.id ? null : c) : x.enabled ? x.login() : connectWallet())}
+            className="flex items-center gap-1.5 hover:text-paper"
+          >
             <Glyph d={BUBBLE} />
             Reply
           </button>
         </div>
         {replyTo?.id === c.id && (
           <div className="mt-3">
-            <Composer placeholder={`Reply to @${c.handle}`} onSend={(t) => send(t, c)} autoFocus />
+            <Composer placeholder={`Reply to ${c.wallet ? "this trader" : `@${c.handle}`}`} onSend={(t) => send(t, c)} autoFocus />
           </div>
         )}
       </div>
@@ -397,16 +437,31 @@ function Discussion({ take, comments, reload }: { take: Take; comments: Comment[
 
   return (
     <div className="py-4">
-      {!x.enabled ? (
-        <p className="text-sm text-paper-3">Comments need X login, which is not set up on this server.</p>
-      ) : x.handle ? (
-        <Composer placeholder="Add a comment…" onSend={(t) => send(t)} />
+      {auth.mode ? (
+        <>
+          <Composer placeholder="Add a comment…" onSend={(t) => send(t)} />
+          {auth.mode === "wallet" && (
+            <p className="mt-1 pl-5 text-xs text-paper-3">
+              Posting as <TraderLabel wallet={auth.id!} avatar={false} />. Your wallet signs a message once an hour; it sends no transaction.
+            </p>
+          )}
+        </>
       ) : (
-        <button onClick={x.login} className="flex w-full items-center justify-between rounded-full border border-rule px-5 py-3 text-left text-[15px] text-paper-3 hover:border-paper-3">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-full border border-rule py-2 pl-5 pr-2 text-[15px] text-paper-3">
           Add a comment…
-          <span className="rounded-full bg-paper px-4 py-1.5 text-sm font-semibold text-ink">Log in with X</span>
-        </button>
+          <span className="flex gap-2">
+            {x.enabled && (
+              <button onClick={x.login} className="rounded-full bg-paper px-4 py-1.5 text-sm font-semibold text-ink">
+                Log in with X
+              </button>
+            )}
+            <button onClick={connectWallet} className="rounded-full border border-rule px-4 py-1.5 text-sm text-paper hover:border-paper-3">
+              Connect wallet
+            </button>
+          </span>
+        </div>
       )}
+      {authError && <p className="mt-1 pl-5 text-xs text-fade">{authError}</p>}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <select
@@ -460,6 +515,11 @@ function Discussion({ take, comments, reload }: { take: Take; comments: Comment[
       )}
     </div>
   );
+}
+
+/** A reply's "@who": a wallet address shows as its trader label, an X handle as itself. */
+function replyLabel(to: string) {
+  return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(to) ? <TraderLabel wallet={to} avatar={false} /> : `@${to}`;
 }
 
 /** The comment box: one line that grows, with Post inside it. */

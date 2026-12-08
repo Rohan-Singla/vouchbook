@@ -13,6 +13,7 @@ type RouteModule = Partial<Record<"GET" | "POST" | "PATCH" | "DELETE", Handler>>
 const routes: Record<string, () => Promise<RouteModule>> = {
   "/api/activity": () => import("./routes/activity"),
   "/api/admin/me": () => import("./routes/admin-me"),
+  "/api/bookmarks": () => import("./routes/bookmarks"),
   "/api/candles": () => import("./routes/candles"),
   "/api/comments": () => import("./routes/comments"),
   "/api/feed": () => import("./routes/feed"),

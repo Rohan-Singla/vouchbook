@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useWallet } from "@/lib/wallet";
 import { shortAddr } from "@/lib/format";
@@ -77,6 +78,9 @@ export function WalletChip() {
             </p>
           )}
           {w.error && <p className="num mt-2 text-xs text-fade">{w.error}</p>}
+          <Link href="/me" onClick={() => setOpen(false)} className="mt-3 flex items-center justify-between rounded-[3px] border border-rule px-3 py-2 text-xs text-paper hover:border-paper-3">
+            Your profile<span className="text-paper-3">following, saved, history</span>
+          </Link>
           <ShowHandle />
 
           {w.kind ? (

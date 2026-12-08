@@ -1,8 +1,8 @@
-import { createPublicKey, verify } from "node:crypto";
 import { PublicKey } from "@solana/web3.js";
 import { allow, cached, pg, redis, withDeadline } from "@backtake/db";
 import { traderNameMessage, type TraderName } from "@backtake/shared";
 import { bad, clientIp } from "../lib/http";
+import { signedBy } from "../lib/signed";
 import { verifiedX } from "../lib/x-auth";
 
 const CACHE_KEY = "api:trader-names";
@@ -16,16 +16,6 @@ export async function GET() {
     return Object.fromEntries(rows.map((r: any) => [r.wallet, { handle: r.x_handle, avatar: r.avatar } satisfies TraderName]));
   });
   return Response.json({ names }, { headers: { "cache-control": "no-store" } });
-}
-
-/** True when `signature` (base64) is `wallet`'s ed25519 signature of `message`. */
-function signedBy(wallet: PublicKey, message: string, signature: string): boolean {
-  try {
-    const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: Buffer.from(wallet.toBytes()).toString("base64url") }, format: "jwk" });
-    return verify(null, Buffer.from(message), key, Buffer.from(signature, "base64"));
-  } catch {
-    return false;
-  }
 }
 
 /**

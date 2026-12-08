@@ -9,7 +9,7 @@ import { questionOf, type Take } from "@/lib/takes";
 import { useNow, useTakes } from "@/lib/use-takes";
 import { useLive } from "@/lib/live";
 import { AssetBadge } from "./asset-badge";
-import { useFollows } from "@/lib/follows";
+import { useBookmarks, useFollows } from "@/lib/follows";
 import { useWallet } from "@/lib/wallet";
 import { tailHref, tailable } from "@/lib/tail";
 
@@ -112,9 +112,10 @@ export function TraderProfile({ params }: { params: Promise<{ id: string }> }) {
             )}
             {p.wallets.map((w, i) => (
               <span key={w}>
-                {i > 0 && ", "}
-                <a href={explorer("address", w)} target="_blank" rel="noreferrer" className="num hover:text-paper">
-                  {p.name ? shortAddr(w) : "Wallet on Solana Explorer ↗"}
+                {i > 0 && " · "}
+                <CopyAddress wallet={w} />{" "}
+                <a href={explorer("address", w)} target="_blank" rel="noreferrer" className="text-paper-3 hover:text-paper">
+                  Solscan ↗
                 </a>
               </span>
             ))}
@@ -221,33 +222,66 @@ export function TraderProfile({ params }: { params: Promise<{ id: string }> }) {
  * Follow: a browser notification each time this trader bets, with a link to tail it. Follows every
  * wallet they show the handle on. Turns on notifications first if they are off.
  */
+/** The address, copied on click. Leaving the app (Solscan) is its own, labelled link beside it. */
+function CopyAddress({ wallet }: { wallet: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      onClick={() => navigator.clipboard?.writeText(wallet).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}
+      title="Copy address"
+      className="num hover:text-paper"
+    >
+      {copied ? "copied" : shortAddr(wallet)}
+    </button>
+  );
+}
+
+/** Follow puts their bets in your bell; Save just keeps them on your profile page. */
 function FollowButton({ wallets }: { wallets: string[] }) {
   const me = useWallet().publicKey?.toBase58() ?? null;
   const { following, follow } = useFollows(me);
-  const [busy, setBusy] = useState(false);
+  const { saved, save } = useBookmarks(me);
+  const [busy, setBusy] = useState<"follow" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (!me || wallets.includes(me)) return null;
   const on = wallets.every((w) => following.has(w));
+  const kept = wallets.every((w) => saved.has(w));
+  const run = async (what: "follow" | "save", fn: (w: string) => Promise<void>) => {
+    setBusy(what);
+    setError(null);
+    try {
+      for (const w of wallets) await fn(w);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
   return (
     <div className="shrink-0 text-right">
-      <button
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          setError(null);
-          try {
-            for (const w of wallets) await follow(w, !on);
-          } catch (e) {
-            setError((e as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-        className={`rounded-full px-4 py-2 text-sm font-semibold ${on ? "border border-rule text-paper-2 hover:border-paper-3" : "bg-paper text-ink"} disabled:opacity-50`}
-      >
-        {busy ? "…" : on ? "Following" : "Follow"}
-      </button>
-      <p className="mt-1 max-w-[200px] text-[11px] leading-snug text-paper-3">{error ?? (on ? "Their bets show up in your bell." : "See their bets in your bell, with a Tail link.")}</p>
+      <div className="flex justify-end gap-2">
+        <button
+          disabled={!!busy}
+          onClick={() => run("save", (w) => save(w, !kept))}
+          aria-pressed={kept}
+          title={kept ? "Remove from saved traders" : "Save to your profile"}
+          className={`grid size-9 place-items-center rounded-full border ${kept ? "border-gold/50 text-gold" : "border-rule text-paper-2 hover:border-paper-3"} disabled:opacity-50`}
+        >
+          <svg aria-hidden width="14" height="14" viewBox="0 0 16 16" fill={kept ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+            <path d="M4 2.5h8v11l-4-2.8-4 2.8z" />
+          </svg>
+        </button>
+        <button
+          disabled={!!busy}
+          onClick={() => run("follow", (w) => follow(w, !on))}
+          className={`rounded-full px-4 py-2 text-sm font-semibold ${on ? "border border-rule text-paper-2 hover:border-paper-3" : "bg-paper text-ink"} disabled:opacity-50`}
+        >
+          {busy === "follow" ? "…" : on ? "Following" : "Follow"}
+        </button>
+      </div>
+      <p className="mt-1 max-w-[220px] text-[11px] leading-snug text-paper-3">
+        {error ?? (busy === "save" ? "Saving…" : on ? "Their bets show up in your bell." : kept ? "Saved to your profile." : "See their bets in your bell, with a Tail link.")}
+      </p>
     </div>
   );
 }
