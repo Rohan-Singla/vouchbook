@@ -27,7 +27,10 @@ SETTINGS kafka_broker_list = 'redpanda:9092',
          kafka_topic_list = 'chain.events',
          kafka_group_name = 'clickhouse-market-events',
          kafka_format = 'JSONEachRow',
-         kafka_skip_broken_messages = 100;
+         kafka_skip_broken_messages = 100,
+         -- Write each small batch within half a second (the default waits 7.5 s), so a trade is
+         -- in the ticker and activity about a second after it confirms.
+         kafka_flush_interval_ms = 500;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS market_events_mv TO market_events AS
 SELECT id, signature, slot, toDateTime(ts) AS ts, takeId AS take_id, kind, wallet, side, action,

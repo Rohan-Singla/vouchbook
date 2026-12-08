@@ -7,6 +7,10 @@
  * pages getSignaturesForAddress back from the newest to that cursor (or to the beginning), so a
  * restart, a crash or a missed poll is always caught up. Events are produced before the cursor
  * moves: a crash in between replays them, and consumers drop replays by event id.
+ *
+ * Polling is the safety net. For speed, every open take's vault and market are also watched over
+ * the RPC websocket: a change means a new transaction, and that take is read at once, so a trade
+ * reaches the topic about a second after it confirms instead of on the next poll.
  */
 import { PublicKey, type ConfirmedSignatureInfo, type ParsedTransactionWithMeta } from "@solana/web3.js";
 import { ammReader, connection, fetchTakes, marketYesPrice, takeCount, variant, vaultYesPrice, type ChainTake } from "@backtake/chain";
@@ -33,6 +37,16 @@ type Followed = TakeInfo & {
   totals?: { yes: number; no: number };
 };
 const takes = new Map<number, Followed>();
+/** Watched account to its websocket subscription id. */
+const watched = new Map<string, number>();
+/** Takes whose accounts just changed, read before the next poll. */
+const urgent = new Set<number>();
+/** Ends the main loop's wait early; set while it waits. */
+let wake: (() => void) | null = null;
+const nudge = (id: number) => {
+  urgent.add(id);
+  wake?.();
+};
 const cursors = new Map<string, string>();
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
 
@@ -65,9 +79,31 @@ function refreshRegistry(ids?: number[]): Promise<void> {
       if (prev) Object.assign(prev, infoOf(t));
       else takes.set(t.id, infoOf(t));
     }
+    watchOpenTakes();
   })();
   if (!ids) registryBusy = run.finally(() => (registryBusy = null));
   return run;
+}
+
+/**
+ * Keep a websocket account subscription on each open take's vault and market (trades only happen
+ * while open), and drop the rest. web3.js reconnects and resubscribes on its own if the socket drops.
+ */
+function watchOpenTakes() {
+  const want = new Map<string, number>();
+  for (const t of takes.values()) {
+    if (t.status !== "open") continue;
+    want.set(t.vault, t.id);
+    if (t.market) want.set(t.market, t.id);
+  }
+  for (const [address, sub] of watched) {
+    if (want.has(address)) continue;
+    connection().removeAccountChangeListener(sub).catch(() => {});
+    watched.delete(address);
+  }
+  for (const [address, id] of want) {
+    if (!watched.has(address)) watched.set(address, connection().onAccountChange(new PublicKey(address), () => nudge(id), "confirmed"));
+  }
 }
 
 /** Signatures newer than `until`, newest first, paging back with `before` as far as needed. */
@@ -211,6 +247,46 @@ async function syncTake(take: Followed): Promise<number> {
   return produced;
 }
 
+/** Read one take up to the head; never throws. Returns the events produced, or -1 on failure. */
+async function syncOne(take: Followed): Promise<number> {
+  try {
+    const n = await syncTake(take);
+    take.lastPolled = Date.now();
+    if (n > 0) {
+      take.lastActive = Date.now();
+      log(`take ${take.id}: produced ${n} events`);
+    }
+    return n;
+  } catch (e) {
+    log(`take ${take.id}: sync failed, retrying next pass:`, (e as Error).message);
+    return -1;
+  }
+}
+
+/**
+ * Read the takes whose accounts changed. The account can update a moment before the node lists
+ * the new signature, so a take that yields nothing is tried once more shortly after.
+ */
+const RETRY_MS = 700;
+/** Takes whose retry is already scheduled for the current change. */
+const retried = new Set<number>();
+async function syncUrgent() {
+  const ids = [...urgent];
+  urgent.clear();
+  await Promise.all(
+    ids.map(async (id) => {
+      const take = takes.get(id);
+      if (!take) return;
+      const n = await syncOne(take);
+      // One retry per change; after it, wait for the next change or poll.
+      if (n <= 0 && !retried.has(id)) {
+        retried.add(id);
+        setTimeout(() => nudge(id), RETRY_MS);
+      } else retried.delete(id);
+    }),
+  );
+}
+
 let running = true;
 async function cycle() {
   if ((await takeCount()) !== takes.size) await refreshRegistry();
@@ -221,19 +297,7 @@ async function cycle() {
   let next = 0;
   await Promise.all(
     Array.from({ length: CONCURRENCY }, async () => {
-      while (running && next < due.length) {
-        const take = due[next++];
-        try {
-          const n = await syncTake(take);
-          take.lastPolled = Date.now();
-          if (n > 0) {
-            take.lastActive = Date.now();
-            log(`take ${take.id}: produced ${n} events`);
-          }
-        } catch (e) {
-          log(`take ${take.id}: sync failed, retrying next pass:`, (e as Error).message);
-        }
-      }
+      while (running && next < due.length) await syncOne(due[next++]);
     }),
   );
 }
@@ -246,25 +310,38 @@ async function main() {
   producer = kafka().producer({ idempotent: true, maxInFlightRequests: 1, createPartitioner: Partitioners.DefaultPartitioner });
   await producer.connect();
   await refreshRegistry();
-  log(`indexer: following ${takes.size} takes, ${cursors.size} cursors, poll ${POLL_MS}ms`);
+  log(`indexer: following ${takes.size} takes, ${cursors.size} cursors, poll ${POLL_MS}ms, watching ${watched.size} accounts`);
 
   const registryTimer = setInterval(() => refreshRegistry().catch((e) => log("registry refresh failed:", e.message)), REGISTRY_REFRESH_MS);
   const stop = async () => {
     if (!running) return;
     running = false;
     clearInterval(registryTimer);
+    wake?.();
     log("indexer: stopping");
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
 
+  // One take is never read twice at once: urgent reads and full passes take turns on this loop.
+  let lastCycle = 0;
   while (running) {
-    try {
-      await cycle();
-    } catch (e) {
-      log("cycle failed:", (e as Error).message);
+    if (urgent.size) await syncUrgent();
+    if (Date.now() - lastCycle >= POLL_MS) {
+      try {
+        await cycle();
+      } catch (e) {
+        log("cycle failed:", (e as Error).message);
+      }
+      lastCycle = Date.now();
     }
-    if (running) await Bun.sleep(POLL_MS);
+    if (running && !urgent.size) {
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, Math.max(0, POLL_MS - (Date.now() - lastCycle)));
+        wake = () => (clearTimeout(t), resolve());
+      });
+      wake = null;
+    }
   }
   await producer.disconnect();
   await pg().close();

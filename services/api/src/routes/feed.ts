@@ -19,11 +19,11 @@ export interface FeedItem {
 
 /**
  * Public: the latest orders, buys and sells across every listed market, newest first, for the live
- * ticker. Hidden markets (tests, misquoted listings) are left out. Cached for a few seconds: every
+ * ticker. Hidden markets (tests, misquoted listings) are left out. Cached for a second: every
  * open tab refetches when the projector announces a trade.
  */
 export async function GET() {
-  const feed = await cached("api:feed", 3, async (): Promise<FeedItem[]> => {
+  const feed = await cached("api:feed", 1, async (): Promise<FeedItem[]> => {
     const markets = await pg()`SELECT take_id, creator_handle, asset, take_id IN (SELECT take_id FROM hidden_markets) AS hidden FROM markets`;
     const listed = new Map<number, { handle: string; asset: string }>(
       markets.filter((m: any) => !m.hidden).map((m: any) => [Number(m.take_id), { handle: m.creator_handle, asset: m.asset }]),

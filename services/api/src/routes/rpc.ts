@@ -1,5 +1,5 @@
 import { allow } from "@backtake/db";
-import { DEFAULT_RPC } from "@backtake/shared";
+import { DEFAULT_RPC, PM_AMM_PROGRAM_ID } from "@backtake/shared";
 import { bad, clientIp } from "../lib/http";
 
 // The browser talks to Solana through here, so the RPC provider's key stays on the server. Only
@@ -12,7 +12,21 @@ const ALLOWED = new Set([
   "isBlockhashValid", "getRecentPrioritizationFees", "getAddressLookupTable",
   // One transaction by signature: wallets and Anchor read it to report why a sent transaction failed.
   "getTransaction",
+  // Only as scanAllowed permits.
+  "getProgramAccounts",
 ]);
+
+/**
+ * getProgramAccounts is heavy, so only the one scan the app makes passes: pm-AMM accounts narrowed
+ * by a memcmp filter (a market's bet positions), never a whole-program dump.
+ */
+const PM_AMM = PM_AMM_PROGRAM_ID.toBase58();
+const scanAllowed = (c: { method?: string; params?: unknown }) => {
+  if (c.method !== "getProgramAccounts") return true;
+  const [program, opts] = Array.isArray(c.params) ? c.params : [];
+  const filters = (opts as { filters?: { memcmp?: unknown }[] } | undefined)?.filters;
+  return program === PM_AMM && Array.isArray(filters) && filters.some((f) => f?.memcmp);
+};
 
 /** 20 calls with a signed transaction each fit easily; anything bigger is not from the app. */
 const MAX_BODY = 64 * 1024;
@@ -24,14 +38,14 @@ export async function POST(req: Request) {
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return bad("body too large", 413);
   const body = await req.text();
   if (body.length > MAX_BODY) return bad("body too large", 413);
-  let calls: { method?: string }[];
+  let calls: { method?: string; params?: unknown }[];
   try {
     const parsed = JSON.parse(body);
     calls = Array.isArray(parsed) ? parsed : [parsed];
   } catch {
     return bad("bad JSON-RPC body");
   }
-  if (!calls.length || calls.length > 20 || !calls.every((c) => ALLOWED.has(c?.method ?? ""))) return bad("method not allowed", 403);
+  if (!calls.length || calls.length > 20 || !calls.every((c) => ALLOWED.has(c?.method ?? "") && scanAllowed(c))) return bad("method not allowed", 403);
   // The budget is per call, so a batch of 20 costs 20 (one was charged above).
   if (calls.length > 1 && !(await allow(`rpc:${ip}`, 600, 60, calls.length - 1))) return bad("too many requests", 429);
   const res = await fetch(process.env.RPC_URL ?? DEFAULT_RPC, { method: "POST", headers: { "content-type": "application/json" }, body });

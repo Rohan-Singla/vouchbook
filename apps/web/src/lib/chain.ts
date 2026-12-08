@@ -1,7 +1,7 @@
 import { AnchorProvider, Program } from "@anchor-lang/core";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { PmAmmClient } from "@pm-amm/sdk";
-import { DEFAULT_RPC, PM_AMM_PROGRAM_ID, USDC_MINT, takeRegistryIdl, type TakeRegistry } from "@backtake/shared";
+import { PM_AMM_PROGRAM_ID, USDC_MINT, takeRegistryIdl, type TakeRegistry } from "@backtake/shared";
 
 /**
  * Solana JSON-RPC goes through the API's /rpc proxy, which holds the provider key. In the browser
@@ -14,10 +14,6 @@ let conn: Connection | null = null;
 // Confirmations use the public devnet websocket: Alchemy's free tier does not deliver them.
 export const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "wss://api.devnet.solana.com";
 export const connection = () => (conn ??= new Connection(RPC_URL, { commitment: "confirmed", wsEndpoint: WS_URL }));
-
-/** Public devnet RPC, used only for getProgramAccounts scans that free RPC tiers refuse. */
-let scanConn: Connection | null = null;
-export const scanConnection = () => (scanConn ??= new Connection(DEFAULT_RPC, "confirmed"));
 
 /** Anchor needs a wallet even to read; this one can never sign. */
 const readOnlyWallet = {
