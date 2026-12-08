@@ -2,17 +2,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { KINDS, moveText, type CallKind, type LoggedCall } from "@/lib/calls";
 import { adminHeaders } from "@/lib/use-admin";
-import { ago, usdNum, utc } from "@/lib/format";
+import { ago, localInput, shortAddr, usdNum, utc } from "@/lib/format";
 import { useXLogin } from "@/lib/x-login";
 
 type PendingCall = LoggedCall & { loggedBy: string; status: "pending" | "approved" | "rejected" };
-
-const pad = (n: number) => String(n).padStart(2, "0");
-/** A datetime-local value for a unix time, in the viewer's timezone. */
-const toInput = (ts: number) => {
-  const d = new Date(ts * 1000);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
 
 /**
  * Admin: calls people logged from X posts. Read the post, fix the reading if it is off, and say
@@ -87,7 +80,7 @@ function Pending({ c, now, decide }: { c: PendingCall; now: number; decide: (b: 
   const [asset, setAsset] = useState(c.asset);
   const [kind, setKind] = useState(c.kind);
   const [target, setTarget] = useState(String(c.target));
-  const [deadline, setDeadline] = useState(toInput(c.deadlineTs));
+  const [deadline, setDeadline] = useState(localInput(c.deadlineTs));
   const [busy, setBusy] = useState(false);
   const run = async (b: Record<string, unknown>) => {
     setBusy(true);
@@ -102,7 +95,7 @@ function Pending({ c, now, decide }: { c: PendingCall; now: number; decide: (b: 
         <a href={c.url} target="_blank" rel="noreferrer" className="text-paper hover:underline">
           @{c.handle} · posted {ago(c.postedAt, now)} ↗
         </a>
-        <span className="text-paper-3">logged by {c.loggedBy.length > 20 ? `${c.loggedBy.slice(0, 4)}…${c.loggedBy.slice(-4)}` : `@${c.loggedBy}`}</span>
+        <span className="text-paper-3">logged by {c.loggedBy.length > 20 ? shortAddr(c.loggedBy) : `@${c.loggedBy}`}</span>
       </div>
       <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-paper-2">{c.text}</p>
       <div className="num mt-3 flex flex-wrap items-center gap-2 text-sm">

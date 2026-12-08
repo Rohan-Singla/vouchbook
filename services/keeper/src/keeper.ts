@@ -89,14 +89,21 @@ async function tick() {
 
   await house.topUp(out).catch((e) => out(`house top-up failed: ${errMsg(e)}`));
   // Markets where the house still has money to claim back, whether or not the market is finished.
-  const houseOpen = new Set((await pg()`SELECT take_id FROM house_seeds WHERE settled_at IS NULL`).map((r: any) => Number(r.take_id)));
+  const houseOpen = new Map<number, { attempts: number; tried: number }>(
+    (await pg()`SELECT take_id, attempts, extract(epoch FROM tried_at)::bigint AS tried FROM house_seeds WHERE settled_at IS NULL`).map((r: any) => [
+      Number(r.take_id),
+      { attempts: Number(r.attempts), tried: Number(r.tried) },
+    ]),
+  );
 
   const done: number[] = [];
   for (const [i, { account: take }] of takes.entries()) {
     const id = take.id.toNumber();
     const vault = vaults[i];
     const status = variant(take.status);
-    if (vault && houseOpen.has(id) && (await lease(id))) await house.settle(id, take as never, vault, now, (m) => log(id, m)).catch((e) => log(id, `house settle failed: ${errMsg(e)}`));
+    const seeded = houseOpen.get(id);
+    if (vault && seeded && house.settleable(take as never, vault, now) && (await lease(id)))
+      await house.settle(id, take as never, vault, seeded, now, (m) => log(id, m)).catch((e) => log(id, `house settle failed: ${errMsg(e)}`));
     if (!vault || finished(status, vault)) {
       if (vault) done.push(id);
       continue;

@@ -1,13 +1,11 @@
 import { allow, cached, pg } from "@backtake/db";
-import { CALL_KINDS, callProblem, type CallKind, type CallSummary, type LoggedCall } from "@backtake/shared";
+import { CALL_KINDS, CALL_MAX_HORIZON_SECS, callProblem, type CallKind, type CallSummary, type LoggedCall } from "@backtake/shared";
 import { author } from "../lib/author";
 import { draftOf, toCall, unescapeHtml } from "../lib/calls";
 import { coinOf, priceAt } from "../lib/coingecko";
 import { bad, clientIp, query } from "../lib/http";
 import { fetchPost, postId } from "../lib/x";
 
-/** Further out than this is not a call anyone will remember to check. */
-const MAX_HORIZON_SECS = 2 * 365 * 86400;
 /** A creator needs this many scored serious calls before a hit rate is shown or ranked. */
 export const MIN_SCORED = 3;
 
@@ -91,12 +89,15 @@ export async function POST(req: Request) {
   const postedAt = Math.floor(Date.parse(post.createdAt) / 1000);
   const deadline = Math.floor(Number(b.deadlineTs));
   if (!(deadline > postedAt)) return bad("the deadline must be after the post");
-  if (deadline - postedAt > MAX_HORIZON_SECS) return bad("pick a deadline within two years of the post");
+  if (deadline - postedAt > CALL_MAX_HORIZON_SECS) return bad("pick a deadline within two years of the post");
   const asset = (b.asset ?? "").trim().replace(/^\$/, "").toUpperCase();
   if (!/^[A-Z0-9]{2,10}$/.test(asset)) return bad("name the coin by its ticker, like SOL");
   const coin = await coinOf(asset).catch(() => null);
   if (!coin) return bad(`CoinGecko does not know ${asset}, so the call could not be scored`);
+  // Without the price at posting the reading cannot be checked, and a touch call already true then
+  // would score at once: refuse rather than guess.
   const priceThen = await priceAt(coin.id, postedAt).catch(() => null);
+  if (priceThen === null) return bad(`CoinGecko did not return ${asset}'s price when this was posted; try again in a minute`, 503);
   const problem = callProblem(kind, target, priceThen);
   if (problem) return bad(problem);
   const url = `https://x.com/${post.author.handle}/status/${post.id}`;

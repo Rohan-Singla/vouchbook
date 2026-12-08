@@ -11,7 +11,7 @@
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import type { BetVaultAccount } from "@pm-amm/sdk";
 import { pg } from "@backtake/db";
-import { HOUSE_WALLET, USDC_MINT, comparatorFromChain, sourceFromChain, type Price } from "@backtake/shared";
+import { USDC_MINT, comparatorFromChain, sourceFromChain, type Price } from "@backtake/shared";
 import { connection, loadKeypair, pmAmm } from "./env";
 import { poolInfo } from "./price-source";
 import { priceFromChain, variant } from "./registry";
@@ -27,7 +27,13 @@ const SEED_BEFORE_END_SECS = 30;
 const LOW_USDC = 100;
 const TOP_UP_EVERY_MS = 10 * 60_000;
 /** Give up claiming after this many failures; the error stays on the row for a person to look at. */
-const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = 30;
+/**
+ * Wait this long after a send before trying again: a send that threw may still land (confirmations
+ * time out on devnet), and the chain is only read once it has had time to. With MAX_ATTEMPTS this
+ * keeps a claim retrying for about two and a half hours.
+ */
+const RETRY_SECS = 300;
 const FAUCET_URL = "https://pm-amm-devnet.vercel.app/api/faucet";
 
 const house = ENABLED ? loadKeypair("house") : null;
@@ -74,80 +80,81 @@ export function chanceOfYes(kind: { source: string; comparator: string }, spot: 
   return Math.min(0.95, Math.max(0.05, p));
 }
 
-/** How long a failed seed waits for the indexer before its orders are looked for. */
-const SEED_RECHECK_SECS = 180;
-
 /**
  * Seeds a listed market's pre-market once. Called from the keeper's open step, under its lease, so
- * only one keeper acts on a market; the row is written first so a retry or a second keeper never
- * seeds twice. A send that throws can still have landed (a confirmation timeout), so the row stays:
- * once the indexer has had time, a seed that shows no house order is retried, and one that shows
- * any is kept so settle() claims it back.
+ * only one keeper acts on a market; the row is written first so a second keeper never seeds too. A
+ * send that throws can still land, so a retry waits RETRY_SECS, reads the house's bet position on
+ * chain, and places only the side that is missing.
  */
 export async function seed(id: number, take: Take, vault: BetVaultAccount, now: number, log: (msg: string) => void) {
-  if (!amm || vault.launched || now > take.commitEndTs.toNumber() - SEED_BEFORE_END_SECS) return;
+  if (!amm || !house || vault.launched || now > take.commitEndTs.toNumber() - SEED_BEFORE_END_SECS) return;
   const [hidden] = await pg()`SELECT 1 FROM hidden_markets WHERE take_id = ${id}`;
   if (hidden) return;
-  const [done] = await pg()`SELECT sig, extract(epoch FROM created_at)::bigint AS at FROM house_seeds WHERE take_id = ${id}`;
-  if (done) {
-    if (done.sig !== null || now - Number(done.at) < SEED_RECHECK_SECS) return;
-    const [pos] = await pg()`SELECT premarket_yes + premarket_no AS staked FROM positions WHERE take_id = ${id} AND wallet = ${HOUSE_WALLET}`;
-    if (pos && Number(pos.staked) > 0) {
-      await pg()`UPDATE house_seeds SET sig = 'landed without confirmation' WHERE take_id = ${id}`;
-      return;
-    }
-    await pg()`DELETE FROM house_seeds WHERE take_id = ${id} AND sig IS NULL`;
+
+  const [row] = await pg()`SELECT sig, yes_usdc, no_usdc, extract(epoch FROM tried_at)::bigint AS tried FROM house_seeds WHERE take_id = ${id}`;
+  let yes: number;
+  let no: number;
+  let p: number | null = null;
+  if (row) {
+    if (row.sig !== null || now - Number(row.tried) < RETRY_SECS) return;
+    const claimed = await pg()`UPDATE house_seeds SET tried_at = now() WHERE take_id = ${id} AND sig IS NULL
+      AND tried_at <= now() - make_interval(secs => ${RETRY_SECS}) RETURNING 1`;
+    if (!claimed.length) return;
+    yes = Number(row.yes_usdc);
+    no = Number(row.no_usdc);
+  } else {
+    const source = sourceFromChain(take.priceSource);
+    const { comparator, upper } = comparatorFromChain(take.comparator);
+    let spot = 0;
+    if (source.startsWith("coingecko-onchain")) spot = (await poolInfo(take.network, take.pool)).priceUsd;
+    const line = num(priceFromChain(take.threshold as never));
+    p = spot > 0 ? chanceOfYes({ source, comparator }, spot, line, upper ? num(upper) : null, take.deadlineTs.toNumber() - now) : 0.5;
+    const total = Math.min(MAX, Math.max(SEED, vault.minTotal.toNumber() / 1e6));
+    yes = Math.max(1, Math.round(total * p * 100) / 100);
+    no = Math.max(1, Math.round(total * (1 - p) * 100) / 100);
+    const claimed = await pg()`INSERT INTO house_seeds (take_id, yes_usdc, no_usdc, p_yes) VALUES (${id}, ${yes}, ${no}, ${p})
+      ON CONFLICT DO NOTHING RETURNING take_id`;
+    if (!claimed.length) return;
   }
-
-  const source = sourceFromChain(take.priceSource);
-  const { comparator, upper } = comparatorFromChain(take.comparator);
-  let spot = 0;
-  if (source.startsWith("coingecko-onchain")) spot = (await poolInfo(take.network, take.pool)).priceUsd;
-  const line = num(priceFromChain(take.threshold as never));
-  const p = spot > 0 ? chanceOfYes({ source, comparator }, spot, line, upper ? num(upper) : null, take.deadlineTs.toNumber() - now) : 0.5;
-
-  const total = Math.min(MAX, Math.max(SEED, vault.minTotal.toNumber() / 1e6));
-  const yes = Math.max(1, Math.round(total * p * 100) / 100);
-  const no = Math.max(1, Math.round(total * (1 - p) * 100) / 100);
-  const claimed = await pg()`INSERT INTO house_seeds (take_id, yes_usdc, no_usdc, p_yes) VALUES (${id}, ${yes}, ${no}, ${p})
-    ON CONFLICT DO NOTHING RETURNING take_id`;
-  if (!claimed.length) return;
   try {
-    const a = await amm.send.betCommit(take.betVault, "yes", yes);
-    const b = await amm.send.betCommit(take.betVault, "no", no);
-    await pg()`UPDATE house_seeds SET sig = ${`${a},${b}`} WHERE take_id = ${id}`;
-    log(`house seeded ${yes} Yes / ${no} No (estimate ${(p * 100).toFixed(0)}% Yes)`);
+    // The chain, not the indexer, says what already landed: the indexer can lag.
+    const pos = row ? await amm.fetchBetPosition(take.betVault, house.publicKey) : null;
+    const sigs: string[] = [];
+    if (!(pos && pos.yesAmount.toNumber() > 0)) sigs.push(await amm.send.betCommit(take.betVault, "yes", yes));
+    if (!(pos && pos.noAmount.toNumber() > 0)) sigs.push(await amm.send.betCommit(take.betVault, "no", no));
+    await pg()`UPDATE house_seeds SET sig = ${sigs.join(",") || "placed earlier"}, error = NULL WHERE take_id = ${id}`;
+    log(`house seeded ${yes} Yes / ${no} No${p === null ? " (retry)" : ` (estimate ${(p * 100).toFixed(0)}% Yes)`}`);
   } catch (e) {
-    // Kept with the reason: the check at the top decides later whether anything landed.
     await pg()`UPDATE house_seeds SET error = ${String((e as Error)?.message ?? e).slice(0, 300)} WHERE take_id = ${id}`;
     throw e;
   }
+}
+
+/** True once the market is over and the house has something to claim or be refunded. */
+export function settleable(take: Take, vault: BetVaultAccount, now: number) {
+  const status = variant(take.status);
+  return (status === "resolved" && vault.settled) || (status === "void" && vault.voided) || ((status === "refunded" || status === "cancelled") && now >= take.commitEndTs.toNumber());
 }
 
 /**
  * Claims the house's money back from markets that have ended: winnings or a pro-rata refund once
  * the vault is settled or voided, the full order once a refunded or cancelled pre-market is over.
  */
-export async function settle(id: number, take: Take, vault: BetVaultAccount, now: number, log: (msg: string) => void) {
-  if (!amm) return;
-  // A row whose send threw may still have an order in the vault; one with nothing to claim closes
-  // after MAX_ATTEMPTS.
-  const [row] = await pg()`SELECT attempts FROM house_seeds WHERE take_id = ${id} AND settled_at IS NULL`;
-  if (!row) return;
+export async function settle(id: number, take: Take, vault: BetVaultAccount, row: { attempts: number; tried: number }, now: number, log: (msg: string) => void) {
+  if (!amm || !settleable(take, vault, now)) return;
+  if (row.attempts > 0 && now - row.tried < RETRY_SECS) return;
   const status = variant(take.status);
-  let send: (() => Promise<string>) | null = null;
-  if ((status === "resolved" && vault.settled) || (status === "void" && vault.voided)) send = () => amm.send.claimBet(take.betVault);
-  else if ((status === "refunded" || status === "cancelled") && now >= take.commitEndTs.toNumber()) send = () => amm.send.refundBet(take.betVault);
-  if (!send) return;
+  const send = status === "resolved" || status === "void" ? () => amm.send.claimBet(take.betVault) : () => amm.send.refundBet(take.betVault);
   try {
     const sig = await send();
     await pg()`UPDATE house_seeds SET settled_at = now(), error = NULL WHERE take_id = ${id}`;
     log(`house claimed back: ${sig}`);
   } catch (e) {
     const msg = String((e as Error)?.message ?? e).split("\n")[0].slice(0, 300);
-    const attempts = Number(row.attempts) + 1;
-    // A losing side has nothing to claim; after a few tries the row is closed with the reason kept.
-    await pg()`UPDATE house_seeds SET attempts = ${attempts}, error = ${msg},
+    const attempts = row.attempts + 1;
+    // A losing side, or a seed that never landed, has nothing to claim; after MAX_ATTEMPTS spaced
+    // RETRY_SECS apart the row is closed with the reason kept.
+    await pg()`UPDATE house_seeds SET attempts = ${attempts}, error = ${msg}, tried_at = now(),
       settled_at = CASE WHEN ${attempts} >= ${MAX_ATTEMPTS} THEN now() ELSE NULL END WHERE take_id = ${id}`;
     log(`house claim failed (${attempts}/${MAX_ATTEMPTS}): ${msg}`);
   }

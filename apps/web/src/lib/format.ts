@@ -101,3 +101,10 @@ export const signed = (n: number) => `${n >= 0 ? "+" : "-"}${Math.abs(n).toLocal
 
 /** A post as a one-line quote: no t.co links, no line breaks. */
 export const cleanQuote = (s: string) => s.replace(/https?:\/\/t\.co\/\S+/g, "").replace(/\s+/g, " ").trim();
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+/** A datetime-local input value ("2026-12-06T18:00") for a unix time, in the viewer's timezone. */
+export function localInput(ts: number): string {
+  const d = new Date(ts * 1000);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}

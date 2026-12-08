@@ -32,6 +32,9 @@ export interface CallSummary {
   worst: number | null;
 }
 
+/** A deadline further than this from the post is not a call anyone will remember to check. */
+export const CALL_MAX_HORIZON_SECS = 2 * 365 * 86400;
+
 /** Further than this from the price at posting, a "price" is a market cap, a typo or another coin. */
 export const CALL_MIN_RATIO = 0.05;
 export const CALL_MAX_RATIO = 50;

@@ -3,7 +3,7 @@ import { Info } from "@/components/info";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ShareLink } from "./share-link";
-import { fullTime, shortTime, usdNum } from "@/lib/format";
+import { fullTime, localInput, shortTime, usdNum } from "@/lib/format";
 import { useWallet } from "@/lib/wallet";
 import { submissionQuestion } from "@/lib/submission-text";
 import { byteLength, DEFAULT_MIN_TOTAL, fitBytes, KIND_LABEL, MAX_QUOTE_BYTES, MIN_TOTALS, type MarketKind } from "@backtake/shared";
@@ -84,13 +84,6 @@ const TYPES: { kind: FormKind; label: string; hint: string; sides: [string, stri
 const chainKind = (k: FormKind): MarketKind => (k === "updown" ? "above" : k);
 const pooled = (k: FormKind) => k !== "outperform" && k !== "fear-greed";
 
-/** A local datetime-input value ("2026-12-06T18:00") for a unix time, in the viewer's timezone. */
-const toInput = (ts: number) => {
-  const d = new Date(ts * 1000);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-};
-
 export function SubmitForm() {
   const { publicKey, status: walletStatus } = useWallet();
   const x = useXLogin();
@@ -108,7 +101,7 @@ export function SubmitForm() {
     if (a && Number(a) > 0) setAbove(a);
     if (q.get("side") === "no") setSide("no");
     const d = Number(q.get("deadline"));
-    if (d > Date.now() / 1000) setDeadline(toInput(d));
+    if (d > Date.now() / 1000) setDeadline(localInput(d));
     setAssetQuery((q.get("asset") ?? "").slice(0, 16));
   }, []);
   const [post, setPost] = useState<Post | null>(null);
@@ -137,7 +130,7 @@ export function SubmitForm() {
 
   const [side, setSide] = useState<"yes" | "no">("yes");
   const [above, setAbove] = useState("");
-  const [deadline, setDeadline] = useState(() => toInput(Math.ceil((Date.now() / 1000 + 2 * 86400) / 3600) * 3600));
+  const [deadline, setDeadline] = useState(() => localInput(Math.ceil((Date.now() / 1000 + 2 * 86400) / 3600) * 3600));
   const [challengeMins, setChallengeMins] = useState(360);
   const [windowMins, setWindowMins] = useState(5);
   const [minTotal, setMinTotal] = useState<number>(DEFAULT_MIN_TOTAL);
@@ -426,7 +419,7 @@ export function SubmitForm() {
                         type="button"
                         title={`Fast market: deadline ${h} hours from now, 10-minute pre-market`}
                         onClick={() => {
-                          setDeadline(toInput(Math.ceil((Date.now() / 1000 + h * 3600) / 300) * 300));
+                          setDeadline(localInput(Math.ceil((Date.now() / 1000 + h * 3600) / 300) * 300));
                           setChallengeMins(10);
                           setMinTotal(MIN_TOTALS[0]);
                         }}

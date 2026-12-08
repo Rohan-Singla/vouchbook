@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { callProblem } from "@backtake/shared";
 import { KINDS, moveText, type CallKind } from "@/lib/calls";
 import { useCommentAuth } from "@/lib/comment-auth";
-import { fullTime, usdNum } from "@/lib/format";
+import { fullTime, localInput, usdNum } from "@/lib/format";
 import { useXLogin } from "@/lib/x-login";
 import { useConnectWallet } from "./connect-wallet";
 import { Info } from "./info";
@@ -16,12 +16,6 @@ interface Draft {
 }
 
 const DAY = 86400;
-const pad = (n: number) => String(n).padStart(2, "0");
-/** A datetime-local value for a unix time, in the viewer's timezone. */
-const toInput = (ts: number) => {
-  const d = new Date(ts * 1000);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
 const endOfYear = (ts: number) => Date.UTC(new Date(ts * 1000).getUTCFullYear(), 11, 31, 23, 59) / 1000;
 
 /**
@@ -68,7 +62,7 @@ export function LogCall() {
         setAsset(got.draft.asset ?? "");
         setKind(got.draft.kind ?? "hit-high");
         setTarget(got.draft.target ? String(got.draft.target) : "");
-        setDeadline(got.draft.deadlineTs ? toInput(got.draft.deadlineTs) : "");
+        setDeadline(got.draft.deadlineTs ? localInput(got.draft.deadlineTs) : "");
       })
       .catch(() => live && setError("could not reach Vouchbook; try again"))
       .finally(() => live && setLoading(false));
@@ -234,7 +228,7 @@ export function LogCall() {
                       ["End of year", endOfYear(postedAt)],
                     ] as const
                   ).map(([label, ts]) => (
-                    <button key={label} type="button" onClick={() => setDeadline(toInput(ts))} className="rounded-full border border-rule px-3 py-1 text-xs text-paper-2 hover:border-paper-3">
+                    <button key={label} type="button" onClick={() => setDeadline(localInput(ts))} className="rounded-full border border-rule px-3 py-1 text-xs text-paper-2 hover:border-paper-3">
                       {label}
                     </button>
                   ))}

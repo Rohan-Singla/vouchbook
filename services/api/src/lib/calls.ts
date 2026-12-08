@@ -91,7 +91,8 @@ export async function scoreOne(c: { coin_id: string; kind: CallKind; target: num
   if (c.kind === "hit-high" || c.kind === "hit-low") {
     // Only candles wholly after the post count, so a high from before it cannot score the call (the
     // first partial hour is given up for that).
-    const end = Math.min(now, c.deadline_ts);
+    // Up to the last whole hour: no later candle has closed, and a steady `to` keeps the cache key.
+    const end = Math.min(Math.floor(now / 3600) * 3600, c.deadline_ts);
     const price = end > c.posted_at ? await touched(c.coin_id, c.kind === "hit-high", c.target, c.posted_at, end) : null;
     if (price !== null) return { result: "hit" as const, price };
     if (now < c.deadline_ts + SETTLE_SECS) return null;

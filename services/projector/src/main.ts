@@ -8,7 +8,7 @@
  * with no events (new ones, ones the keeper resolved) are current too.
  */
 import { kafka, pg } from "@backtake/db";
-import { CHAIN_EVENTS_TOPIC, type ChainEvent } from "@backtake/shared";
+import { CHAIN_EVENTS_TOPIC, HOUSE_WALLET, type ChainEvent } from "@backtake/shared";
 import { knownMarkets, refreshMarkets } from "./markets";
 import { notify } from "./notify";
 
@@ -86,7 +86,8 @@ async function apply(e: ChainEvent): Promise<boolean> {
     }
 
     // Volume counts every mUSDC that changed hands for a side: pre-market orders, buys and sells.
-    if (e.kind === "order" || e.kind === "buy" || e.kind === "sell") {
+    // The house's seed is liquidity, not trading, and is left out.
+    if ((e.kind === "order" || e.kind === "buy" || e.kind === "sell") && e.wallet !== HOUSE_WALLET) {
       const hit = await tx`UPDATE markets SET volume_usdc = volume_usdc + ${e.usdc / 1e6}, trades = trades + 1 WHERE take_id = ${e.takeId} RETURNING 1`;
       // No row yet (the chain read for a new market lagged): roll back, so the event is retried
       // rather than marked applied with its volume lost.

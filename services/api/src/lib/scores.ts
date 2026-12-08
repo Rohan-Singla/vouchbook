@@ -143,7 +143,7 @@ async function computeResults() {
     out.push({ m, wallet: f.wallet, side: sideOf(back, fade), spent: spent / 1e6, net: (got - spent) / 1e6 });
   }
   // The house's pre-market seed per market (micro mUSDC): liquidity, not the crowd, so creator
-  // volume and confidence leave it out.
+  // confidence leaves it out (the projector already leaves it out of volume).
   const house = new Map<string, { yes: number; no: number }>();
   for (const m of markets) {
     const h = pos.get(`${m.take_id}:${HOUSE_WALLET}`);
@@ -165,7 +165,7 @@ export const creatorScores = () =>
       };
       s.calls += 1;
       const h = house.get(m.take_id);
-      s.volume += Number(m.volume_usdc) - (h ? (h.yes + h.no) / 1e6 : 0);
+      s.volume += Number(m.volume_usdc);
       s.lastCallAt = Math.max(s.lastCallAt, Number(m.created));
       if (OPEN.has(m.status)) s.open += 1;
       const outcome = outcomeOf(m);
