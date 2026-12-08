@@ -233,7 +233,9 @@ Bun replaces pnpm as package manager, workspace tool, script runner and test run
 (`bun install`, `bun run`, `bun test`). `pnpm-lock.yaml` is replaced by `bun.lock`.
 
 Local: `docker compose -f infra/docker-compose.yml up -d` under OrbStack, then
-`bun run dev` starts web, api, indexer, projector and keeper.
+`bun run dev` starts web, api, indexer and projector. The keeper is separate (`bun run dev:keeper`)
+because it sends transactions: run it locally only when no deployed keeper is acting on the same
+markets.
 
 ## 8. Scaling limits that are not ours to fix
 

@@ -260,7 +260,8 @@ live site's data down for everyone, so only do it when nobody is using it.
 ```bash
 bun run infra:up      # Postgres, ClickHouse, Valkey, Redpanda in OrbStack
 bun run migrate       # safe to re-run
-bun run dev           # api :4000, indexer, projector, keeper, web :3000
+bun run dev           # api :4000, indexer, projector, web :3000
+bun run dev:keeper    # the keeper, only if no deployed keeper is running
 ```
 
 Check it is up:

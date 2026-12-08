@@ -70,7 +70,8 @@ Needs Bun 1.3+ and Docker.
 bun install
 bun run infra:up       # Postgres, ClickHouse, Valkey, Redpanda
 bun run migrate
-bun run dev            # api, indexer, projector, keeper and web
+bun run dev            # api, indexer, projector and web
+bun run dev:keeper     # only when no other keeper (the VM's) is running: it acts on chain
 bun run docs           # product docs on :3001 (optional)
 ```
 

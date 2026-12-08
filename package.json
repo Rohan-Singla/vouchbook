@@ -12,7 +12,8 @@
     "projector": "bun --filter @backtake/projector start",
     "api": "bun --filter @backtake/api start",
     "migrate": "bun --filter @backtake/db migrate",
-    "dev": "bun run --filter '@backtake/api' --filter '@backtake/indexer' --filter '@backtake/projector' --filter '@backtake/keeper' --filter '@backtake/web' --elide-lines 0 dev"
+    "dev": "bun run --filter '@backtake/api' --filter '@backtake/indexer' --filter '@backtake/projector' --filter '@backtake/web' --elide-lines 0 dev",
+    "dev:keeper": "bun --filter @backtake/keeper dev"
   },
   "workspaces": [
     "apps/*",
