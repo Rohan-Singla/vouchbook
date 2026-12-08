@@ -1,3 +1,5 @@
+import { PublicKey } from "@solana/web3.js";
+
 /** Small helpers for plain Web Request handlers. */
 export const query = (req: Request) => new URL(req.url).searchParams;
 
@@ -24,3 +26,12 @@ export const clientIp = (req: Request): string => req.headers.get(IP_HEADER) ?? 
 
 /** The keeper and local tools on this machine: exempt from rate limits and the admin lockout. */
 export const isLoopback = (ip: string) => ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
+
+/** `s` as a canonical base58 wallet address, or null when it is not one. */
+export function walletAddress(s: unknown): string | null {
+  try {
+    return new PublicKey(String(s ?? "")).toBase58();
+  } catch {
+    return null;
+  }
+}

@@ -19,14 +19,17 @@ export interface NewNote {
  * to the `notify:<wallet>` WebSocket topic). A failed announce is fine: the bell refetches on load.
  */
 export async function addNotes(notes: NewNote[]) {
-  const fresh = new Set<string>();
-  for (const n of notes) {
-    const rows = await pg()`INSERT INTO notifications (wallet, kind, title, body, url, actor, take_id, event_id)
-      VALUES (${n.wallet}, ${n.kind}, ${n.title}, ${n.body}, ${n.url}, ${n.actor ?? null}, ${n.takeId ?? null}, ${n.eventId ?? null})
-      ON CONFLICT DO NOTHING RETURNING id`;
-    if (rows.length) fresh.add(n.wallet);
-  }
-  for (const wallet of fresh) await withDeadline(redis().publish(MARKETS_CHANNEL, JSON.stringify({ notify: wallet })), 1000).catch(() => {});
+  // In parallel: a market resolving writes one note per holder, and the pool spreads them out.
+  const written = await Promise.all(
+    notes.map(async (n) => {
+      const rows = await pg()`INSERT INTO notifications (wallet, kind, title, body, url, actor, take_id, event_id)
+        VALUES (${n.wallet}, ${n.kind}, ${n.title}, ${n.body}, ${n.url}, ${n.actor ?? null}, ${n.takeId ?? null}, ${n.eventId ?? null})
+        ON CONFLICT DO NOTHING RETURNING id`;
+      return rows.length ? n.wallet : null;
+    }),
+  );
+  const fresh = new Set(written.filter((w): w is string => w !== null));
+  await Promise.all([...fresh].map((wallet) => withDeadline(redis().publish(MARKETS_CHANNEL, JSON.stringify({ notify: wallet })), 1000).catch(() => {})));
 }
 
 export const money = (micro: number) => `${(micro / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 })} mUSDC`;

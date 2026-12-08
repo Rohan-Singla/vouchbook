@@ -1,6 +1,5 @@
-import { PublicKey } from "@solana/web3.js";
 import { cached, chQuery, pg } from "@backtake/db";
-import { bad, query } from "../lib/http";
+import { bad, query, walletAddress } from "../lib/http";
 import { traderScores, walletResults } from "../lib/scores";
 
 export interface TraderTrade {
@@ -14,13 +13,8 @@ export interface TraderTrade {
   shares: number;
 }
 
-const isWallet = (s: string) => {
-  try {
-    return new PublicKey(s).toBase58() === s;
-  } catch {
-    return false;
-  }
-};
+/** A canonical wallet address (as opposed to an X handle). */
+const isWallet = (s: string) => walletAddress(s) === s;
 
 /**
  * Public: one trader's profile. ?id= is a wallet address, or an X handle (with or without @) that
@@ -30,7 +24,7 @@ const isWallet = (s: string) => {
 export async function GET(req: Request) {
   const id = (query(req).get("id") ?? "").trim().replace(/^@/, "");
   if (!id || id.length > 64) return bad("missing trader");
-  const profile = await cached(`api:trader:${id.toLowerCase()}`, 5, async () => {
+  const profile = await cached(`api:trader:${isWallet(id) ? id : id.toLowerCase()}`, 5, async () => {
     let wallets: string[];
     let name: { handle: string; avatar: string | null } | null = null;
     if (isWallet(id)) {

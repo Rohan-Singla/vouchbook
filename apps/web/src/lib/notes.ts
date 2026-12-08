@@ -1,8 +1,8 @@
 /** Window event the wallet fires when test mUSDC lands; the bell turns it into a notification. */
 export const RECEIVED_EVENT = "vouchbook:received";
 
-export function announceReceived(usdc: number) {
-  if (typeof window !== "undefined" && usdc >= 1) window.dispatchEvent(new CustomEvent(RECEIVED_EVENT, { detail: { usdc } }));
+export function announceReceived(wallet: string, usdc: number) {
+  if (typeof window !== "undefined" && usdc >= 1) window.dispatchEvent(new CustomEvent(RECEIVED_EVENT, { detail: { wallet, usdc } }));
 }
 
 /**

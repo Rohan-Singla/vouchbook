@@ -163,7 +163,7 @@ function Inner({ children }: { children: ReactNode }) {
       .then(({ balances, fund, received }) => {
         if (cancelled) return;
         setBalances(balances);
-        announceReceived(received);
+        announceReceived(keyStr, received);
         const empty = balances.sol < LOW.sol || balances.usdc < LOW.usdc;
         setAccount({ status: "ready", error: fund && !fund.funded && empty ? fund.reason : null });
       })
@@ -192,7 +192,7 @@ function Inner({ children }: { children: ReactNode }) {
     const b = await getBalances(connection, publicKey).catch(() => mid);
     if (b && currentKey.current === keyStr) {
       setBalances(b);
-      if (start) announceReceived(b.usdc - start.usdc);
+      if (start && keyStr) announceReceived(keyStr, b.usdc - start.usdc);
       // A manual top-up that worked clears an earlier "could not fund" state.
       if (b.sol >= LOW.sol && b.usdc >= LOW.usdc) setAccount({ status: "ready", error: null });
     }

@@ -1,14 +1,5 @@
-import { PublicKey } from "@solana/web3.js";
 import { allow, pg } from "@backtake/db";
-import { bad, clientIp, query } from "../lib/http";
-
-const address = (s: unknown) => {
-  try {
-    return new PublicKey(String(s ?? "")).toBase58();
-  } catch {
-    return null;
-  }
-};
+import { bad, clientIp, query, walletAddress as address } from "../lib/http";
 
 /** ?follower=<wallet>: the traders that wallet follows, { following: string[] }. */
 export async function GET(req: Request) {

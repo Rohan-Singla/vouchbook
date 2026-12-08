@@ -1,18 +1,9 @@
-import { PublicKey } from "@solana/web3.js";
 import { addNotes, allow, chQuery, pg, tailNotes } from "@backtake/db";
 import type { Note } from "@backtake/shared";
-import { bad, clientIp, query } from "../lib/http";
+import { bad, clientIp, query, walletAddress as address } from "../lib/http";
 
 /** How many notifications the bell shows. */
 const LIMIT = 40;
-
-const address = (s: unknown) => {
-  try {
-    return new PublicKey(String(s ?? "")).toBase58();
-  } catch {
-    return null;
-  }
-};
 
 /** A wallet's latest notifications and how many are unread: { items: Note[], unread }. */
 export async function GET(req: Request) {
@@ -44,7 +35,8 @@ async function noteTail(sig: string, wallet: string, tailed: string) {
       { sig, wallet },
     );
     if (e) {
-      const [m] = await pg()`SELECT creator_handle, asset FROM markets WHERE take_id = ${e.take_id}`;
+      const [m] = await pg()`SELECT creator_handle, asset FROM markets WHERE take_id = ${e.take_id}
+        AND take_id NOT IN (SELECT take_id FROM hidden_markets)`;
       if (!m) return;
       const ev = { id: e.id, takeId: Number(e.take_id), usdc: Number(e.usdc), wallet };
       return addNotes(await tailNotes(ev, tailed, `@${m.creator_handle}'s ${m.asset} call`, e.action === "fade" ? "faded" : "backed"));

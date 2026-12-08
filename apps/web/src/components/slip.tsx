@@ -47,6 +47,8 @@ export function Slip({
   // The first trade in a browser needs the Terms ticked; after that the checkbox is gone.
   const terms = useTerms();
   const [agreed, setAgreed] = useState(false);
+  // Only the first trade placed from a Tail link is a tail; later trades in this slip are the user's own.
+  const [tailing, setTailing] = useState(tailOf ?? null);
 
   const amt = Number(amount);
   const valid = Number.isFinite(amt) && amt >= 1 && (wallet.balances?.usdc ?? 0) >= amt;
@@ -54,7 +56,7 @@ export function Slip({
   const odds = backOdds(take);
   const [format] = useOddsFormat();
 
-  const run = async (label: string, fn: () => Promise<string>, share?: string) => {
+  const run = async (label: string, fn: () => Promise<string>, share?: string, trade = false) => {
     setBusy(true);
     setResult(null);
     let sig: string;
@@ -80,7 +82,10 @@ export function Slip({
     // The transaction landed. A failed refresh must not turn that into an error and invite a retry.
     setResult({ ok: true, msg: label, sig, share });
     const me = wallet.publicKey?.toBase58();
-    if (tailOf && me && tailOf !== me) recordTail(me, sig, tailOf);
+    if (trade && tailing && me && tailing !== me) {
+      recordTail(me, sig, tailing);
+      setTailing(null);
+    }
     setBusy(false);
     await Promise.allSettled([wallet.refresh(), refreshPos()]);
     onDone();
@@ -127,9 +132,9 @@ export function Slip({
         <OddsBar back={odds} />
       </div>
 
-      {tailOf && (take.phase === "challenge" || take.phase === "live") && (
+      {tailing && (take.phase === "challenge" || take.phase === "live") && (
         <p className="mt-4 rounded-[3px] border border-rule bg-ink-3 px-3 py-2 text-xs text-paper-2">
-          Tailing <TraderLabel wallet={tailOf} avatar={false} />: {initialAction === "back" ? "Back" : "Fade"} {initialAmount} mUSDC. Change the side or size
+          Tailing <TraderLabel wallet={tailing} avatar={false} />: {initialAction === "back" ? "Back" : "Fade"} {initialAmount} mUSDC. Change the side or size
           before you place it.
         </p>
       )}
@@ -201,8 +206,8 @@ export function Slip({
               onClick={() => {
                 if (!terms.accepted) terms.accept();
                 return take.phase === "challenge"
-                  ? run(`Placed ${amt} on ${action}`, () => client!.send.betCommit(take.betVault, side, amt), tradeText(take, action, amt))
-                  : run(`Bought ${action}`, () => client!.send.swap(take.vault.market, quote!.dir, quote!.raw, minOutput(quote!.q)), tradeText(take, action, amt));
+                  ? run(`Placed ${amt} on ${action}`, () => client!.send.betCommit(take.betVault, side, amt), tradeText(take, action, amt), true)
+                  : run(`Bought ${action}`, () => client!.send.swap(take.vault.market, quote!.dir, quote!.raw, minOutput(quote!.q)), tradeText(take, action, amt), true);
               }}
               className={`mt-5 w-full rounded-[2px] py-3 text-sm font-semibold transition-opacity duration-150 disabled:opacity-40 ${
                 action === "back" ? "bg-back text-on-accent" : "bg-fade text-on-accent"

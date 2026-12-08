@@ -55,6 +55,7 @@ export function AdminRadar({ now }: { now: number }) {
       method: "POST",
       headers: { "content-type": "application/json", ...(await adminHeaders(x)) },
       body: JSON.stringify(body),
+      keepalive: true,
     });
     const out = await res.json().catch(() => ({}));
     if (!res.ok) setNote(out.error ?? `HTTP ${res.status}`);
@@ -102,7 +103,13 @@ export function AdminRadar({ now }: { now: number }) {
                   <div className="mt-3 flex gap-2">
                     <a
                       href={createHref(c)}
-                      onClick={() => post({ action: "used", postId: c.postId })}
+                      onClick={async (e) => {
+                        // Marked used before leaving: a request started on the way out is cancelled with the page.
+                        if (e.metaKey || e.ctrlKey || e.shiftKey) return void post({ action: "used", postId: c.postId });
+                        e.preventDefault();
+                        await post({ action: "used", postId: c.postId }).catch(() => {});
+                        window.location.assign(createHref(c));
+                      }}
                       className="rounded-[3px] bg-paper px-3 py-1.5 text-xs font-semibold text-ink"
                     >
                       Make it a market

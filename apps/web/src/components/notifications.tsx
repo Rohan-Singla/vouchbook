@@ -67,7 +67,10 @@ export function Notifications() {
   current.current = me;
   const ref = useRef<HTMLDivElement>(null);
 
-  // Unread notes that exist only in this tab (funding), added to the server's count.
+  // Notes that exist only in this tab (funding), per wallet. Funding lands while the wallet is still
+  // setting up, before this component has a wallet to show, so they are kept here and shown once
+  // that wallet is ready rather than dropped by the reset below.
+  const local = useRef(new Map<string, Note[]>());
   const localUnread = useRef(0);
   const toast = useCallback((n: Note) => setToasts((t) => [n, ...t].slice(0, MAX_TOASTS)), []);
 
@@ -78,7 +81,8 @@ export function Notifications() {
     const body = (await res.json()) as { items: Note[]; unread: number };
     if (current.current !== me) return;
     if (known.current) for (const n of body.items) if (!n.read && !known.current.has(n.id)) toast(n);
-    known.current = new Set(body.items.map((n) => n.id));
+    // Added to, never replaced: a slower, older response must not forget an id and toast it again.
+    known.current = new Set([...(known.current ?? []), ...body.items.map((n) => n.id)]);
     // Local notes (negative ids, from this tab) stay on top until the page reloads.
     setItems((prev) => [...prev.filter((n) => n.id < 0), ...body.items]);
     setUnread(body.unread + localUnread.current);
@@ -87,8 +91,10 @@ export function Notifications() {
   // Funding is announced by the browser itself: the faucet is not one of our chain events.
   useEffect(() => {
     const on = (e: Event) => {
-      const usdc = (e as CustomEvent<{ usdc: number }>).detail.usdc;
+      const { wallet, usdc } = (e as CustomEvent<{ wallet: string; usdc: number }>).detail;
       const n: Note = { id: -Date.now(), kind: "received", title: `+${musdc(usdc)}`, body: "Test mUSDC from the faucet landed in your wallet.", url: "/markets", actor: null, takeId: null, ts: Math.floor(Date.now() / 1000), read: false };
+      local.current.set(wallet, [n, ...(local.current.get(wallet) ?? [])]);
+      if (current.current !== wallet) return;
       localUnread.current += 1;
       setItems((prev) => [n, ...prev]);
       setUnread((u) => u + 1);
@@ -100,10 +106,13 @@ export function Notifications() {
 
   useEffect(() => {
     known.current = null;
-    localUnread.current = 0;
-    setItems([]);
-    setUnread(0);
-    setToasts([]);
+    const mine = (me && local.current.get(me)) || [];
+    localUnread.current = mine.filter((n) => !n.read).length;
+    setItems(mine);
+    setUnread(localUnread.current);
+    // Funding that landed moments ago, while the wallet was being set up, still gets its toast.
+    const recent = Math.floor(Date.now() / 1000) - TOAST_MS / 1000;
+    setToasts(mine.filter((n) => !n.read && n.ts >= recent).slice(0, MAX_TOASTS));
     load();
   }, [load]);
 
@@ -136,6 +145,7 @@ export function Notifications() {
     setUnread(0);
     localUnread.current = 0;
     setItems((all) => all.map((n) => ({ ...n, read: true })));
+    local.current.set(me, (local.current.get(me) ?? []).map((n) => ({ ...n, read: true })));
     fetch("/api/notifications", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: me, read: true }) }).catch(() => {});
   };
 

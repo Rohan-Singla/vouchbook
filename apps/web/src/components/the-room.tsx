@@ -16,19 +16,37 @@ interface Seat {
 }
 
 /**
- * Who is on each side, by what they put in (pre-market orders and live buys), biggest first. The
+ * Who is on each side, by what they still have in (pre-market orders and live shares at cost), biggest first. The
  * point of a market on someone's call is the crowd around it: this puts the crowd next to the call.
  */
 export function TheRoom({ take, activity }: { take: Take; activity: Activity[] | null }) {
   const me = useWallet().publicKey?.toBase58() ?? null;
   const sides = useMemo(() => {
-    const by = { back: new Map<string, number>(), fade: new Map<string, number>() };
-    for (const a of activity ?? []) {
-      if (!a.wallet || !a.action || (a.kind !== "order" && a.kind !== "buy")) continue;
+    // Per wallet and side: pre-market orders (they cannot be sold), and live buys held as cost and
+    // shares. A sell gives up shares, and with them the same fraction of what those buys cost, so
+    // a wallet that sold out of a side leaves the room.
+    type Stake = { orders: number; cost: number; shares: number };
+    const by = { back: new Map<string, Stake>(), fade: new Map<string, Stake>() };
+    for (const a of [...(activity ?? [])].sort((x, y) => x.ts - y.ts)) {
+      if (!a.wallet || !a.action || (a.kind !== "order" && a.kind !== "buy" && a.kind !== "sell")) continue;
       const m = by[a.action];
-      m.set(a.wallet, (m.get(a.wallet) ?? 0) + a.usdc);
+      const s = m.get(a.wallet) ?? { orders: 0, cost: 0, shares: 0 };
+      if (a.kind === "order") s.orders += a.usdc;
+      else if (a.kind === "buy") {
+        s.cost += a.usdc;
+        s.shares += a.shares;
+      } else if (s.shares > 0) {
+        const kept = Math.max(0, s.shares - a.shares) / s.shares;
+        s.cost *= kept;
+        s.shares *= kept;
+      }
+      m.set(a.wallet, s);
     }
-    const seats = (m: Map<string, number>): Seat[] => [...m].map(([wallet, usdc]) => ({ wallet, usdc })).sort((a, b) => b.usdc - a.usdc);
+    const seats = (m: Map<string, Stake>): Seat[] =>
+      [...m]
+        .map(([wallet, s]) => ({ wallet, usdc: s.orders + s.cost }))
+        .filter((s) => s.usdc >= 0.01)
+        .sort((a, b) => b.usdc - a.usdc);
     return { back: seats(by.back), fade: seats(by.fade) };
   }, [activity]);
 

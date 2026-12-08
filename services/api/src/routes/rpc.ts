@@ -1,6 +1,6 @@
 import { allow } from "@backtake/db";
 import { DEFAULT_RPC, PM_AMM_PROGRAM_ID } from "@backtake/shared";
-import { bad, clientIp } from "../lib/http";
+import { bad, clientIp, walletAddress } from "../lib/http";
 
 // The browser talks to Solana through here, so the RPC provider's key stays on the server. Only
 // the calls the app makes are forwarded, and each IP gets a budget, so the endpoint is not a
@@ -17,15 +17,18 @@ const ALLOWED = new Set([
 ]);
 
 /**
- * getProgramAccounts is heavy, so only the one scan the app makes passes: pm-AMM accounts narrowed
- * by a memcmp filter (a market's bet positions), never a whole-program dump.
+ * getProgramAccounts is heavy, so only the one scan the app makes passes: one market's bet
+ * positions, which is pm-AMM accounts with a single memcmp of a 32-byte key at offset 8 (the bet
+ * vault, right after the account discriminator). Anything broader is a dump of the program.
  */
 const PM_AMM = PM_AMM_PROGRAM_ID.toBase58();
 const scanAllowed = (c: { method?: string; params?: unknown }) => {
   if (c.method !== "getProgramAccounts") return true;
   const [program, opts] = Array.isArray(c.params) ? c.params : [];
-  const filters = (opts as { filters?: { memcmp?: unknown }[] } | undefined)?.filters;
-  return program === PM_AMM && Array.isArray(filters) && filters.some((f) => f?.memcmp);
+  const filters = (opts as { filters?: { memcmp?: { offset?: unknown; bytes?: unknown; encoding?: unknown } }[] } | undefined)?.filters;
+  if (program !== PM_AMM || !Array.isArray(filters) || filters.length !== 1) return false;
+  const m = filters[0]?.memcmp;
+  return !!m && m.offset === 8 && (m.encoding === undefined || m.encoding === "base58") && walletAddress(m.bytes) === m.bytes;
 };
 
 /** 20 calls with a signed transaction each fit easily; anything bigger is not from the app. */
