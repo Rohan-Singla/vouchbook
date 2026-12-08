@@ -1,7 +1,7 @@
 import { pg } from "@backtake/db";
 import type { CallKind, LoggedCall } from "@backtake/shared";
 import { parseCall } from "./call-parse";
-import { HOURLY_MAX, candles, coinOf, priceAt } from "./coingecko";
+import { HOURLY_MAX, candles, coinIdOf, priceAt } from "./coingecko";
 import type { XPost } from "./x";
 
 /**
@@ -53,8 +53,8 @@ export async function draftOf(post: XPost): Promise<CallDraft> {
   const postedAt = Math.floor(Date.parse(post.createdAt) / 1000);
   const p = parseCall(unescapeHtml(post.text), postedAt);
   if (!p) return { asset: null, kind: null, target: null, deadlineTs: null, horizon: null, priceThen: null };
-  const coin = await coinOf(p.asset).catch(() => null);
-  const priceThen = coin ? await priceAt(coin.id, postedAt).catch(() => null) : null;
+  const coinId = await coinIdOf(p.asset).catch(() => null);
+  const priceThen = coinId ? await priceAt(coinId, postedAt).catch(() => null) : null;
   const up = p.direction ? p.direction === "up" : priceThen ? p.target >= priceThen : true;
   const kind: CallKind = p.style === "line" ? (up ? "above" : "below") : up ? "hit-high" : "hit-low";
   return { asset: p.asset, kind, target: p.target, deadlineTs: p.deadlineTs, horizon: p.horizon, priceThen };
@@ -107,8 +107,12 @@ export async function scoreOne(c: { coin_id: string; kind: CallKind; target: num
 
 /** Score the approved calls that are still open, the ones longest unchecked first. */
 export async function scoreDue(now = Math.floor(Date.now() / 1000)) {
+  // Only calls that can be decided now: touch calls any time, line calls once the deadline has
+  // settled. Jokes are never counted, so they are not scored.
   const due = await pg()`SELECT id, coin_id, kind, target, posted_at, deadline_ts FROM calls
-    WHERE status = 'approved' AND result IS NULL ORDER BY scored_at NULLS FIRST, deadline_ts LIMIT ${PER_TICK}`;
+    WHERE status = 'approved' AND tone = 'serious' AND result IS NULL
+      AND (kind IN ('hit-high', 'hit-low') OR deadline_ts <= ${now - SETTLE_SECS})
+    ORDER BY scored_at NULLS FIRST, deadline_ts LIMIT ${PER_TICK}`;
   let done = 0;
   for (const c of due as any[]) {
     const call = { coin_id: c.coin_id, kind: c.kind, target: Number(c.target), posted_at: Number(c.posted_at), deadline_ts: Number(c.deadline_ts) };

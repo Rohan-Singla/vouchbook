@@ -1,8 +1,8 @@
 import { allow, cached, pg } from "@backtake/db";
-import { CALL_KINDS, CALL_MAX_HORIZON_SECS, callProblem, type CallKind, type CallSummary, type LoggedCall } from "@backtake/shared";
+import { CALL_KINDS, callDeadline, callProblem, type CallKind, type CallSummary, type LoggedCall } from "@backtake/shared";
 import { author } from "../lib/author";
 import { draftOf, toCall, unescapeHtml } from "../lib/calls";
-import { coinOf, priceAt } from "../lib/coingecko";
+import { coinIdOf, priceAt } from "../lib/coingecko";
 import { bad, clientIp, query } from "../lib/http";
 import { fetchPost, postId } from "../lib/x";
 
@@ -18,7 +18,7 @@ export function summarise(calls: LoggedCall[]): CallSummary {
   const byReach = (a: LoggedCall, b: LoggedCall) => reach(b) - reach(a);
   return {
     logged: calls.length,
-    open: calls.filter((c) => !c.result).length,
+    open: calls.filter((c) => c.tone === "serious" && !c.result).length,
     scored: scored.length,
     hits: hits.length,
     hitRate: scored.length >= MIN_SCORED ? hits.length / scored.length : null,
@@ -33,9 +33,8 @@ const approved = () =>
   );
 
 /**
- * Public. ?handle= → that creator's approved calls and scorecard. ?board=1 → creators ranked by
- * hit rate (at least MIN_SCORED scored calls). ?draft=<post link> → the post and what it seems to
- * call, to start the log form.
+ * Public. ?handle= → that creator's approved calls and scorecard. ?draft=<post link> → the post
+ * and what it seems to call, to start the log form.
  */
 export async function GET(req: Request) {
   const q = query(req);
@@ -52,14 +51,6 @@ export async function GET(req: Request) {
     return Response.json({ post: { ...post, text: unescapeHtml(post.text) }, draft: await draftOf(post), already });
   }
   const all = await approved();
-  if (q.get("board")) {
-    const by = new Map<string, LoggedCall[]>();
-    for (const c of all) by.set(c.handle.toLowerCase(), [...(by.get(c.handle.toLowerCase()) ?? []), c]);
-    const rows = [...by.values()]
-      .map((calls) => ({ handle: calls[0].handle, ...summarise(calls) }))
-      .sort((a, b) => (b.hitRate ?? -1) - (a.hitRate ?? -1) || b.scored - a.scored || b.logged - a.logged);
-    return Response.json({ creators: rows, minScored: MIN_SCORED });
-  }
   const handle = (q.get("handle") ?? "").replace(/^@/, "").toLowerCase();
   if (!/^[a-z0-9_]{1,15}$/.test(handle)) return bad("bad handle");
   const calls = all.filter((c) => c.handle.toLowerCase() === handle);
@@ -87,23 +78,23 @@ export async function POST(req: Request) {
   const target = Number(b.target);
   if (!(target > 0) || !Number.isFinite(target)) return bad("the price must be a positive number");
   const postedAt = Math.floor(Date.parse(post.createdAt) / 1000);
-  const deadline = Math.floor(Number(b.deadlineTs));
-  if (!(deadline > postedAt)) return bad("the deadline must be after the post");
-  if (deadline - postedAt > CALL_MAX_HORIZON_SECS) return bad("pick a deadline within two years of the post");
+  const when = callDeadline(kind, postedAt, Math.floor(Number(b.deadlineTs)));
+  if ("problem" in when) return bad(when.problem);
+  const deadline = when.deadline;
   const asset = (b.asset ?? "").trim().replace(/^\$/, "").toUpperCase();
   if (!/^[A-Z0-9]{2,10}$/.test(asset)) return bad("name the coin by its ticker, like SOL");
-  const coin = await coinOf(asset).catch(() => null);
-  if (!coin) return bad(`CoinGecko does not know ${asset}, so the call could not be scored`);
+  const coinId = await coinIdOf(asset).catch(() => null);
+  if (!coinId) return bad(`CoinGecko does not know ${asset}, so the call could not be scored`);
   // Without the price at posting the reading cannot be checked, and a touch call already true then
   // would score at once: refuse rather than guess.
-  const priceThen = await priceAt(coin.id, postedAt).catch(() => null);
+  const priceThen = await priceAt(coinId, postedAt).catch(() => null);
   if (priceThen === null) return bad(`CoinGecko did not return ${asset}'s price when this was posted; try again in a minute`, 503);
   const problem = callProblem(kind, target, priceThen);
   if (problem) return bad(problem);
   const url = `https://x.com/${post.author.handle}/status/${post.id}`;
   const [row] = await pg()`
     INSERT INTO calls (post_id, handle, url, text, posted_at, asset, coin_id, kind, target, deadline_ts, price_then, logged_by)
-    VALUES (${post.id}, ${post.author.handle}, ${url}, ${unescapeHtml(post.text)}, ${postedAt}, ${asset}, ${coin.id}, ${kind}, ${target}, ${deadline}, ${priceThen}, ${who.handle})
+    VALUES (${post.id}, ${post.author.handle}, ${url}, ${unescapeHtml(post.text)}, ${postedAt}, ${asset}, ${coinId}, ${kind}, ${target}, ${deadline}, ${priceThen}, ${who.handle})
     ON CONFLICT (post_id) DO UPDATE SET asset = EXCLUDED.asset, coin_id = EXCLUDED.coin_id, kind = EXCLUDED.kind, target = EXCLUDED.target,
       deadline_ts = EXCLUDED.deadline_ts, price_then = EXCLUDED.price_then, logged_by = EXCLUDED.logged_by, text = EXCLUDED.text,
       status = 'pending', tone = 'serious', reviewed_by = NULL, reviewed_at = NULL, result = NULL, price_end = NULL, scored_at = NULL,

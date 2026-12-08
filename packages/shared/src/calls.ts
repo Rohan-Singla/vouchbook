@@ -51,3 +51,18 @@ export function callProblem(kind: CallKind, target: number, priceThen: number | 
   if (kind === "hit-low" && target >= priceThen) return "the coin was already below that price when posted; did the call say it hits it, or closes below it?";
   return null;
 }
+
+const HOUR = 3600;
+/**
+ * Calls are scored on CoinGecko's hourly candles, so a deadline is moved up to the next whole hour
+ * (a touch in the last partial hour still counts). Returns the deadline to store, or why it cannot
+ * be scored: a touch call needs at least one whole hour that starts after the post.
+ */
+export function callDeadline(kind: CallKind, postedAt: number, deadline: number): { deadline: number } | { problem: string } {
+  const snapped = Math.ceil(deadline / HOUR) * HOUR;
+  if (!(snapped > postedAt)) return { problem: "the deadline must be after the post" };
+  if (snapped - postedAt > CALL_MAX_HORIZON_SECS) return { problem: "pick a deadline within two years of the post" };
+  const firstWholeHourEnds = Math.ceil(postedAt / HOUR) * HOUR + HOUR;
+  if ((kind === "hit-high" || kind === "hit-low") && snapped < firstWholeHourEnds) return { problem: "that is too soon after the post to check on hourly prices; give it at least two hours" };
+  return { deadline: snapped };
+}

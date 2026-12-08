@@ -21,7 +21,8 @@ The top of a creator's page is their record on price calls they made on X, marke
 3. **CoinGecko scores it.** A "hits" or "drops to" call counts as a hit the moment an hourly
    candle that opened after the post and closed by the deadline reaches the price; it is a miss if
    none does. Calls longer than 31 days read whole days in the middle and hourly candles at both
-   ends. A "closes above" or "closes below" call is read at the deadline itself. A deadline that
+   ends. Because scoring uses hourly candles, a deadline is moved up to the next whole hour, and a
+   "hits" or "drops to" call needs at least two hours. A "closes above" or "closes below" call is read at the deadline itself. A deadline that
    has already passed is scored straight away, so old calls can be logged too.
 
 The hit rate shows once three serious calls are scored. The page also shows the boldest call that

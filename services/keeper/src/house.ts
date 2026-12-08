@@ -11,7 +11,7 @@
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import type { BetVaultAccount } from "@pm-amm/sdk";
 import { pg } from "@backtake/db";
-import { USDC_MINT, comparatorFromChain, sourceFromChain, type Price } from "@backtake/shared";
+import { HOUSE_WALLET, USDC_MINT, comparatorFromChain, sourceFromChain, type Price } from "@backtake/shared";
 import { connection, loadKeypair, pmAmm } from "./env";
 import { poolInfo } from "./price-source";
 import { priceFromChain, variant } from "./registry";
@@ -37,7 +37,13 @@ const RETRY_SECS = 300;
 const FAUCET_URL = "https://pm-amm-devnet.vercel.app/api/faucet";
 
 const house = ENABLED ? loadKeypair("house") : null;
+// Everything else (scores, the feed, notifications, tails) leaves the house out by this address, so
+// a different key here would quietly count house money as trading.
+if (house && house.publicKey.toBase58() !== HOUSE_WALLET)
+  throw new Error(`keys/house.json is ${house.publicKey.toBase58()}, but HOUSE_WALLET is ${HOUSE_WALLET}: update one to match, or run with HOUSE=0`);
 const amm = house ? pmAmm(house) : null;
+/** Markets whose seed is done, so later ticks skip the database. */
+const seeded = new Set<number>();
 
 type Take = {
   status: object;
@@ -87,7 +93,7 @@ export function chanceOfYes(kind: { source: string; comparator: string }, spot: 
  * chain, and places only the side that is missing.
  */
 export async function seed(id: number, take: Take, vault: BetVaultAccount, now: number, log: (msg: string) => void) {
-  if (!amm || !house || vault.launched || now > take.commitEndTs.toNumber() - SEED_BEFORE_END_SECS) return;
+  if (!amm || !house || seeded.has(id) || vault.launched || now > take.commitEndTs.toNumber() - SEED_BEFORE_END_SECS) return;
   const [hidden] = await pg()`SELECT 1 FROM hidden_markets WHERE take_id = ${id}`;
   if (hidden) return;
 
@@ -96,7 +102,8 @@ export async function seed(id: number, take: Take, vault: BetVaultAccount, now: 
   let no: number;
   let p: number | null = null;
   if (row) {
-    if (row.sig !== null || now - Number(row.tried) < RETRY_SECS) return;
+    if (row.sig !== null) return void seeded.add(id);
+    if (now - Number(row.tried) < RETRY_SECS) return;
     const claimed = await pg()`UPDATE house_seeds SET tried_at = now() WHERE take_id = ${id} AND sig IS NULL
       AND tried_at <= now() - make_interval(secs => ${RETRY_SECS}) RETURNING 1`;
     if (!claimed.length) return;
@@ -123,6 +130,7 @@ export async function seed(id: number, take: Take, vault: BetVaultAccount, now: 
     if (!(pos && pos.yesAmount.toNumber() > 0)) sigs.push(await amm.send.betCommit(take.betVault, "yes", yes));
     if (!(pos && pos.noAmount.toNumber() > 0)) sigs.push(await amm.send.betCommit(take.betVault, "no", no));
     await pg()`UPDATE house_seeds SET sig = ${sigs.join(",") || "placed earlier"}, error = NULL WHERE take_id = ${id}`;
+    seeded.add(id);
     log(`house seeded ${yes} Yes / ${no} No${p === null ? " (retry)" : ` (estimate ${(p * 100).toFixed(0)}% Yes)`}`);
   } catch (e) {
     await pg()`UPDATE house_seeds SET error = ${String((e as Error)?.message ?? e).slice(0, 300)} WHERE take_id = ${id}`;

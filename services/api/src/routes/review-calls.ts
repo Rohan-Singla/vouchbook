@@ -1,8 +1,8 @@
 import { pg } from "@backtake/db";
-import { CALL_KINDS, CALL_MAX_HORIZON_SECS, callProblem, type CallKind } from "@backtake/shared";
+import { CALL_KINDS, callDeadline, callProblem, type CallKind } from "@backtake/shared";
 import { reviewer } from "../lib/admin";
 import { toCall } from "../lib/calls";
-import { coinOf, priceAt } from "../lib/coingecko";
+import { coinIdOf, priceAt } from "../lib/coingecko";
 import { bad } from "../lib/http";
 
 /** Admin: logged calls waiting for a decision, oldest first, then the ones decided in the last 3 days, newest first. */
@@ -38,17 +38,18 @@ export async function POST(req: Request) {
   const wanted = String(b.asset ?? c.asset).trim().replace(/^\$/, "").toUpperCase();
   if (!/^[A-Z0-9]{2,10}$/.test(wanted)) return bad("name the coin by its ticker, like SOL");
   if (wanted !== asset || priceThen === null) {
-    const coin = await coinOf(wanted).catch(() => null);
-    if (!coin) return bad(`CoinGecko does not know ${wanted}`);
+    const found = wanted === asset ? coinId : await coinIdOf(wanted).catch(() => null);
+    if (!found) return bad(`CoinGecko does not know ${wanted}`);
     asset = wanted;
-    coinId = coin.id;
-    priceThen = await priceAt(coin.id, Number(c.posted_at)).catch(() => null);
+    coinId = found;
+    priceThen = await priceAt(found, Number(c.posted_at)).catch(() => null);
   }
   const kind = (b.kind ?? c.kind) as CallKind;
   const target = Number(b.target ?? c.target);
-  const deadline = Math.floor(Number(b.deadlineTs ?? c.deadline_ts));
-  if (!CALL_KINDS.includes(kind) || !(target > 0) || !Number.isFinite(target) || !(deadline > Number(c.posted_at))) return bad("check the call's type, price and deadline");
-  if (deadline - Number(c.posted_at) > CALL_MAX_HORIZON_SECS) return bad("pick a deadline within two years of the post");
+  if (!CALL_KINDS.includes(kind) || !(target > 0) || !Number.isFinite(target)) return bad("check the call's type and price");
+  const when = callDeadline(kind, Number(c.posted_at), Math.floor(Number(b.deadlineTs ?? c.deadline_ts)));
+  if ("problem" in when) return bad(when.problem);
+  const deadline = when.deadline;
   if (priceThen === null) return bad(`CoinGecko did not return ${asset}'s price when this was posted; try again in a minute`, 503);
   const problem = callProblem(kind, target, priceThen);
   if (problem) return bad(problem);

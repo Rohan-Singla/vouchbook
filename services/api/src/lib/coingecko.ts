@@ -36,23 +36,20 @@ export const safeSegment = (s: string) => /^[A-Za-z0-9_-]{1,64}$/.test(s);
 /** CoinGecko ids for the coins people call most, so they need no search. */
 const IDS: Record<string, string> = { BTC: "bitcoin", ETH: "ethereum", SOL: "solana", JUP: "jupiter-exchange-solana", BONK: "bonk", WIF: "dogwifcoin", HYPE: "hyperliquid" };
 
-/** The coin's CoinGecko id and live USD price, or null when CoinGecko does not know the ticker. */
-export async function coinOf(symbol: string): Promise<{ id: string; usd: number } | null> {
-  let id = IDS[symbol];
-  if (!id) {
-    const found = (await cgMain(`/search?query=${encodeURIComponent(symbol)}`, 86400)) as {
-      coins?: { id: string; symbol: string; market_cap_rank: number | null }[];
-    };
-    // The best-ranked coin with exactly this ticker; tickers are not unique.
-    const match = (found.coins ?? [])
-      .filter((c) => c.symbol.toUpperCase() === symbol && c.market_cap_rank)
-      .sort((a, b) => a.market_cap_rank! - b.market_cap_rank!)[0];
-    if (!match) return null;
-    id = match.id;
-  }
-  const p = (await cgMain(`/simple/price?ids=${id}&vs_currencies=usd`, 300)) as Record<string, { usd?: number }>;
-  const usd = p[id]?.usd;
-  return usd ? { id, usd } : null;
+/**
+ * The coin's CoinGecko id, or null when CoinGecko does not know the ticker. Whether it has prices
+ * for a given time is priceAt's job.
+ */
+export async function coinIdOf(symbol: string): Promise<string | null> {
+  if (IDS[symbol]) return IDS[symbol];
+  const found = (await cgMain(`/search?query=${encodeURIComponent(symbol)}`, 86400)) as {
+    coins?: { id: string; symbol: string; market_cap_rank: number | null }[];
+  };
+  // The best-ranked coin with exactly this ticker; tickers are not unique.
+  const match = (found.coins ?? [])
+    .filter((c) => c.symbol.toUpperCase() === symbol && c.market_cap_rank)
+    .sort((a, b) => a.market_cap_rank! - b.market_cap_rank!)[0];
+  return match?.id ?? null;
 }
 
 const HOUR = 3600;

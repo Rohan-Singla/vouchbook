@@ -16,7 +16,7 @@ export interface XPost {
 
 /** Status id from an x.com / twitter.com post link, or null. */
 export function postId(url: string): string | null {
-  const m = url.match(/^https:\/\/(?:www\.)?(?:x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/(\d{1,25})/);
+  const m = url.trim().match(/^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/(\d{1,25})/);
   return m ? m[1] : null;
 }
 
