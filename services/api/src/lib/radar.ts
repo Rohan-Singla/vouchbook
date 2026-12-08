@@ -83,6 +83,8 @@ export async function scanNext(): Promise<number> {
     const ratio = call.target / price.usd;
     if (ratio < MIN_RATIO || ratio > MAX_RATIO) continue;
     const up = call.direction ? call.direction === "up" : call.target > price.usd;
+    // "Drops to 190" with the price at 150 is already true: a misread, not a call worth listing.
+    if (call.style === "touch" && call.direction && up !== call.target > price.usd) continue;
     const kind = call.style === "line" ? (up ? "above" : "below") : up ? "hit-high" : "hit-low";
     const handle = t.user!.screen_name!;
     const rows = await pg()`

@@ -24,10 +24,16 @@ const REFETCH_DELAY_MS = 800;
 let items: FeedItem[] | null = null;
 const subscribers = new Set<() => void>();
 let inflight: Promise<void> | null = null;
+/** A refetch was asked for while a request was out: that request may predate the trade. */
+let stale = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
-function load() {
-  inflight ??= (async () => {
+function load(): Promise<void> {
+  if (inflight) {
+    stale = true;
+    return inflight;
+  }
+  inflight = (async () => {
     try {
       const res = await fetch("/api/feed", { cache: "no-store" });
       if (res.ok) {
@@ -38,6 +44,10 @@ function load() {
       // keep what is on screen; the next update retries
     } finally {
       inflight = null;
+      if (stale) {
+        stale = false;
+        load();
+      }
     }
   })();
   return inflight;

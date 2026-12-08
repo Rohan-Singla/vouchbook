@@ -23,8 +23,11 @@ const NAMED: Record<string, string> = {
 
 const NUMBER = String.raw`\$?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(\s?[kKmM]\b)?`;
 const UP_WORDS = String.raw`to|target(?:s|ing)?|tp|hit(?:s|ting)?|reach(?:es|ing)?|break(?:s|ing)?(?: out)?(?: above)?|above|over|send(?:s|ing)?(?: it)? to|towards?|pump(?:s|ing)? to|>`;
-const DOWN_WORDS = String.raw`below|under|drop(?:s|ping)? to|dump(?:s|ing)? to|crash(?:es|ing)? to|retest(?:s|ing)?|down to|<`;
-const CALL = new RegExp(String.raw`\b(${DOWN_WORDS}|${UP_WORDS})\s+(?:the\s+)?${NUMBER}(?![.,]?\d|[%xX])`, "i");
+const DOWN_WORDS = String.raw`below|under|drop(?:s|ping)? to|dump(?:s|ing)? to|crash(?:es|ing)? to|down to|<`;
+// "Retest 190" can be the highs or the lows: the side comes from where the price is.
+const NEUTRAL_WORDS = String.raw`retest(?:s|ing)?`;
+// Not \b before the words: "<" and ">" are not word characters, so "SOL > 200" would never match.
+const CALL = new RegExp(String.raw`(?<![\w])(${DOWN_WORDS}|${NEUTRAL_WORDS}|${UP_WORDS})\s*(?:the\s+)?${NUMBER}(?![.,]?\d|[%xX])`, "i");
 const DOWN = new RegExp(String.raw`^(?:${DOWN_WORDS})$`, "i");
 const LINE = /^(above|over|below|under|>|<)$/i;
 // A number followed by these is a time or a percentage, not a price.
@@ -105,7 +108,8 @@ export function parseCall(text: string, postedAt: number): ParsedCall | null {
   return {
     asset,
     target,
-    direction: DOWN.test(word) ? "down" : null,
+    // "Above 120" says which side even when 120 is under the price; plain targets get it from the price.
+    direction: DOWN.test(word) ? "down" : LINE.test(word) ? "up" : null,
     style: LINE.test(word) ? "line" : "touch",
     horizon: h?.horizon ?? null,
     deadlineTs: h?.deadlineTs ?? null,

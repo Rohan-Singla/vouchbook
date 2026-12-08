@@ -46,20 +46,25 @@ async function noteTail(sig: string, wallet: string, tailed: string) {
 }
 
 /**
- * { wallet, read: true, ids } marks those of a wallet's notifications read. { wallet, tail: { sig, tailed } }
+ * { wallet, read: true, ids, oldest } marks the notes the bell showed read, and every note older than the oldest it listed. { wallet, tail: { sig, tailed } }
  * records that the trade in `sig` was placed from a Tail link of `tailed`'s bet; the notes go out
  * once the trade is confirmed as the wallet's own order or buy, never on the browser's word.
  */
 export async function POST(req: Request) {
   if (!(await allow(`notes:${clientIp(req)}`, 120, 3600))) return bad("too many requests; try again later", 429);
-  const b = (await req.json().catch(() => ({}))) as { wallet?: string; read?: boolean; ids?: number[]; tail?: { sig?: string; tailed?: string } };
+  const b = (await req.json().catch(() => ({}))) as { wallet?: string; read?: boolean; ids?: number[]; oldest?: number; tail?: { sig?: string; tailed?: string } };
   const wallet = address(b.wallet);
   if (!wallet) return bad("bad wallet address");
   if (b.read) {
     // Exactly the notes the bell showed: one that landed since, whatever its id, stays unread.
     const ids = (Array.isArray(b.ids) ? b.ids : []).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 200);
+    // The bell lists the newest few; anything older than the oldest one it listed was waiting
+    // below the fold and is read along with it, so the count can reach zero.
+    const oldest = Number.isSafeInteger(b.oldest) && Number(b.oldest) > 0 ? Number(b.oldest) : 0;
     // Bound as one Postgres array literal: Bun's driver does not send a JS array as an array.
-    if (ids.length) await pg()`UPDATE notifications SET read_at = now() WHERE wallet = ${wallet} AND read_at IS NULL AND id = ANY(${`{${ids.join(",")}}`}::bigint[])`;
+    await pg()`UPDATE notifications SET read_at = now() WHERE wallet = ${wallet} AND read_at IS NULL
+      AND (id = ANY(${`{${ids.join(",")}}`}::bigint[])
+        OR created_at <= (SELECT created_at FROM notifications WHERE id = ${oldest} AND wallet = ${wallet}))`;
     return Response.json({ ok: true });
   }
   if (b.tail) {

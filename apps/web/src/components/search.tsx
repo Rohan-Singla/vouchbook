@@ -152,7 +152,8 @@ export function Search() {
     return out.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
   }, [q, takes, traders, names, hidden]);
 
-  useEffect(() => setSel(0), [q]);
+  // A new list (typing, or results arriving) starts at its first row.
+  useEffect(() => setSel(0), [hits]);
 
   const go = (h: Hit | undefined) => {
     if (!h) return;
@@ -201,7 +202,7 @@ export function Search() {
                   onKeyDown={(e) => {
                     if (e.key === "ArrowDown") (e.preventDefault(), setSel((i) => Math.min(i + 1, hits.length - 1)));
                     else if (e.key === "ArrowUp") (e.preventDefault(), setSel((i) => Math.max(i - 1, 0)));
-                    else if (e.key === "Enter") go(hits[sel]);
+                    else if (e.key === "Enter" && takes) go(hits[sel]);
                   }}
                   placeholder="Markets, traders, creators, #id or a wallet"
                   className="h-12 flex-1 bg-transparent text-[15px] text-paper outline-none placeholder:text-paper-3"

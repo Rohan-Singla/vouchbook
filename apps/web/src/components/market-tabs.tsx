@@ -15,7 +15,7 @@ import { useWallet } from "@/lib/wallet";
 import { adminHeaders, useIsAdmin } from "@/lib/use-admin";
 import { useXLogin } from "@/lib/x-login";
 import { TraderAvatar, TraderLabel, TraderLink } from "./trader-label";
-import { useCommentAuth } from "@/lib/comment-auth";
+import { useCommentAuth, forgetCommentProof } from "@/lib/comment-auth";
 import { tailHref, tailable } from "@/lib/tail";
 
 type Tab = "discussion" | "activity" | "position" | "history" | "orders";
@@ -364,6 +364,7 @@ function Discussion({ take, comments, reload }: { take: Take; comments: Comment[
       body: JSON.stringify({ takeId: take.id, text, avatar: auth.mode === "x" ? x.avatar : undefined, parentId: parent?.id }),
     }).catch(() => null);
     const body = res ? await res.json().catch(() => ({})) : { error: "could not reach the server" };
+    if (res?.status === 401) forgetCommentProof();
     if (!res?.ok) return (body.error as string) ?? "could not post";
     if (parent) setOpen((o) => new Set(o).add(parent.parentId ?? parent.id));
     setReplyTo(null);
@@ -375,7 +376,12 @@ function Discussion({ take, comments, reload }: { take: Take; comments: Comment[
     if (!auth.mode) return x.enabled ? x.login() : connectWallet();
     setAuthError(null);
     try {
-      await fetch(`/api/comments?id=${c.id}`, { method: "PATCH", headers: await signed() });
+      const res = await fetch(`/api/comments?id=${c.id}`, { method: "PATCH", headers: await signed() });
+      if (!res.ok) {
+        // A proof the server no longer accepts is dropped, so the next try signs afresh.
+        if (res.status === 401) forgetCommentProof();
+        return setAuthError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `could not like (HTTP ${res.status})`);
+      }
     } catch (e) {
       return setAuthError((e as Error).message);
     }

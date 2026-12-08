@@ -67,3 +67,16 @@ describe("month horizons", () => {
     expect(horizonOf("by end of the month", AT)?.deadlineTs).toBe(Date.UTC(2027, 0, 1) / 1000);
   });
 });
+
+describe("sides and symbols", () => {
+  test("> and < parse with or without a space", () => {
+    expect(parseCall("$SOL > 200 by friday", AT)).toMatchObject({ target: 200, direction: "up", style: "line" });
+    expect(parseCall("$SOL >200 soon", AT)?.target).toBe(200);
+  });
+  test("a line word keeps the creator's side", () => {
+    expect(parseCall("$SOL holds above 120 this week", AT)).toMatchObject({ direction: "up", style: "line" });
+  });
+  test("retest takes its side from the price", () => {
+    expect(parseCall("$SOL retest 190 this week", AT)?.direction).toBeNull();
+  });
+});

@@ -23,6 +23,15 @@ function readProof(wallet: string): Proof | null {
     return null;
   }
 }
+/** Drops the cached proof, so the next post or like asks the wallet to sign again. */
+export function forgetCommentProof() {
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    // nothing cached to drop
+  }
+}
+
 function writeProof(p: Proof) {
   try {
     sessionStorage.setItem(KEY, JSON.stringify(p));

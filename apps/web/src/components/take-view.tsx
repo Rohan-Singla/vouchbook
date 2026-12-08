@@ -1,4 +1,5 @@
 "use client";
+import { PublicKey } from "@solana/web3.js";
 import { claimText, sourceText } from "@/lib/market-text";
 import { CREATOR_CLAIM_DAYS, CREATOR_FEE_BPS, KIND_LABEL, creatorFeeOf, usesPool, yesRule } from "@backtake/shared";
 import { use, useState } from "react";
@@ -29,13 +30,24 @@ import { Slip } from "./slip";
 import { TheRoom } from "./the-room";
 import { Attribution } from "./take-row";
 
+
+/** ?tail= as a wallet address, or nothing: any other string would show as "Tailing <garbage>". */
+function tailWallet(s: string | undefined) {
+  if (!s || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s)) return undefined;
+  try {
+    return new PublicKey(s).toBase58() === s ? s : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function TakeView({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ side?: string; amt?: string; tail?: string }> }) {
   const { id } = use(params);
   const q = use(searchParams);
   const initial = q.side === "fade" ? "fade" : "back";
   // ?amt and ?tail come from a "Tail" link: the slip opens on that bet's side and size.
   const amt = Number(q.amt);
-  const tail = { amount: Number.isFinite(amt) && amt >= 1 ? String(Math.round(amt)) : undefined, wallet: q.tail?.slice(0, 64) };
+  const tail = { amount: Number.isFinite(amt) && amt >= 1 ? String(Math.round(amt)) : undefined, wallet: tailWallet(q.tail) };
   const { takes, error, refresh } = useTakes();
   const take = takes?.find((t) => t.id === Number(id));
 
