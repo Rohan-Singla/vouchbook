@@ -26,7 +26,9 @@ export function WalletChip() {
   const addr = w.publicKey?.toBase58();
   const label =
     w.status === "none" ? (
-      <span className="text-paper">Connect wallet</span>
+      <span className="text-paper">
+        Connect<span className="hidden sm:inline"> wallet</span>
+      </span>
     ) : w.status === "error" ? (
       <span className="text-fade">wallet error</span>
     ) : !addr || w.status !== "ready" ? (

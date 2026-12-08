@@ -34,3 +34,28 @@ export const PLATFORM_FEE_BPS = 20;
 export const WINNERS_FEE_BPS = 20;
 export const CREATOR_CLAIM_DAYS = 90;
 export const creatorFeeOf = (tradedUsdc: number) => (tradedUsdc * CREATOR_FEE_BPS) / 10_000;
+
+/** The on-chain registry stores at most this many bytes of the creator's words (MAX_QUOTE). */
+export const MAX_QUOTE_BYTES = 280;
+
+/**
+ * `s` cut to `max` UTF-8 bytes on a character boundary, ending in "…" when anything was cut. Emoji
+ * and symbols take 2 to 4 bytes, so a post well under 280 characters can still be over 280 bytes.
+ */
+export function fitBytes(s: string, max = MAX_QUOTE_BYTES): string {
+  const enc = new TextEncoder();
+  if (enc.encode(s).length <= max) return s;
+  let out = "";
+  let used = 0;
+  const room = max - enc.encode("…").length;
+  for (const ch of s) {
+    const n = enc.encode(ch).length;
+    if (used + n > room) break;
+    out += ch;
+    used += n;
+  }
+  return out.trimEnd() + "…";
+}
+
+/** UTF-8 length of `s`, as the registry counts it. */
+export const byteLength = (s: string) => new TextEncoder().encode(s).length;

@@ -6,7 +6,7 @@ import { ShareLink } from "./share-link";
 import { fullTime, shortTime, usdNum } from "@/lib/format";
 import { useWallet } from "@/lib/wallet";
 import { submissionQuestion } from "@/lib/submission-text";
-import { DEFAULT_MIN_TOTAL, KIND_LABEL, MIN_TOTALS, type MarketKind } from "@backtake/shared";
+import { byteLength, DEFAULT_MIN_TOTAL, fitBytes, KIND_LABEL, MAX_QUOTE_BYTES, MIN_TOTALS, type MarketKind } from "@backtake/shared";
 import { useXLogin } from "@/lib/x-login";
 
 interface Post {
@@ -156,7 +156,7 @@ export function SubmitForm() {
       const body = await res.json();
       if (res.ok) {
         setPost(body);
-        setQuote(body.text.slice(0, 280));
+        setQuote(fitBytes(body.text));
       } else setPostError(body.error);
     }, 300);
     return () => clearTimeout(t);
@@ -276,10 +276,15 @@ export function SubmitForm() {
           {post && <CreatorCheck author={post.author.handle} mine={isAuthor(post.author)} />}
           {post && (
             <label className="mt-4 block">
-              <span className="label">The creator&apos;s words, as shown on the market</span>
+              <span className="label flex items-center justify-between">
+                The creator&apos;s words, as shown on the market
+                <span className={`num normal-case tracking-normal ${byteLength(quote) >= MAX_QUOTE_BYTES ? "text-gold" : "text-paper-3"}`}>
+                  {byteLength(quote)}/{MAX_QUOTE_BYTES} bytes
+                </span>
+              </span>
               <textarea
                 value={quote}
-                onChange={(e) => setQuote(e.target.value.slice(0, 280))}
+                onChange={(e) => setQuote(byteLength(e.target.value) > MAX_QUOTE_BYTES ? fitBytes(e.target.value) : e.target.value)}
                 rows={3}
                 className="mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2.5 text-sm outline-none focus:border-paper-3"
               />

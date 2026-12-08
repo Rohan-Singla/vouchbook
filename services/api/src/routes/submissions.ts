@@ -1,7 +1,7 @@
 import { allow } from "@backtake/db";
 import { bad, clientIp, query } from "../lib/http";
 import { PublicKey } from "@solana/web3.js";
-import { DEFAULT_MIN_TOTAL, MIN_LIVE_SECS_AT_LAUNCH, MIN_TOTALS, parsePrice, usesPool, type MarketKind } from "@backtake/shared";
+import { DEFAULT_MIN_TOTAL, fitBytes, MIN_LIVE_SECS_AT_LAUNCH, MIN_TOTALS, parsePrice, usesPool, type MarketKind } from "@backtake/shared";
 import { cg, cgMain, safeSegment } from "../lib/coingecko";
 import { addSubmission, listSubmissions } from "../lib/submissions";
 import { fetchPost, postId } from "../lib/x";
@@ -178,8 +178,8 @@ export async function POST(req: Request) {
     }
   }
 
-  const quote = (b.quote ?? post.text).trim().slice(0, 280);
-  if (Buffer.byteLength(quote) > 280) return bad("the quote is too long; keep it under 280 bytes");
+  // Trimmed by bytes, not characters: emoji and symbols are several bytes each on chain.
+  const quote = fitBytes((b.quote ?? post.text).trim());
 
   try {
     const row = await addSubmission({

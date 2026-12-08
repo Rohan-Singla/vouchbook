@@ -1,5 +1,5 @@
 import { bad } from "../lib/http";
-import { MIN_LIVE_SECS_AT_LAUNCH, parsePrice } from "@backtake/shared";
+import { MAX_QUOTE_BYTES, MIN_LIVE_SECS_AT_LAUNCH, parsePrice } from "@backtake/shared";
 import { keeperSeenAt, reviewer } from "../lib/admin";
 import { getSubmission, listSubmissions, updateSubmission, type Submission } from "../lib/submissions";
 
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
       if (b.quote !== undefined && b.quote.trim() !== row.quote) {
         const quote = b.quote.trim();
         if (!quote) return bad("the quote cannot be empty");
-        if (Buffer.byteLength(quote) > 280) return bad("the quote is too long; keep it under 280 bytes");
+        if (Buffer.byteLength(quote) > MAX_QUOTE_BYTES) return bad(`the quote is ${Buffer.byteLength(quote)} bytes; the limit is ${MAX_QUOTE_BYTES} (emoji and symbols count as 2 to 4)`);
         patch.quote = quote;
         edits.push("quote reworded");
       }
