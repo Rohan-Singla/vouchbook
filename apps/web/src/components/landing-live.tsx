@@ -35,14 +35,14 @@ export function LandingStats() {
   );
 }
 
-/** The open market closing soonest, for the hero. */
-/** The hero's example: the first market an admin featured, else the open market with the nearest deadline. Never a hidden one. */
+/** The open market closing soonest, for the hero. Never a hidden one. */
 export function FeaturedMarket() {
   const { takes } = useTakes();
-  const { hidden, featured, ready } = useModeration();
-  const shown = takes?.filter((x) => !hidden.some((h) => h.takeId === x.id)) ?? [];
-  const pick = featured.map((id) => shown.find((x) => x.id === id)).find(Boolean);
-  const t = pick ?? shown.filter((x) => x.phase === "challenge" || x.phase === "live").sort((a, b) => a.deadlineTs - b.deadlineTs)[0];
+  const { hidden, ready } = useModeration();
+  const t = takes
+    ?.filter((x) => (x.phase === "challenge" || x.phase === "live") && !hidden.some((h) => h.takeId === x.id))
+    .sort((a, b) => a.deadlineTs - b.deadlineTs)[0];
+  // Waits for the hidden list too, so a hidden market never flashes up first.
   if (!takes || !ready) return <div className="card h-[320px] animate-pulse" aria-busy />;
-  return t ? <MarketCard take={t} featured={!!pick} /> : null;
+  return t ? <MarketCard take={t} /> : null;
 }
