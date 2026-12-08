@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TELEGRAM_URL } from "@backtake/shared";
 import { FeaturedMarket, LandingStats } from "@/components/landing-live";
 import { Markets } from "@/components/markets";
 import { CallsWall } from "@/components/calls-wall";
@@ -222,9 +223,14 @@ export default function Landing() {
           <h2 className="font-serif text-3xl italic">Think they&apos;re wrong?</h2>
           <p className="mt-2 text-sm text-paper-2">Everything runs on devnet with test dollars. Nothing to lose but your record.</p>
         </div>
-        <Link href="/markets" className="rounded-[4px] bg-paper px-5 py-3 text-sm font-semibold text-ink">
-          Find a take to fade
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <Link href="/markets" className="rounded-[4px] bg-paper px-5 py-3 text-sm font-semibold text-ink">
+            Find a take to fade
+          </Link>
+          <a href={TELEGRAM_URL} target="_blank" rel="noreferrer" className="rounded-[4px] border border-rule px-5 py-3 text-sm text-paper hover:border-paper-3">
+            Join the Telegram ↗
+          </a>
+        </div>
       </section>
     </div>
   );

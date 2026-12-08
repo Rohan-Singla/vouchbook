@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TELEGRAM_URL } from "@backtake/shared";
 import { Suspense } from "react";
 import { Instrument_Serif, Inter_Tight, JetBrains_Mono } from "next/font/google";
 import Link from "next/link";
@@ -92,6 +93,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <span className="flex flex-wrap gap-x-5 gap-y-2">
               <a href="https://x.com/vouchbook" target="_blank" rel="noreferrer" className="hover:text-paper-2">
                 @vouchbook on X ↗
+              </a>
+              <a href={TELEGRAM_URL} target="_blank" rel="noreferrer" className="hover:text-paper-2">
+                Telegram group ↗
               </a>
               <Link href="/terms" className="hover:text-paper-2">Terms &amp; privacy</Link>
               <Link href="/feedback" className="hover:text-paper-2">Feedback</Link>

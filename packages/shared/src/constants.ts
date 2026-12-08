@@ -1,6 +1,8 @@
 import { PublicKey } from "@solana/web3.js";
 
 export const CLUSTER = "devnet" as const;
+/** The community Telegram group: help, new markets, feedback. */
+export const TELEGRAM_URL = "https://t.me/+LdAnu-z5NrRkZjJl";
 export const DEFAULT_RPC = "https://api.devnet.solana.com";
 
 export const TAKE_REGISTRY_PROGRAM_ID = new PublicKey("6DEH1jQgr5ZN2Wm11E4r99JFEVQsVQPkst5mmHSTbsgb");

@@ -1,3 +1,4 @@
+import { TELEGRAM_URL } from "@backtake/shared";
 import { FeedbackForm } from "@/components/feedback-form";
 
 export const metadata = { title: "Feedback · Vouchbook" };
@@ -12,7 +13,11 @@ export default async function FeedbackPage({ searchParams }: { searchParams: Pro
         <a href="https://x.com/vouchbook" target="_blank" rel="noreferrer" className="text-paper underline underline-offset-2">
           @vouchbook
         </a>{" "}
-        for updates, or reach{" "}
+        for updates, join the{" "}
+        <a href={TELEGRAM_URL} target="_blank" rel="noreferrer" className="text-paper underline underline-offset-2">
+          Telegram group
+        </a>{" "}
+        to talk to other traders, or reach{" "}
         <a href="https://x.com/rohanbuilds" target="_blank" rel="noreferrer" className="text-paper underline underline-offset-2">
           @rohanbuilds on X
         </a>

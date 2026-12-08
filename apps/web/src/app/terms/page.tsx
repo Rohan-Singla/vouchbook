@@ -1,3 +1,4 @@
+import { TELEGRAM_URL } from "@backtake/shared";
 import Link from "next/link";
 import { TERMS_VERSION } from "@/lib/terms";
 
@@ -129,6 +130,10 @@ const SECTIONS: [string, string, React.ReactNode][] = [
         us through <Link href="/feedback" className="underline underline-offset-2">Feedback</Link>,{" "}
         <a href="https://x.com/vouchbook" target="_blank" rel="noreferrer" className="underline underline-offset-2">
           @vouchbook on X
+        </a>
+        , our{" "}
+        <a href={TELEGRAM_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+          Telegram group
         </a>
         , or{" "}
         <a href="https://x.com/rohanbuilds" target="_blank" rel="noreferrer" className="underline underline-offset-2">
