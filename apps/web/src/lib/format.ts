@@ -98,3 +98,6 @@ export const cents = (p: number) => `$${p.toFixed(2)}`;
 
 /** Signed mUSDC amount: "+12.40" / "-3.00". */
 export const signed = (n: number) => `${n >= 0 ? "+" : "-"}${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** A post as a one-line quote: no t.co links, no line breaks. */
+export const cleanQuote = (s: string) => s.replace(/https?:\/\/t\.co\/\S+/g, "").replace(/\s+/g, " ").trim();

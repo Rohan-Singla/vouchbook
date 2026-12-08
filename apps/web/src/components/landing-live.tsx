@@ -23,11 +23,11 @@ export function LandingStats() {
     ["Creators right", takes ? (settled.length ? `${called} of ${settled.length}` : "none resolved yet") : "…"],
   ];
   return (
-    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule md:grid-cols-4">
+    <dl className="flex flex-wrap items-baseline gap-x-8 gap-y-2 border-y border-rule py-3 text-sm">
       {stats.map(([k, v]) => (
-        <div key={k} className="bg-ink-2 px-5 py-4">
-          <dt className="label">{k}</dt>
-          <dd className="num mt-1.5 text-xl text-paper">{v}</dd>
+        <div key={k} className="flex items-baseline gap-2">
+          <dt className="order-2 text-paper-3">{k.toLowerCase()}</dt>
+          <dd className="num order-1 text-paper">{v}</dd>
         </div>
       ))}
     </dl>

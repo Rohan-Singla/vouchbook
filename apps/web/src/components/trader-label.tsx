@@ -33,3 +33,25 @@ export function TraderLink({ wallet, className, children }: { wallet: string; cl
     </Link>
   );
 }
+
+/** Warm tones for wallets with no X photo, so the same wallet always gets the same chip. */
+const CHIP = ["#c6f24e", "#ff6b4a", "#f5b642", "#7cb4ff", "#e7a8ff", "#ede6da"];
+
+/** The trader's X photo when they show their handle, else a coloured chip with two letters of the address. */
+export function TraderAvatar({ wallet, size = 28 }: { wallet: string; size?: number }) {
+  const name = useTraderNames()[wallet];
+  if (name?.avatar)
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={name.avatar} alt="" width={size} height={size} className="shrink-0 rounded-full" style={{ width: size, height: size }} />;
+  let h = 0;
+  for (const c of wallet) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return (
+    <span
+      aria-hidden
+      className="num grid shrink-0 place-items-center rounded-full text-[10px] font-semibold text-on-accent"
+      style={{ width: size, height: size, background: CHIP[h % CHIP.length] }}
+    >
+      {name ? name.handle.slice(0, 2).toUpperCase() : wallet.slice(0, 2)}
+    </span>
+  );
+}

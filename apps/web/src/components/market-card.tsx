@@ -8,7 +8,7 @@ import { canonicalToken, MAJORS } from "@/lib/palette";
 import { BookmarkButton } from "./prefs-ui";
 import { AssetBadge } from "./asset-badge";
 import { nextClock, PHASE_LABEL, PHASE_TONE } from "./phase";
-import { countdown } from "@/lib/format";
+import { cleanQuote, countdown } from "@/lib/format";
 import { useNow } from "@/lib/use-takes";
 import { CreatorLine } from "./creator-chip";
 
@@ -50,6 +50,8 @@ export function MarketCard({ take, featured = false }: { take: Take; takes?: Tak
         <CreatorLine take={take} />
         <span className="shrink-0 text-xs text-paper-3">says {take.creatorSide === "yes" ? labels[0] : labels[1]}</span>
       </div>
+      {/* The creator's own words: the reason this market exists. */}
+      {cleanQuote(take.quote) && <p className="mt-2 line-clamp-2 font-serif text-[16px] italic leading-snug text-paper-2">&ldquo;{cleanQuote(take.quote)}&rdquo;</p>}
 
       <div className="relative z-10 mt-4">
         {outcome ? (

@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { TELEGRAM_URL } from "@backtake/shared";
 import { FeaturedMarket, LandingStats } from "@/components/landing-live";
-import { Markets } from "@/components/markets";
 import { CallsWall } from "@/components/calls-wall";
 import { Reveal, Rise } from "@/components/motion";
 import { XEmbed } from "@/components/x-embed";
 import { TradeTicker } from "@/components/trade-ticker";
+import { LiveFloor } from "@/components/live-floor";
 
 /** The 30-second explainer, posted from @vouchbook. */
 const EXPLAINER_POST = "https://x.com/vouchbook/status/2129913978809995318";
@@ -101,7 +101,7 @@ export default function Landing() {
           </Rise>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/markets" className="press rounded-[4px] bg-back px-5 py-3 text-sm font-semibold text-on-accent hover:bg-back/90">
-              Browse markets
+              Start with 1,000 free mUSDC
             </Link>
             <a href="#how" className="rounded-[4px] border border-rule px-5 py-3 text-sm text-paper-2 hover:border-paper-3 hover:text-paper">
               How it works
@@ -119,8 +119,10 @@ export default function Landing() {
       </Rise>
 
       <Rise delay={TIMING.ticker}>
-        <TradeTicker className="mt-6" />
+        <TradeTicker className="mt-4" />
       </Rise>
+
+      <LiveFloor />
 
       <section className="py-20">
         <Reveal className="flex flex-wrap items-end justify-between gap-4">
@@ -165,15 +167,6 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="border-t border-rule py-16">
-        <div className="flex items-end justify-between gap-4">
-          <h2 className="text-2xl font-semibold tracking-tight">Markets closing soon</h2>
-          <Link href="/markets" className="text-sm text-paper-2 hover:text-paper">See all →</Link>
-        </div>
-        <div className="mt-2">
-          <Markets limit={3} filterable={false} />
-        </div>
-      </section>
 
       <section className="border-t border-rule py-16">
         <Reveal>
@@ -190,10 +183,14 @@ export default function Landing() {
       </section>
 
       <section id="limits" className="scroll-mt-20 border-t border-rule py-16">
-        <Reveal>
-          <h2 className="text-2xl font-semibold tracking-tight">Where it stands</h2>
-          <p className="mt-2 max-w-xl text-sm text-paper-2">Vouchbook is in beta on devnet and changes often. Here is what it does not do yet, and what comes next.</p>
-        </Reveal>
+        <details className="group">
+        <summary className="flex cursor-pointer list-none items-baseline justify-between gap-4">
+          <span>
+            <span className="block text-2xl font-semibold tracking-tight">Where it stands</span>
+            <span className="mt-2 block max-w-xl text-sm text-paper-2">Beta on devnet, changing often. What it does not do yet, and what comes next.</span>
+          </span>
+          <span className="label shrink-0 transition-transform group-open:rotate-45">+</span>
+        </summary>
         <div className="mt-8 grid grid-cols-1 gap-10 md:grid-cols-2">
           {(
             [
@@ -216,6 +213,7 @@ export default function Landing() {
             </Reveal>
           ))}
         </div>
+        </details>
       </section>
 
       <section className="card my-8 flex flex-col items-start justify-between gap-6 p-8 md:flex-row md:items-center">

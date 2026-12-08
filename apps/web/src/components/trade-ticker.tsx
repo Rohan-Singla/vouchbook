@@ -1,36 +1,16 @@
 "use client";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { SPRING } from "@/components/motion";
-import { useLive } from "@/lib/live";
+import { useFeed, verbOf, type FeedItem } from "@/lib/feed";
 import { ago } from "@/lib/format";
 import { TraderLabel } from "./trader-label";
 import { tailHref, tailable } from "@/lib/tail";
 
-interface FeedItem {
-  id: string;
-  sig: string;
-  ts: number;
-  takeId: number;
-  kind: "order" | "buy" | "sell";
-  action: "back" | "fade" | null;
-  usdc: number;
-  wallet: string;
-  handle: string;
-  asset: string;
-}
-
 /** Seconds each trade spends crossing the strip, so a short feed does not race past. */
 const SECS_PER_ITEM = 5;
-/** Wait for a burst of updates to settle before refetching. */
-const REFETCH_DELAY_MS = 800;
 
-const verb = (t: FeedItem) => {
-  const side = t.action === "fade" ? "Fade" : "Back";
-  if (t.kind === "order") return t.action === "fade" ? "faded" : "backed";
-  return t.kind === "buy" ? `bought ${side} on` : `sold ${side} on`;
-};
 
 function Trade({ t, now }: { t: FeedItem; now: number }) {
   const tone = t.action === "fade" ? "text-fade" : "text-back";
@@ -42,7 +22,7 @@ function Trade({ t, now }: { t: FeedItem; now: number }) {
       <span className="text-paper-3">
         <TraderLabel wallet={t.wallet} />
       </span>
-      <span className={tone}>{verb(t)}</span>
+      <span className={tone}>{verbOf(t)}</span>
       <span className="text-paper">@{t.handle}</span>
       <span className="num text-paper-3">
         · {t.usdc.toLocaleString("en-US", { maximumFractionDigits: 2 })} mUSDC · {ago(t.ts, now)}
@@ -59,32 +39,12 @@ function Trade({ t, now }: { t: FeedItem; now: number }) {
  * it into a plain scrollable row.
  */
 export function TradeTicker({ className = "" }: { className?: string }) {
-  const [items, setItems] = useState<FeedItem[] | null>(null);
+  const items = useFeed();
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch("/api/feed", { cache: "no-store" });
-      if (res.ok) setItems(((await res.json()) as { feed: FeedItem[] }).feed);
-    } catch {
-      // keep what is on screen; the next update retries
-    }
-  }, []);
-
   useEffect(() => {
-    load();
     const tick = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 30_000);
-    return () => {
-      clearInterval(tick);
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [load]);
-
-  useLive("markets", () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(load, REFETCH_DELAY_MS);
-  });
+    return () => clearInterval(tick);
+  }, []);
 
   if (!items || items.length === 0) return null;
   const latest = items[0];
