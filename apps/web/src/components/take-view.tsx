@@ -21,9 +21,10 @@ import { MarketCard } from "./market-card";
 import { BookmarkButton } from "./prefs-ui";
 import { ShareLink } from "./share-link";
 import { ResolutionCard } from "./resolution-card";
+import { RulesSummary } from "./rules-summary";
 import { NewsGrid, useNews } from "./news-list";
 import { XPostCard } from "./x-post";
-import { marketText } from "@/lib/share";
+import { blinkUrl, marketText } from "@/lib/share";
 import { Receipt } from "./receipt";
 import { CreatorPanel } from "./creator-chip";
 import { Slip } from "./slip";
@@ -87,6 +88,17 @@ function TakeBody({
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
             <Attribution take={take} />
             <ShareLink text={marketText(take)} path={`/take/${take.id}`} label="Share" className="label hover:text-paper" />
+            {(take.phase === "challenge" || take.phase === "live") && (
+              <a
+                href={blinkUrl(take.id)}
+                target="_blank"
+                rel="noreferrer"
+                title="This market as a Solana blink: Back and Fade buttons that work in any blink-aware wallet or app"
+                className="label hover:text-paper"
+              >
+                Blink ↗
+              </a>
+            )}
           </div>
         </div>
       </header>
@@ -113,6 +125,7 @@ function TakeBody({
         <Stat k="Pre-market traders" v={String(take.vault.commitCount)} />
         <Stat k={clock ? clock.what : "status"} tone={PHASE_TONE[take.phase]} v={clock ? <Countdown ts={clock.ts} /> : <PhaseLine take={take} />} />
       </dl>
+      {!take.resolution && <RulesSummary take={take} />}
 
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="min-w-0 space-y-8 lg:col-span-8">
@@ -232,7 +245,7 @@ function Rules({ take }: { take: Take }) {
   const pool = usePool(take.network, usesPool(take.kind) ? take.pool : "");
   const yes = take.creatorSide === "yes";
   return (
-    <section>
+    <section id="rules" className="scroll-mt-6">
       <h2 className="label border-b border-rule pb-3">Rules</h2>
       <ul className="mt-4 space-y-3 text-[15px] leading-relaxed text-paper-2">
         <li>

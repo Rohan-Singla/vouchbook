@@ -9,6 +9,12 @@ export function xIntent(text: string, path: string): string {
   return `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
 }
 
+/** The market as a blink on dial.to: its Back and Fade buttons, signed from any Solana wallet. */
+export function blinkUrl(takeId: number): string {
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://vouchbook.space";
+  return `https://dial.to/?action=${encodeURIComponent(`solana-action:${origin}/actions/take/${takeId}`)}&cluster=devnet`;
+}
+
 const call = (t: Take) => `${claimText(t)} (${shortTime(t.deadlineTs)})`;
 
 /** The market itself: what was called and where the odds stand. */
