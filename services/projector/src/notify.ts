@@ -92,9 +92,9 @@ async function collect(events: ChainEvent[], taken: string[]) {
     // Holders of the other side only, once per market per half hour. A hedger is on both sides and
     // against nobody.
     const other = (await (e.side === "yes"
-      ? pg()`SELECT wallet FROM positions WHERE take_id = ${e.takeId} AND wallet <> ${e.wallet}
+      ? pg()`SELECT wallet FROM positions WHERE take_id = ${e.takeId} AND wallet <> ${e.wallet} AND wallet <> ${HOUSE_WALLET}
           AND (premarket_no > 0 OR no_shares > 0) AND premarket_yes = 0 AND yes_shares = 0`
-      : pg()`SELECT wallet FROM positions WHERE take_id = ${e.takeId} AND wallet <> ${e.wallet}
+      : pg()`SELECT wallet FROM positions WHERE take_id = ${e.takeId} AND wallet <> ${e.wallet} AND wallet <> ${HOUSE_WALLET}
           AND (premarket_yes > 0 OR yes_shares > 0) AND premarket_no = 0 AND no_shares = 0`)) as { wallet: string }[];
     for (const o of other) {
       const key = `note:against:${e.takeId}:${o.wallet}`;

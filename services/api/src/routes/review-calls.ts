@@ -55,6 +55,6 @@ export async function POST(req: Request) {
   if (problem) return bad(problem);
   await pg()`UPDATE calls SET status = 'approved', reviewed_by = ${who}, reviewed_at = now(), tone = ${tone}, asset = ${asset}, coin_id = ${coinId},
     price_then = ${priceThen}, kind = ${kind}, target = ${target}, deadline_ts = ${deadline},
-    result = NULL, price_end = NULL, scored_at = NULL, score_error = NULL WHERE id = ${id}`;
+    result = NULL, price_end = NULL, scored_at = NULL, score_error = NULL, checked_to = NULL WHERE id = ${id}`;
   return Response.json({ ok: true });
 }

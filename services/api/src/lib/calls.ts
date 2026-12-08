@@ -33,6 +33,8 @@ export const toCall = (r: any): LoggedCall => ({
 
 /** Hourly candles land with a lag; a deadline is scored once this much has passed. */
 const SETTLE_SECS = 2 * 3600;
+/** A resumed touch read starts this far back, over candles that may have landed late. */
+const RESUME_OVERLAP_SECS = 6 * 3600;
 const TICK_MS = Number(process.env.CALLS_TICK_MS ?? 120_000);
 /** Calls per tick: each costs one or two CoinGecko requests. */
 const PER_TICK = 10;
@@ -87,16 +89,25 @@ async function touched(coinId: string, up: boolean, target: number, from: number
 }
 
 /** hit, miss, or null while it is still open. */
-export async function scoreOne(c: { coin_id: string; kind: CallKind; target: number; posted_at: number; deadline_ts: number }, now: number) {
+/**
+ * hit or miss once decided; for an open touch call, `checkedTo` is how far it has now been read
+ * without a hit, so the next pass starts there.
+ */
+export async function scoreOne(
+  c: { coin_id: string; kind: CallKind; target: number; posted_at: number; deadline_ts: number; checked_to?: number | null },
+  now: number,
+): Promise<{ result: "hit" | "miss"; price: number | null } | { checkedTo: number } | null> {
   if (c.kind === "hit-high" || c.kind === "hit-low") {
     // Only candles wholly after the post count, so a high from before it cannot score the call (the
-    // first partial hour is given up for that).
-    // Up to the last whole hour: no later candle has closed, and a steady `to` keeps the cache key.
+    // first partial hour is given up for that). Reads up to the last whole hour: no later candle
+    // has closed, and a steady `to` keeps the cache key. Candles near the end of a past read can
+    // still be revised, so a read resumes RESUME_OVERLAP_SECS before where the last one stopped.
     const end = Math.min(Math.floor(now / 3600) * 3600, c.deadline_ts);
-    const price = end > c.posted_at ? await touched(c.coin_id, c.kind === "hit-high", c.target, c.posted_at, end) : null;
-    if (price !== null) return { result: "hit" as const, price };
-    if (now < c.deadline_ts + SETTLE_SECS) return null;
-    return { result: "miss" as const, price: await priceAt(c.coin_id, c.deadline_ts) };
+    const from = Math.max(c.posted_at, Math.floor(((c.checked_to ?? 0) - RESUME_OVERLAP_SECS) / 3600) * 3600);
+    const price = end > from ? await touched(c.coin_id, c.kind === "hit-high", c.target, from, end) : null;
+    if (price !== null) return { result: "hit", price };
+    if (now < c.deadline_ts + SETTLE_SECS) return { checkedTo: end };
+    return { result: "miss", price: await priceAt(c.coin_id, c.deadline_ts) };
   }
   if (now < c.deadline_ts + SETTLE_SECS) return null;
   const close = await priceAt(c.coin_id, c.deadline_ts);
@@ -109,19 +120,26 @@ export async function scoreOne(c: { coin_id: string; kind: CallKind; target: num
 export async function scoreDue(now = Math.floor(Date.now() / 1000)) {
   // Only calls that can be decided now: touch calls any time, line calls once the deadline has
   // settled. Jokes are never counted, so they are not scored.
-  const due = await pg()`SELECT id, coin_id, kind, target, posted_at, deadline_ts FROM calls
+  const due = await pg()`SELECT id, coin_id, kind, target, posted_at, deadline_ts, checked_to FROM calls
     WHERE status = 'approved' AND tone = 'serious' AND result IS NULL
       AND (kind IN ('hit-high', 'hit-low') OR deadline_ts <= ${now - SETTLE_SECS})
     ORDER BY scored_at NULLS FIRST, deadline_ts LIMIT ${PER_TICK}`;
   let done = 0;
   for (const c of due as any[]) {
-    const call = { coin_id: c.coin_id, kind: c.kind, target: Number(c.target), posted_at: Number(c.posted_at), deadline_ts: Number(c.deadline_ts) };
+    const call = {
+      coin_id: c.coin_id,
+      kind: c.kind,
+      target: Number(c.target),
+      posted_at: Number(c.posted_at),
+      deadline_ts: Number(c.deadline_ts),
+      checked_to: c.checked_to === null ? null : Number(c.checked_to),
+    };
     try {
       const s = await scoreOne(call, now);
-      if (s) {
+      if (s && "result" in s) {
         await pg()`UPDATE calls SET result = ${s.result}, price_end = ${s.price}, scored_at = now(), score_error = NULL WHERE id = ${c.id}`;
         done++;
-      } else await pg()`UPDATE calls SET scored_at = now(), score_error = NULL WHERE id = ${c.id}`;
+      } else await pg()`UPDATE calls SET scored_at = now(), score_error = NULL, checked_to = ${s ? s.checkedTo : call.checked_to} WHERE id = ${c.id}`;
     } catch (e) {
       await pg()`UPDATE calls SET scored_at = now(), score_error = ${(e as Error).message.slice(0, 200)} WHERE id = ${c.id}`;
     }

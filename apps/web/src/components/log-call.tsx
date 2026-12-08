@@ -11,7 +11,8 @@ import { Info } from "./info";
 
 interface Draft {
   post: { id: string; text: string; createdAt: string; author: { handle: string; name: string; avatar: string | null } };
-  draft: { asset: string | null; kind: CallKind | null; target: number | null; deadlineTs: number | null; horizon: string | null; priceThen: number | null };
+  /** null when the post is already logged. */
+  draft: { asset: string | null; kind: CallKind | null; target: number | null; deadlineTs: number | null; horizon: string | null; priceThen: number | null } | null;
   already: "pending" | "approved" | "rejected" | null;
 }
 
@@ -59,10 +60,10 @@ export function LogCall() {
         if (!r.ok) return setError(b.error ?? `HTTP ${r.status}`);
         const got = b as Draft;
         setD(got);
-        setAsset(got.draft.asset ?? "");
-        setKind(got.draft.kind ?? "hit-high");
-        setTarget(got.draft.target ? String(got.draft.target) : "");
-        setDeadline(got.draft.deadlineTs ? localInput(got.draft.deadlineTs) : "");
+        setAsset(got.draft?.asset ?? "");
+        setKind(got.draft?.kind ?? "hit-high");
+        setTarget(got.draft?.target ? String(got.draft.target) : "");
+        setDeadline(got.draft?.deadlineTs ? localInput(got.draft.deadlineTs) : "");
       })
       .catch(() => live && setError("could not reach Vouchbook; try again"))
       .finally(() => live && setLoading(false));
@@ -74,9 +75,9 @@ export function LogCall() {
   const postedAt = d ? Math.floor(Date.parse(d.post.createdAt) / 1000) : 0;
   const deadlineTs = deadline ? Math.floor(new Date(deadline).getTime() / 1000) : NaN;
   // Only meaningful while the coin is the one the price at posting was read for.
-  const problem = d?.draft.priceThen && asset === d.draft.asset && Number(target) > 0 ? callProblem(kind, Number(target), d.draft.priceThen) : null;
+  const problem = d?.draft?.priceThen && asset === d.draft?.asset && Number(target) > 0 ? callProblem(kind, Number(target), d.draft?.priceThen) : null;
   const ready = !!d && !d.already && asset.trim() && Number(target) > 0 && deadlineTs > postedAt && !problem;
-  const move = d?.draft.priceThen && Number(target) > 0 ? moveText({ target: Number(target), priceThen: d.draft.priceThen }) : null;
+  const move = d?.draft?.priceThen && Number(target) > 0 ? moveText({ target: Number(target), priceThen: d.draft?.priceThen }) : null;
 
   const submit = async () => {
     if (!ready || !d) return;
@@ -152,7 +153,7 @@ export function LogCall() {
           ) : (
             <>
               <p className="text-xs text-paper-3">
-                {d.draft.asset ? "We filled in what the post seems to say. Check it against the post and fix anything that is off." : "We could not read a price call out of this post. Fill it in from what it says."}
+                {d.draft?.asset ? "We filled in what the post seems to say. Check it against the post and fix anything that is off." : "We could not read a price call out of this post. Fill it in from what it says."}
               </p>
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -182,9 +183,9 @@ export function LogCall() {
                     placeholder="300"
                     className="num mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2.5 text-sm outline-none focus:border-paper-3"
                   />
-                  {d.draft.priceThen && (
+                  {d.draft?.priceThen && (
                     <p className="num mt-1 text-[11px] text-paper-3">
-                      {asset || "It"} was {usdNum(d.draft.priceThen)} when posted{move ? ` · ${move}` : ""}
+                      {asset || "It"} was {usdNum(d.draft?.priceThen)} when posted{move ? ` · ${move}` : ""}
                     </p>
                   )}
                 </div>
@@ -234,7 +235,7 @@ export function LogCall() {
                   ))}
                 </div>
                 <p className="mt-2 text-[11px] text-paper-3">
-                  {d.draft.horizon ? `The post says "${d.draft.horizon}". ` : "The post gives no time frame; pick one that is fair to it. "}
+                  {d.draft?.horizon ? `The post says "${d.draft?.horizon}". ` : "The post gives no time frame; pick one that is fair to it. "}
                   Presets count from when it was posted. A deadline already past is fine: the call is scored straight away.
                 </p>
               </div>

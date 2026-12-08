@@ -27,9 +27,10 @@ export function summarise(calls: LoggedCall[]): CallSummary {
   };
 }
 
-const approved = () =>
-  cached("api:calls:approved", 30, async () =>
-    ((await pg()`SELECT * FROM calls WHERE status = 'approved' ORDER BY posted_at DESC`) as any[]).map(toCall),
+/** One creator's approved calls, newest first (handle already lowercased). */
+const approvedOf = (handle: string) =>
+  cached(`api:calls:${handle}`, 30, async () =>
+    ((await pg()`SELECT * FROM calls WHERE lower(handle) = ${handle} AND status = 'approved' ORDER BY posted_at DESC`) as any[]).map(toCall),
   );
 
 /**
@@ -48,12 +49,12 @@ export async function GET(req: Request) {
     const [have] = await pg()`SELECT status FROM calls WHERE post_id = ${id}`;
     // A rejected reading can be logged again, read better.
     const already = have && have.status !== "rejected" ? have.status : null;
-    return Response.json({ post: { ...post, text: unescapeHtml(post.text) }, draft: await draftOf(post), already });
+    // An already-logged post shows no form, so it costs no CoinGecko lookups.
+    return Response.json({ post: { ...post, text: unescapeHtml(post.text) }, draft: already ? null : await draftOf(post), already });
   }
-  const all = await approved();
   const handle = (q.get("handle") ?? "").replace(/^@/, "").toLowerCase();
   if (!/^[a-z0-9_]{1,15}$/.test(handle)) return bad("bad handle");
-  const calls = all.filter((c) => c.handle.toLowerCase() === handle);
+  const calls = await approvedOf(handle);
   const [p] = await pg()`SELECT count(*)::int AS n FROM calls WHERE lower(handle) = ${handle} AND status = 'pending'`;
   return Response.json({ calls, summary: summarise(calls), pending: p.n, minScored: MIN_SCORED });
 }
@@ -98,7 +99,7 @@ export async function POST(req: Request) {
     ON CONFLICT (post_id) DO UPDATE SET asset = EXCLUDED.asset, coin_id = EXCLUDED.coin_id, kind = EXCLUDED.kind, target = EXCLUDED.target,
       deadline_ts = EXCLUDED.deadline_ts, price_then = EXCLUDED.price_then, logged_by = EXCLUDED.logged_by, text = EXCLUDED.text,
       status = 'pending', tone = 'serious', reviewed_by = NULL, reviewed_at = NULL, result = NULL, price_end = NULL, scored_at = NULL,
-      score_error = NULL, created_at = now()
+      score_error = NULL, checked_to = NULL, created_at = now()
     WHERE calls.status = 'rejected'
     RETURNING id`;
   if (!row) return bad("that post is already logged", 409);

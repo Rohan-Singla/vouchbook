@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { KINDS, moveText, type CallKind, type LoggedCall } from "@/lib/calls";
+import { KINDS, callText, moveText, type CallKind, type LoggedCall } from "@/lib/calls";
 import { adminHeaders } from "@/lib/use-admin";
 import { ago, localInput, shortAddr, usdNum, utc } from "@/lib/format";
 import { useXLogin } from "@/lib/x-login";
@@ -61,7 +61,7 @@ export function AdminCalls({ now }: { now: number }) {
             {recent.map((c) => (
               <li key={c.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
                 <a href={c.url} target="_blank" rel="noreferrer" className="text-paper-2 hover:text-paper">
-                  @{c.handle} · {c.asset} {KINDS.find((k) => k.kind === c.kind)?.verb} {usdNum(c.target)}
+                  @{c.handle} · {callText(c)}
                 </a>
                 <span className="label">
                   {c.status}

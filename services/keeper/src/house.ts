@@ -116,9 +116,12 @@ export async function seed(id: number, take: Take, vault: BetVaultAccount, now: 
     if (source.startsWith("coingecko-onchain")) spot = (await poolInfo(take.network, take.pool)).priceUsd;
     const line = num(priceFromChain(take.threshold as never));
     p = spot > 0 ? chanceOfYes({ source, comparator }, spot, line, upper ? num(upper) : null, take.deadlineTs.toNumber() - now) : 0.5;
-    const total = Math.min(MAX, Math.max(SEED, vault.minTotal.toNumber() / 1e6));
-    yes = Math.max(1, Math.round(total * p * 100) / 100);
-    no = Math.max(1, Math.round(total * (1 - p) * 100) / 100);
+    // In raw micro-units, with No taking the remainder, so the two orders add up to the total
+    // exactly: rounding each side on its own can land a micro-unit under the market's minimum.
+    const totalRaw = Math.min(MAX * 1e6, Math.max(SEED * 1e6, vault.minTotal.toNumber()));
+    const yesRaw = Math.max(1e6, Math.round(totalRaw * p));
+    yes = yesRaw / 1e6;
+    no = Math.max(1e6, totalRaw - yesRaw) / 1e6;
     const claimed = await pg()`INSERT INTO house_seeds (take_id, yes_usdc, no_usdc, p_yes) VALUES (${id}, ${yes}, ${no}, ${p})
       ON CONFLICT DO NOTHING RETURNING take_id`;
     if (!claimed.length) return;
@@ -127,8 +130,8 @@ export async function seed(id: number, take: Take, vault: BetVaultAccount, now: 
     // The chain, not the indexer, says what already landed: the indexer can lag.
     const pos = row ? await amm.fetchBetPosition(take.betVault, house.publicKey) : null;
     const sigs: string[] = [];
-    if (!(pos && pos.yesAmount.toNumber() > 0)) sigs.push(await amm.send.betCommit(take.betVault, "yes", yes));
-    if (!(pos && pos.noAmount.toNumber() > 0)) sigs.push(await amm.send.betCommit(take.betVault, "no", no));
+    if (!(pos && pos.yesAmount.toNumber() > 0)) sigs.push(await amm.send.betCommit(take.betVault, "yes", exact(yes)));
+    if (!(pos && pos.noAmount.toNumber() > 0)) sigs.push(await amm.send.betCommit(take.betVault, "no", exact(no)));
     await pg()`UPDATE house_seeds SET sig = ${sigs.join(",") || "placed earlier"}, error = NULL WHERE take_id = ${id}`;
     seeded.add(id);
     log(`house seeded ${yes} Yes / ${no} No${p === null ? " (retry)" : ` (estimate ${(p * 100).toFixed(0)}% Yes)`}`);
@@ -138,10 +141,16 @@ export async function seed(id: number, take: Take, vault: BetVaultAccount, now: 
   }
 }
 
+/**
+ * The SDK turns an amount into raw units with Math.floor(amount * 1e6), and 46.18 * 1e6 is
+ * 46179999.99...; half a raw unit more makes the floor land on the intended amount.
+ */
+const exact = (usdc: number) => (Math.round(usdc * 1e6) + 0.5) / 1e6;
+
 /** True once the market is over and the house has something to claim or be refunded. */
 export function settleable(take: Take, vault: BetVaultAccount, now: number) {
   const status = variant(take.status);
-  return (status === "resolved" && vault.settled) || (status === "void" && vault.voided) || ((status === "refunded" || status === "cancelled") && now >= take.commitEndTs.toNumber());
+  return (status === "resolved" && vault.settled) || (status === "void" && vault.voided) || ((status === "refunded" || status === "cancelled") && !vault.launched && now >= take.commitEndTs.toNumber());
 }
 
 /**
@@ -177,6 +186,7 @@ export async function topUp(out: (line: string) => void) {
   const usdc = Number((await connection.getTokenAccountBalance(ata).catch(() => null))?.value.uiAmount ?? 0);
   if (usdc >= LOW_USDC) return;
   const res = await fetch(FAUCET_URL, {
+    signal: AbortSignal.timeout(20_000),
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ wallet: house.publicKey.toBase58(), role: "player" }),

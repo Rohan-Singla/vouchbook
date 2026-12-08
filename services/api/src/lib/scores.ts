@@ -142,19 +142,12 @@ async function computeResults() {
     const got = Number(f.received) + claimable(m, pos.get(`${f.take_id}:${f.wallet}`), Number(f.premarket_closed) > 0);
     out.push({ m, wallet: f.wallet, side: sideOf(back, fade), spent: spent / 1e6, net: (got - spent) / 1e6 });
   }
-  // The house's pre-market seed per market (micro mUSDC): liquidity, not the crowd, so creator
-  // confidence leaves it out (the projector already leaves it out of volume).
-  const house = new Map<string, { yes: number; no: number }>();
-  for (const m of markets) {
-    const h = pos.get(`${m.take_id}:${HOUSE_WALLET}`);
-    if (h) house.set(m.take_id, { yes: Number(h.premarket_yes), no: Number(h.premarket_no) });
-  }
-  return { markets, out, house };
+  return { markets, out, pos };
 }
 
 export const creatorScores = () =>
   cached("api:scores:creators", 15, async (): Promise<CreatorScore[]> => {
-    const { markets, out, house } = await results();
+    const { markets, out, pos } = await results();
     const by = new Map<string, CreatorScore & { confidence: number[] }>();
     const sides = new Map<string, { back: Set<string>; fade: Set<string> }>();
     for (const m of markets) {
@@ -164,7 +157,10 @@ export const creatorScores = () =>
         backers: { wallets: 0, spent: 0, net: 0 }, faders: { wallets: 0, spent: 0, net: 0 }, avgConfidence: null, lastCallAt: 0, confidence: [],
       };
       s.calls += 1;
-      const h = house.get(m.take_id);
+      // The house's seed (micro mUSDC) is liquidity, not the crowd: confidence leaves it out, and the
+      // projector already leaves it out of volume.
+      const hp = pos.get(`${m.take_id}:${HOUSE_WALLET}`);
+      const h = hp ? { yes: Number(hp.premarket_yes), no: Number(hp.premarket_no) } : undefined;
       s.volume += Number(m.volume_usdc);
       s.lastCallAt = Math.max(s.lastCallAt, Number(m.created));
       if (OPEN.has(m.status)) s.open += 1;

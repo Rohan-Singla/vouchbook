@@ -87,7 +87,8 @@ async function tick() {
   const markets = launched.length ? ((await amm.program.account.market.fetchMultiple(launched)) as (MarketAccount | null)[]) : [];
   const marketBy = new Map(launched.map((k, i) => [k.toBase58(), markets[i]]));
 
-  await house.topUp(out).catch((e) => out(`house top-up failed: ${errMsg(e)}`));
+  // Off the tick's path: a faucet that hangs must not hold up resolving and launching markets.
+  void house.topUp(out).catch((e) => out(`house top-up failed: ${errMsg(e)}`));
   // Markets where the house still has money to claim back, whether or not the market is finished.
   const houseOpen = new Map<number, { attempts: number; tried: number }>(
     (await pg()`SELECT take_id, attempts, extract(epoch FROM tried_at)::bigint AS tried FROM house_seeds WHERE settled_at IS NULL`).map((r: any) => [
