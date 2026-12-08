@@ -1,4 +1,5 @@
 "use client";
+import { marketPath } from "@/lib/market-path";
 import Link from "next/link";
 import { relativeSymbols } from "@backtake/shared";
 import { backOdds, isFast, questionOf, type Take } from "@/lib/takes";
@@ -36,7 +37,7 @@ export function MarketCard({ take, featured = false }: { take: Take; takes?: Tak
 
   return (
     <article className="group relative flex w-full flex-col rounded-[12px] border border-rule bg-ink-2 p-4 transition-[border-color,transform] duration-200 ease-out hover:border-paper-3 motion-safe:hover:-translate-y-0.5">
-      <Link href={`/take/${take.id}`} className="absolute inset-0 z-0 rounded-[12px]" aria-label={question} />
+      <Link href={marketPath(take)} className="absolute inset-0 z-0 rounded-[12px]" aria-label={question} />
 
       <div className="flex items-start gap-3">
         <span className="overflow-hidden rounded-[8px]">
@@ -71,7 +72,7 @@ export function MarketCard({ take, featured = false }: { take: Take; takes?: Tak
               return (
                 <Link
                   key={s}
-                  href={`/take/${take.id}?side=${sideOf(s)}`}
+                  href={`${marketPath(take)}?side=${sideOf(s)}`}
                   title={mine ? `@${take.handle} picked ${labels[i]}` : undefined}
                   className={`flex items-center justify-center gap-1.5 rounded-[8px] py-2.5 text-sm font-medium transition-colors ${
                     s === "yes" ? "bg-up/15 text-up hover:bg-up/25" : "bg-down/15 text-down hover:bg-down/25"

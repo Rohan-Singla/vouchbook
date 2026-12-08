@@ -12,6 +12,14 @@ if (process.env.NODE_ENV === "production") {
 }
 
 const nextConfig: NextConfig = {
+  // Market pages moved from /take/<id> to /m/<id>-<words>; links already on X, in notifications and in
+  // blinks keep working. Query strings (a tail link's side and amount) pass through.
+  async redirects() {
+    return [
+      { source: "/take/:id", destination: "/m/:id", permanent: true },
+      { source: "/take/:id/opengraph-image", destination: "/m/:id/opengraph-image", permanent: true },
+    ];
+  },
   async rewrites() {
     return [
       { source: "/api/:path*", destination: `${API_URL}/api/:path*` },

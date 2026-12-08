@@ -1,4 +1,5 @@
 "use client";
+import { marketPath } from "@/lib/market-path";
 import { use, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usesPool } from "@backtake/shared";
@@ -162,7 +163,7 @@ export function TraderProfile({ params }: { params: Promise<{ id: string }> }) {
               return (
                 <li key={r.takeId} className="flex items-center gap-3 px-4 py-3 text-sm">
                   {take && <AssetBadge take={take} size={28} />}
-                  <Link href={`/take/${r.takeId}`} className="min-w-0 flex-1 truncate text-paper-2 hover:text-paper">
+                  <Link href={marketPath(r.takeId)} className="min-w-0 flex-1 truncate text-paper-2 hover:text-paper">
                     <span className={r.side === "fade" ? "text-fade" : r.side === "back" ? "text-back" : "text-paper-3"}>
                       {r.side === "back" ? "Backed" : r.side === "fade" ? "Faded" : "Hedged"}
                     </span>{" "}
@@ -187,7 +188,7 @@ export function TraderProfile({ params }: { params: Promise<{ id: string }> }) {
               const tone = tr.action === "fade" ? "text-fade" : tr.action === "back" ? "text-back" : "text-paper-2";
               return (
                 <li key={`${tr.sig}-${i}`} className="flex items-baseline justify-between gap-4 px-4 py-2.5 text-[13px]">
-                  <Link href={`/take/${tr.takeId}`} className="min-w-0 truncate text-paper-2 hover:text-paper">
+                  <Link href={marketPath(tr.takeId)} className="min-w-0 truncate text-paper-2 hover:text-paper">
                     <span className={tone}>
                       {verb[tr.kind] ?? tr.kind}
                       {tr.action && (tr.kind === "order" || tr.kind === "buy" || tr.kind === "sell") ? ` ${tr.action === "back" ? "Back" : "Fade"}` : ""}

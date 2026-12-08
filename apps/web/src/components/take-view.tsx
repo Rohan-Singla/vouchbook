@@ -1,8 +1,9 @@
 "use client";
 import { isAddress } from "@/lib/address";
+import { idOfSlug, marketPath } from "@/lib/market-path";
 import { claimText, sourceText } from "@/lib/market-text";
 import { CREATOR_CLAIM_DAYS, CREATOR_FEE_BPS, KIND_LABEL, creatorFeeOf, usesPool, yesRule } from "@backtake/shared";
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { bytesToHex } from "@noble/hashes/utils";
 import { termsHashHex, type Terms } from "@backtake/shared";
@@ -33,19 +34,19 @@ import { Attribution } from "./take-row";
 
 
 
-export function TakeView({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ side?: string; amt?: string; tail?: string }> }) {
-  const { id } = use(params);
+export function TakeView({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ side?: string; amt?: string; tail?: string }> }) {
+  const id = idOfSlug(use(params).slug);
   const q = use(searchParams);
   const initial = q.side === "fade" ? "fade" : "back";
   // ?amt and ?tail come from a "Tail" link: the slip opens on that bet's side and size.
   const amt = Number(q.amt);
   const tail = { amount: Number.isFinite(amt) && amt >= 1 ? String(Math.round(amt)) : undefined, wallet: isAddress(q.tail) ? q.tail : undefined };
   const { takes, error, refresh } = useTakes();
-  const take = takes?.find((t) => t.id === Number(id));
+  const take = takes?.find((t) => t.id === id);
 
   if (error && !takes) return <p className="num py-16 text-sm text-fade">Could not reach devnet: {error}</p>;
   if (!takes) return <p className="label py-16">Loading market…</p>;
-  if (!take) return <p className="py-16 text-paper-2">No market #{id}. <Link href="/markets" className="underline">All markets</Link></p>;
+  if (!take) return <p className="py-16 text-paper-2">No market {Number.isNaN(id) ? "here" : `#${id}`}. <Link href="/markets" className="underline">All markets</Link></p>;
 
   return <TakeBody take={take} takes={takes} refresh={refresh} initial={initial} tail={tail} />;
 }
@@ -64,6 +65,11 @@ function TakeBody({
   tail: { amount?: string; wallet?: string };
 }) {
   const { rows: activity } = useActivity(take);
+  // A link with only the id, or older words, shows the market's current URL without a reload.
+  const path = marketPath(take);
+  useEffect(() => {
+    if (window.location.pathname !== path) window.history.replaceState(null, "", path + window.location.search + window.location.hash);
+  }, [path]);
   const moderation = useModeration();
   const hidden = moderation.hidden.find((h) => h.takeId === take.id);
   const odds = backOdds(take);
@@ -87,7 +93,7 @@ function TakeBody({
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
             <Attribution take={take} />
-            <ShareLink text={marketText(take)} path={`/take/${take.id}`} label="Share" className="label hover:text-paper" />
+            <ShareLink text={marketText(take)} path={marketPath(take)} label="Share" className="label hover:text-paper" />
             {takingBets(take) && !hidden && !moderation.cancelling.includes(take.id) && (
               <a
                 href={blinkUrl(take.id)}

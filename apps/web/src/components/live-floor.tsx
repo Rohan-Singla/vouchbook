@@ -1,4 +1,5 @@
 "use client";
+import { marketPath } from "@/lib/market-path";
 import { useWallet } from "@/lib/wallet";
 import { useModeration } from "@/lib/use-moderation";
 import { Info } from "@/components/info";
@@ -76,7 +77,7 @@ export function LiveFloor() {
                           <TraderLabel wallet={t.wallet} avatar={false} />
                         </TraderLink>{" "}
                         <span className={t.action === "fade" ? "text-fade" : "text-back"}>{verbOf(t)}</span>{" "}
-                        <Link href={`/take/${t.takeId}`} className="hover:text-paper">
+                        <Link href={marketPath(t.takeId)} className="hover:text-paper">
                           @{t.handle} on {take?.asset ?? t.asset}
                         </Link>
                       </p>
@@ -192,7 +193,7 @@ function EndingToday({ takes, now }: { takes: Take[] | null; now: number }) {
         <ul className="mt-3">
           {soon.map((t) => (
             <li key={t.id}>
-              <Link href={`/take/${t.id}`} className="group flex items-baseline gap-3 py-2">
+              <Link href={marketPath(t)} className="group flex items-baseline gap-3 py-2">
                 <span className="num w-20 shrink-0 text-sm text-gold">{countdown(t.deadlineTs - now)}</span>
                 <span className="min-w-0 flex-1 truncate text-sm text-paper-2 group-hover:text-paper">
                   @{t.handle} · {t.asset}

@@ -66,6 +66,6 @@ You never burn anything yourself; the Claim button does it.
 Every open market is also a [Solana Action](https://solana.com/docs/advanced/actions): the **Blink**
 link next to Share on a market page opens it on dial.to with **Back 10**, **Fade 10** and custom
 amount buttons. Any blink-aware wallet or app can show the same buttons from the market's link,
-because `vouchbook.space/actions.json` maps `/take/<id>` to `/actions/take/<id>`. The transaction is
+because `vouchbook.space/actions.json` maps market pages (`/m/<id>-...`) to `/actions/take/<id>`. The transaction is
 the same one the site builds: a pre-market order before launch, a share purchase once live, signed
 in your own wallet. One blink bet is capped at 1,000 mUSDC.

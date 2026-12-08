@@ -1,4 +1,5 @@
 "use client";
+import { marketPath } from "@/lib/market-path";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { claimAll, claimsFor, sendClaim, type Claim } from "@/lib/claims";
@@ -176,7 +177,7 @@ export function ClaimInbox() {
           <ul className="mt-3 divide-y divide-rule">
             {claims.map((c) => (
               <li key={keyOf(c)} className="flex items-center justify-between gap-3 py-2.5">
-                <Link href={`/take/${c.take.id}`} onClick={() => setOpen(false)} className="min-w-0">
+                <Link href={marketPath(c.take)} onClick={() => setOpen(false)} className="min-w-0">
                   <p className="truncate text-xs text-paper">{questionOf(c.take, usd, shortTime)}</p>
                   <p className="num text-[11px] text-paper-3">
                     {c.kind === "refund" || c.kind === "void" ? "refund" : "winnings"} · {musdc(c.amount)}

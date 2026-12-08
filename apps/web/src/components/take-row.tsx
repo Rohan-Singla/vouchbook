@@ -1,4 +1,5 @@
 "use client";
+import { marketPath } from "@/lib/market-path";
 import { claimText, sideText } from "@/lib/market-text";
 import Link from "next/link";
 import type { Take } from "@/lib/takes";
@@ -41,7 +42,7 @@ export function TakeRow({ take }: { take: Take }) {
   return (
     <article className="group relative grid grid-cols-1 gap-6 border-b border-rule py-7 md:grid-cols-12">
       {/* Stretched link: the whole row opens the take, while the @handle link stays clickable above it. */}
-      <Link href={`/take/${take.id}`} className="absolute inset-0" aria-label={`Open take by @${take.handle}`} />
+      <Link href={marketPath(take)} className="absolute inset-0" aria-label={`Open take by @${take.handle}`} />
       <div className="min-w-0 md:col-span-8">
         <Attribution take={take} />
         <blockquote className="mt-3 font-serif text-[28px] italic leading-[1.15] text-paper group-hover:text-paper-2 md:text-[32px]">

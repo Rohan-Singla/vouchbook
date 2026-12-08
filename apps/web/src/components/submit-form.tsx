@@ -1,4 +1,5 @@
 "use client";
+import { marketPath } from "@/lib/market-path";
 import { Info } from "@/components/info";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -610,11 +611,11 @@ export function SubmitForm() {
                   {s.status === "failed" && <p className="mt-1 text-xs text-fade">Could not open: {s.error}</p>}
                   {s.status === "listed" && (
                     <span className="mt-1 flex gap-4">
-                      <Link href={`/take/${s.takeId}`} className="text-xs text-back underline underline-offset-2">
+                      <Link href={marketPath(s.takeId!)} className="text-xs text-back underline underline-offset-2">
                         Open market #{s.takeId}
                       </Link>
                       <ShareLink
-                        path={`/take/${s.takeId}`}
+                        path={marketPath(s.takeId!)}
                         text={`New market on Vouchbook: ${submissionQuestion(s)} @${s.handle} says ${s.side === "yes" ? "Yes" : "No"}. Back or fade:`}
                       />
                     </span>

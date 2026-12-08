@@ -1,4 +1,5 @@
 "use client";
+import { marketPath } from "@/lib/market-path";
 import { Info } from "@/components/info";
 import { useConnectWallet } from "./connect-wallet";
 import { TraderLabel } from "./trader-label";
@@ -281,7 +282,7 @@ export function Slip({
           {result.share && (
             <>
               {" · "}
-              <ShareLink text={result.share} path={`/take/${take.id}`} label="Share on X" className="text-back underline underline-offset-2" />
+              <ShareLink text={result.share} path={marketPath(take)} label="Share on X" className="text-back underline underline-offset-2" />
             </>
           )}
         </p>

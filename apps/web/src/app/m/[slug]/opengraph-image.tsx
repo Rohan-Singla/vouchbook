@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { claimText, valueText } from "@/lib/market-text";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import { idOfSlug } from "@/lib/market-path";
 import { fetchTake } from "@/lib/takes";
 import { usd, usdObserved, utc } from "@/lib/format";
 
@@ -16,14 +17,14 @@ const BACK = "#C6F24E";
 const FADE = "#FF6B4A";
 
 /** Share card: the quote, the contract, and the result once settled. */
-export default async function Image({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
+  const id = idOfSlug((await params).slug);
   const dir = join(process.cwd(), "src/assets/fonts");
   const [serif, mono] = await Promise.all([
     readFile(join(dir, "InstrumentSerif-Italic.ttf")),
     readFile(join(dir, "JetBrainsMono-Regular.ttf")),
   ]);
-  const take = await fetchTake(Number(id)).catch(() => null);
+  const take = Number.isNaN(id) ? null : await fetchTake(id).catch(() => null);
 
   const quote = take ? take.quote || `${claimText(take)}.` : "Vouchbook";
   const right = take?.resolution ? take.resolution.outcome === take.creatorSide : null;

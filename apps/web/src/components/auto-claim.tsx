@@ -1,4 +1,5 @@
 "use client";
+import { marketPath } from "@/lib/market-path";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { claimAll, claimsFor, type Claim } from "@/lib/claims";
@@ -80,7 +81,7 @@ export function AutoClaim() {
         {toast.markets.map((id, i) => (
           <span key={id}>
             {i > 0 && ", "}
-            <Link href={`/take/${id}`} className="underline underline-offset-2">
+            <Link href={marketPath(id)} className="underline underline-offset-2">
               #{id}
             </Link>
           </span>

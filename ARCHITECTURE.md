@@ -5,7 +5,7 @@ the pm-AMM bounty), submissions close **Tue 2026-12-08, 4:00pm ET**; CoinGecko L
 15 December 23:59 UTC. Devnet only.
 
 The product was first called "Back the Take", and code identifiers still say `take` (the
-`take_registry` program, `/take/[id]` routes, `take:new`). In the product and the docs a take is a
+`take_registry` program, `take:new`; market pages were `/take/<id>`, now `/m/<id>-<words>`). In the product and the docs a take is a
 **market**.
 
 ## 1. Product in one paragraph
@@ -156,7 +156,7 @@ the key stays server-side.
 - `/markets`: market cards (creator, question, chance, price sparkline, Back and Fade prices),
   filtered by Pre-market, Live, Resolved and the browser's Watchlist; odds shown as cents, chance
   or decimal odds. Markets an admin hid are left out.
-- `/take/[id]`: the question, a chance-over-time chart and the price chart against the price line,
+- `/m/<id>-<words>` (old `/take/<id>` redirects): the question, a chance-over-time chart and the price chart against the price line,
   an odds breakdown, the creator's quote, timeline, rules, tabs for activity / your position (with
   selling) / your history / pre-market orders, contract details with the terms hash re-checked in
   the browser, the trade panel, the creator panel and related markets. Becomes a receipt once

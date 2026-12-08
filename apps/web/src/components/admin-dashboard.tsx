@@ -1,4 +1,5 @@
 "use client";
+import { marketPath } from "@/lib/market-path";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminCalls } from "./admin-calls";
 import Link from "next/link";
@@ -315,9 +316,9 @@ function alertsFor(rows: Submission[], takes: Take[], keeperSeen: number | null,
   if (wallets && wallets.curatorSol < LOW_SOL) out.push({ tone: "gold", text: `The curator wallet has ${wallets.curatorSol.toFixed(2)} SOL. Opening a market costs rent; top it up.` });
   for (const t of takes) {
     if (t.phase === "launching" && now - t.commitEndTs > 120)
-      out.push({ tone: "fade", text: `#${t.id} ${t.asset}: pre-market ended ${ago(t.commitEndTs, now)} and it has not opened. It must launch before ${shortTime(t.tradingEndTs - MIN_LIVE_SECS_AT_LAUNCH)} or it can only be refunded.`, href: `/take/${t.id}` });
+      out.push({ tone: "fade", text: `#${t.id} ${t.asset}: pre-market ended ${ago(t.commitEndTs, now)} and it has not opened. It must launch before ${shortTime(t.tradingEndTs - MIN_LIVE_SECS_AT_LAUNCH)} or it can only be refunded.`, href: marketPath(t) });
     if (t.phase === "resolving" && now - t.deadlineTs > 600)
-      out.push({ tone: "fade", text: `#${t.id} ${t.asset}: deadline passed ${ago(t.deadlineTs, now)} and it is not resolved yet.`, href: `/take/${t.id}` });
+      out.push({ tone: "fade", text: `#${t.id} ${t.asset}: deadline passed ${ago(t.deadlineTs, now)} and it is not resolved yet.`, href: marketPath(t) });
   }
   for (const s of rows) {
     if (s.status === "failed") out.push({ tone: "fade", text: `Request from @${s.handle} (${s.asset}) failed to open: ${s.error}`, tab: "queue" });
@@ -709,9 +710,72 @@ function Request({ s, act, now }: { s: Submission; act: (id: string, body: Recor
   );
 }
 
+const STAGES = [
+  ["all", "All", () => true],
+  ["open", "Open", (t: Take) => t.phase === "challenge" || t.phase === "launching" || t.phase === "live"],
+  ["settling", "Settling", (t: Take) => t.phase === "observing" || t.phase === "resolving"],
+  ["resolved", "Resolved", (t: Take) => t.phase === "resolved"],
+  ["ended", "Refunded or cancelled", (t: Take) => t.phase === "refunded" || t.phase === "cancelled" || t.phase === "void"],
+] as const;
+type Stage = (typeof STAGES)[number][0];
+type Shown = "all" | "visible" | "hidden" | "featured";
+
 function MarketsTable({ takes, now, mod, moderate }: { takes: Take[] | null; now: number; mod: Moderation; moderate: Moderate }) {
+  const [stage, setStage] = useState<Stage>("all");
+  const [shown, setShown] = useState<Shown>("all");
+  const [q, setQ] = useState("");
   if (!takes) return <p className="label">Loading markets from chain…</p>;
   if (!takes.length) return <p className="text-sm text-paper-2">No markets on chain yet.</p>;
+
+  const isHidden = (t: Take) => mod.hidden.some((h) => h.takeId === t.id);
+  const SHOWN: [Shown, string, (t: Take) => boolean][] = [
+    ["all", "Any", () => true],
+    ["visible", "Visible", (t) => !isHidden(t)],
+    ["hidden", "Hidden", isHidden],
+    ["featured", "Featured", (t) => mod.featured.includes(t.id)],
+  ];
+  // "39", "#39", "@zaynnode" or "sol" all find their market.
+  const needle = q.trim().toLowerCase().replace(/^[#@$]/, "");
+  const matches = (t: Take) => !needle || String(t.id) === needle || t.handle.toLowerCase().includes(needle) || t.asset.toLowerCase().includes(needle);
+  const inStage = STAGES.find(([k]) => k === stage)![2];
+  const inShown = SHOWN.find(([k]) => k === shown)![2];
+  const rows = takes.filter((t) => inStage(t) && inShown(t) && matches(t)).sort((a, b) => b.id - a.id);
+  // Each chip counts what it would show with the other filters as they are.
+  const chip = (on: boolean) => `rounded-full border px-3 py-1 text-xs ${on ? "border-paper bg-paper text-ink" : "border-rule text-paper-2 hover:border-paper-3"}`;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        {STAGES.map(([k, label, f]) => (
+          <button key={k} onClick={() => setStage(k)} className={chip(stage === k)}>
+            {label} <span className="num opacity-60">{takes.filter((t) => f(t) && inShown(t) && matches(t)).length}</span>
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {SHOWN.map(([k, label, f]) => (
+          <button key={k} onClick={() => setShown(k)} className={chip(shown === k)}>
+            {label} <span className="num opacity-60">{takes.filter((t) => f(t) && inStage(t) && matches(t)).length}</span>
+          </button>
+        ))}
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search #id, @handle or coin"
+          aria-label="Search markets"
+          className="ml-auto w-56 rounded-[4px] border border-rule bg-ink-2 px-3 py-1.5 text-xs outline-none placeholder:text-paper-3 focus:border-paper-3"
+        />
+      </div>
+      {rows.length ? (
+        <MarketRows takes={rows} now={now} mod={mod} moderate={moderate} />
+      ) : (
+        <p className="text-sm text-paper-2">No markets match these filters.</p>
+      )}
+    </div>
+  );
+}
+
+function MarketRows({ takes, now, mod, moderate }: { takes: Take[]; now: number; mod: Moderation; moderate: Moderate }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[860px] text-sm">
@@ -731,7 +795,7 @@ function MarketsTable({ takes, now, mod, moderate }: { takes: Take[] | null; now
             <tr key={t.id} className="align-top">
               <td className="num py-3 pr-3 text-paper-3">{t.id}</td>
               <td className="py-3 pr-4">
-                <Link href={`/take/${t.id}`} className="hover:underline">
+                <Link href={marketPath(t)} className="hover:underline">
                   {questionOf(t, usd, shortTime)}
                 </Link>
                 <p className="mt-0.5 text-xs text-paper-3">
@@ -820,7 +884,7 @@ function DecidedTable({ rows }: { rows: Submission[] }) {
             {s.status === "rejected" && <p className="mt-1 text-xs text-fade">Rejected: {s.reason}</p>}
           </div>
           {s.status === "listed" ? (
-            <Link href={`/take/${s.takeId}`} className="label text-back underline underline-offset-2">
+            <Link href={marketPath(s.takeId!)} className="label text-back underline underline-offset-2">
               Market #{s.takeId}
             </Link>
           ) : s.status === "approved" ? (

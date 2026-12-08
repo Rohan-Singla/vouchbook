@@ -1,4 +1,5 @@
 "use client";
+import { marketPath } from "@/lib/market-path";
 import { useWallet } from "@/lib/wallet";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
@@ -17,7 +18,7 @@ function Trade({ t, now, me }: { t: FeedItem; now: number; me: string | null }) 
   const tone = t.action === "fade" ? "text-fade" : "text-back";
   return (
     <Link
-      href={tailable(t.kind, t.action, t.wallet, me) ? tailHref(t.takeId, t.action, t.usdc, t.wallet) : `/take/${t.takeId}`}
+      href={tailable(t.kind, t.action, t.wallet, me) ? tailHref(t.takeId, t.action, t.usdc, t.wallet) : marketPath(t.takeId)}
       className="group flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-paper-2 hover:text-paper"
     >
       <span className="text-paper-3">

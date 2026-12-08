@@ -43,7 +43,7 @@ export async function nameOf(wallet: string) {
 /** "You tailed @y" for the tailer and "@x tailed your bet" for the trader they copied. */
 export async function tailNotes(e: Pick<ChainEvent, "id" | "takeId" | "usdc" | "wallet">, tailed: string, about: string, verb: string): Promise<NewNote[]> {
   if (!e.wallet || tailed === e.wallet) return [];
-  const base = { takeId: e.takeId, eventId: e.id, url: `/take/${e.takeId}` };
+  const base = { takeId: e.takeId, eventId: e.id, url: `/m/${e.takeId}` };
   return [
     { ...base, wallet: e.wallet, kind: "you-tailed", actor: tailed, title: `You tailed ${await nameOf(tailed)}`, body: `${money(e.usdc)} ${verb} on ${about}.` },
     { ...base, wallet: tailed, kind: "tailed", actor: e.wallet, title: `${await nameOf(e.wallet)} tailed your bet`, body: `They put ${money(e.usdc)} behind you on ${about}.` },

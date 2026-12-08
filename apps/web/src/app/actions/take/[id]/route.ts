@@ -1,11 +1,12 @@
 import { PublicKey } from "@solana/web3.js";
 import { ACTION_HEADERS, BLINK_MAX_USDC, actionError, actionJson, blinkMarket, blinkTransaction, visitorHeaders } from "@/lib/blink";
 import { pct, shortTime, usd } from "@/lib/format";
+import { idOfSlug, marketPath } from "@/lib/market-path";
 import { backOdds, questionOf } from "@/lib/takes";
 
 /** The market as a blink: its question, the creator's words, and Back / Fade buttons. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const id = Number((await params).id);
+  const id = idOfSlug((await params).id);
   if (!Number.isSafeInteger(id) || id < 0) return actionError("no such market", 404);
   const got = await blinkMarket(id, visitorHeaders(req)).catch(() => null);
   if (!got) return actionError("Vouchbook could not be reached; try again in a moment", 503);
@@ -17,7 +18,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const href = (action: "back" | "fade", amount: string) => `/actions/take/${id}?action=${action}&amount=${amount}`;
   return actionJson({
     type: "action",
-    icon: `${origin}/take/${id}/opengraph-image`,
+    icon: `${origin}${marketPath(id)}/opengraph-image`,
     title: questionOf(take, usd, shortTime),
     description: `${take.quote ? `@${take.handle}: "${take.quote}" ` : ""}Back @${take.handle} if you think they're right, fade if not.${odds === null ? "" : ` Market says ${pct(odds)} they're right.`} Devnet, play money (mUSDC). Betting means you accept the terms at ${origin}/terms.`,
     label: "Back or fade",
@@ -48,7 +49,7 @@ export const OPTIONS = () => new Response(null, { headers: ACTION_HEADERS });
 
 /** { account } → the unsigned transaction for that wallet's bet. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const id = Number((await params).id);
+  const id = idOfSlug((await params).id);
   const q = new URL(req.url).searchParams;
   const action = q.get("action");
   const usdc = Number(q.get("amount"));

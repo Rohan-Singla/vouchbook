@@ -55,7 +55,7 @@ async function collect(events: ChainEvent[], taken: string[]) {
       AND take_id NOT IN (SELECT take_id FROM hidden_markets)`;
     if (!m) continue;
     const about = `@${m.creator_handle}'s ${m.asset} call`;
-    const url = `/take/${e.takeId}`;
+    const url = `/m/${e.takeId}`;
     const base = { takeId: e.takeId, eventId: e.id, url };
 
     const title = RECEIVED[e.kind];
@@ -79,7 +79,7 @@ async function collect(events: ChainEvent[], taken: string[]) {
     if ((e.kind !== "order" && e.kind !== "buy") || !e.wallet || !e.side || !e.action) continue;
     const who = await nameOf(e.wallet);
     const verb = e.action === "back" ? "backed" : "faded";
-    const tailUrl = `/take/${e.takeId}?side=${e.action}&amt=${Math.max(1, Math.round(e.usdc / 1e6))}&tail=${e.wallet}`;
+    const tailUrl = `/m/${e.takeId}?side=${e.action}&amt=${Math.max(1, Math.round(e.usdc / 1e6))}&tail=${e.wallet}`;
 
     // A trade placed from a Tail link. The browser may record it after this event lands; the API
     // writes the same two notes then, and the event id keeps them from doubling.

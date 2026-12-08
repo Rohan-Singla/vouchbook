@@ -1,4 +1,5 @@
 "use client";
+import { marketPath } from "@/lib/market-path";
 import { claimText, valueText } from "@/lib/market-text";
 import { useState } from "react";
 import { bytesToHex } from "@noble/hashes/utils";
@@ -15,7 +16,7 @@ export function Receipt({ take }: { take: Take }) {
   const shown = priced ? usdObserved(r.observed, take.threshold, take.upper) : valueText(take, r.observed);
   const [copied, setCopied] = useState(false);
 
-  const url = typeof window !== "undefined" ? `${window.location.origin}/take/${take.id}` : "";
+  const url = typeof window !== "undefined" ? `${window.location.origin}${marketPath(take)}` : "";
   const text = `@${take.handle} called it: ${claimText(take)}. It resolved at ${shown}: ${
     right ? "called it" : "missed"
   }. Receipt:`;

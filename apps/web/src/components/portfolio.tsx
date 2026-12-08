@@ -1,4 +1,5 @@
 "use client";
+import { marketPath } from "@/lib/market-path";
 import { useConnectWallet } from "./connect-wallet";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -139,7 +140,7 @@ export function Portfolio() {
               {shown.map((r) => (
                 <tr key={r.take.id} className="align-top">
                   <td className="py-4 pr-4">
-                    <Link href={`/take/${r.take.id}`} className="flex items-start gap-3 hover:text-paper-2">
+                    <Link href={marketPath(r.take)} className="flex items-start gap-3 hover:text-paper-2">
                       <AssetBadge take={r.take} size={32} />
                       <span className="min-w-0">
                         <span className="block leading-snug">{questionOf(r.take, usd, shortTime)}</span>
@@ -159,7 +160,7 @@ export function Portfolio() {
                     {(r.flow.received + r.value).toFixed(2)}
                     {r.estimate && <span className="block text-[10px] text-paper-3">est.</span>}
                     {!r.open && r.value > 0 && (
-                      <Link href={`/take/${r.take.id}`} className="block text-[10px] text-back hover:underline">
+                      <Link href={marketPath(r.take)} className="block text-[10px] text-back hover:underline">
                         {musdc(r.value)} to claim
                       </Link>
                     )}

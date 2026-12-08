@@ -1,4 +1,5 @@
 "use client";
+import { marketPath } from "@/lib/market-path";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
@@ -92,7 +93,7 @@ export function Search() {
     for (const t of markets)
       out.push({
         key: `m:${t.id}`,
-        href: `/take/${t.id}`,
+        href: marketPath(t),
         group: "Markets",
         node: (
           <>
