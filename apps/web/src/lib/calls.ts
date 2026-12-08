@@ -23,6 +23,6 @@ export function moveText(c: Pick<LoggedCall, "target" | "priceThen">): string | 
 }
 
 export async function fetchCreatorCalls(handle: string, base = ""): Promise<{ calls: LoggedCall[]; summary: CallSummary; pending: number; minScored: number } | null> {
-  const res = await fetch(`${base}/api/calls?handle=${encodeURIComponent(handle)}`, { cache: "no-store" });
+  const res = await fetch(`${base}/api/calls?handle=${encodeURIComponent(handle)}`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
   return res.ok ? res.json() : null;
 }

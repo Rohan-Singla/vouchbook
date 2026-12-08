@@ -150,7 +150,14 @@ export async function scoreDue(now = Math.floor(Date.now() / 1000)) {
 
 /** Started by the API when CALLS_SCORER=1, so only one process on the machine scores. */
 export function startScorer() {
-  const tick = () => scoreDue().catch((e) => log("tick failed:", (e as Error).message));
+  // A slow CoinGecko can make a pass outlast the interval; the next one waits rather than repeating it.
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    await scoreDue().catch((e) => log("tick failed:", (e as Error).message));
+    running = false;
+  };
   tick();
   setInterval(tick, TICK_MS);
   log(`scoring every ${TICK_MS / 1000}s`);

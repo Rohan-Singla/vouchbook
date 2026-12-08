@@ -29,6 +29,7 @@ export function AdminCalls({ now }: { now: number }) {
   const decide = async (body: Record<string, unknown>) => {
     setNote(null);
     const res = await fetch("/api/review/calls", {
+      signal: AbortSignal.timeout(20_000),
       method: "POST",
       headers: { "content-type": "application/json", ...(await adminHeaders(x)) },
       body: JSON.stringify(body),
@@ -37,6 +38,7 @@ export function AdminCalls({ now }: { now: number }) {
     if (!res.ok) setNote(out.error ?? `HTTP ${res.status}`);
     await load();
   };
+  const decideSafely = (b: Record<string, unknown>) => decide(b).catch(() => setNote("Could not reach the API; try again."));
 
   if (!calls) return <p className="label">Loading…</p>;
   const pending = calls.filter((c) => c.status === "pending");
@@ -50,7 +52,7 @@ export function AdminCalls({ now }: { now: number }) {
       ) : (
         <ul className="mt-4 space-y-3">
           {pending.map((c) => (
-            <Pending key={c.id} c={c} now={now} decide={decide} />
+            <Pending key={c.id} c={c} now={now} decide={decideSafely} />
           ))}
         </ul>
       )}
@@ -84,8 +86,11 @@ function Pending({ c, now, decide }: { c: PendingCall; now: number; decide: (b: 
   const [busy, setBusy] = useState(false);
   const run = async (b: Record<string, unknown>) => {
     setBusy(true);
-    await decide({ id: c.id, ...b });
-    setBusy(false);
+    try {
+      await decide({ id: c.id, ...b });
+    } finally {
+      setBusy(false);
+    }
   };
   const move = moveText({ target: Number(target), priceThen: c.priceThen });
   const edits = { asset, kind, target: Number(target), deadlineTs: Math.floor(new Date(deadline).getTime() / 1000) };

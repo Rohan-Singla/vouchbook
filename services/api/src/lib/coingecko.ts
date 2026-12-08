@@ -25,6 +25,7 @@ export const cgMain = (path: string, ttlSecs = 60) => cached(`cgm:${path}`, ttlS
 async function cgMainFetch(path: string): Promise<unknown> {
   if (!KEY) throw new Error("this needs a CoinGecko API key");
   const res = await fetch(`https://pro-api.coingecko.com/api/v3${path}`, {
+    signal: AbortSignal.timeout(15_000),
     headers: { accept: "application/json", "x-cg-pro-api-key": KEY },
   });
   if (!res.ok) throw new Error(`CoinGecko ${res.status}`);

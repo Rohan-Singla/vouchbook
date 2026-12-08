@@ -27,11 +27,15 @@ export function summarise(calls: LoggedCall[]): CallSummary {
   };
 }
 
-/** One creator's approved calls, newest first (handle already lowercased). */
-const approvedOf = (handle: string) =>
-  cached(`api:calls:${handle}`, 30, async () =>
-    ((await pg()`SELECT * FROM calls WHERE lower(handle) = ${handle} AND status = 'approved' ORDER BY posted_at DESC`) as any[]).map(toCall),
-  );
+/** One creator's approved calls, newest first, and how many wait for review (handle already lowercased). */
+const callsOf = (handle: string) =>
+  cached(`api:calls:${handle}`, 30, async () => {
+    const [rows, [p]] = await Promise.all([
+      pg()`SELECT * FROM calls WHERE lower(handle) = ${handle} AND status = 'approved' ORDER BY posted_at DESC`,
+      pg()`SELECT count(*)::int AS n FROM calls WHERE lower(handle) = ${handle} AND status = 'pending'`,
+    ]);
+    return { calls: (rows as any[]).map(toCall), pending: Number(p.n) };
+  });
 
 /**
  * Public. ?handle= → that creator's approved calls and scorecard. ?draft=<post link> → the post
@@ -54,9 +58,8 @@ export async function GET(req: Request) {
   }
   const handle = (q.get("handle") ?? "").replace(/^@/, "").toLowerCase();
   if (!/^[a-z0-9_]{1,15}$/.test(handle)) return bad("bad handle");
-  const calls = await approvedOf(handle);
-  const [p] = await pg()`SELECT count(*)::int AS n FROM calls WHERE lower(handle) = ${handle} AND status = 'pending'`;
-  return Response.json({ calls, summary: summarise(calls), pending: p.n, minScored: MIN_SCORED });
+  const { calls, pending } = await callsOf(handle);
+  return Response.json({ calls, summary: summarise(calls), pending, minScored: MIN_SCORED });
 }
 
 /**

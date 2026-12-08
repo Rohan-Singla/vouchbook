@@ -94,6 +94,9 @@ export function chanceOfYes(kind: { source: string; comparator: string }, spot: 
  */
 export async function seed(id: number, take: Take, vault: BetVaultAccount, now: number, log: (msg: string) => void) {
   if (!amm || !house || seeded.has(id) || vault.launched || now > take.commitEndTs.toNumber() - SEED_BEFORE_END_SECS) return;
+  // A minimum above what the house may put in cannot be met by the house: its money would only sit
+  // there until the refund.
+  if (vault.minTotal.toNumber() > MAX * 1e6) return void seeded.add(id);
   const [hidden] = await pg()`SELECT 1 FROM hidden_markets WHERE take_id = ${id}`;
   if (hidden) return;
 
@@ -112,8 +115,9 @@ export async function seed(id: number, take: Take, vault: BetVaultAccount, now: 
   } else {
     const source = sourceFromChain(take.priceSource);
     const { comparator, upper } = comparatorFromChain(take.comparator);
+    // No price (pool lookup down, pool delisted) means even odds, not no seed.
     let spot = 0;
-    if (source.startsWith("coingecko-onchain")) spot = (await poolInfo(take.network, take.pool)).priceUsd;
+    if (source.startsWith("coingecko-onchain")) spot = (await poolInfo(take.network, take.pool).catch(() => null))?.priceUsd ?? 0;
     const line = num(priceFromChain(take.threshold as never));
     p = spot > 0 ? chanceOfYes({ source, comparator }, spot, line, upper ? num(upper) : null, take.deadlineTs.toNumber() - now) : 0.5;
     // In raw micro-units, with No taking the remainder, so the two orders add up to the total
