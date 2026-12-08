@@ -5,7 +5,7 @@
 // the previous minute's close, since the price did not move. If there is no candle in the window
 // or in the 60 minutes before it, the observation is unavailable and the take is not resolved.
 
-import { cached, redis } from "@backtake/db";
+import { cached, redis, withDeadline } from "@backtake/db";
 import { createHash } from "node:crypto";
 
 export interface Observation {
@@ -136,8 +136,8 @@ async function getMain(path: string) {
 
 export async function forgetPages(pool: string) {
   try {
-    const keys = await redis().smembers(poolPagesKey(pool));
-    if (keys.length) await redis().del(...keys, poolPagesKey(pool));
+    const keys = await withDeadline(redis().smembers(poolPagesKey(pool)));
+    if (keys.length) await withDeadline(redis().del(...keys, poolPagesKey(pool)));
   } catch {
     // Left to expire with their TTL.
   }
@@ -167,7 +167,7 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
   for (let page = 0; page < pages && before > fromTs; page++) {
     lastPath = `/networks/${network}/pools/${pool}/ohlcv/minute?aggregate=1&currency=usd&token=base&limit=1000&before_timestamp=${before}`;
     // The cache only saves CoinGecko calls; if Valkey is down, fetch as if it were empty.
-    let raw = await redis().get(pageKey(lastPath)).catch(() => null);
+    let raw = await withDeadline(redis().get(pageKey(lastPath))).catch(() => null);
     if (raw === null) {
       const url = key ? `${MAIN}/onchain${lastPath}` : PUBLIC_BASE + lastPath;
       const res = await fetch(url, { headers: key ? { "x-cg-pro-api-key": key } : {} });
@@ -175,11 +175,11 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
       if (!res.ok) return { ok: false, reason: `HTTP ${res.status} from price source` };
       if (before < Date.now() / 1000 - 3600 && JSON.parse(raw)?.data?.attributes?.ohlcv_list?.length) {
         const page = raw;
-        await Promise.all([
+        await withDeadline(Promise.all([
           redis().set(pageKey(lastPath), page, "EX", PAGE_TTL_SECS),
           redis().sadd(poolPagesKey(pool), pageKey(lastPath)),
           redis().expire(poolPagesKey(pool), PAGE_TTL_SECS),
-        ]).catch(() => {});
+        ])).catch(() => {});
       }
     }
     bodies.push(raw);

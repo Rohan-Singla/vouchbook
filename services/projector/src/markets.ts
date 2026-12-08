@@ -1,5 +1,5 @@
 import { fetchTakes, marketYesPrice, toJson, variant, vaultYesPrice, type ChainTake } from "@backtake/chain";
-import { pg, redis } from "@backtake/db";
+import { pg, redis, withDeadline } from "@backtake/db";
 import { comparatorFromChain, kindOf, MARKETS_CHANNEL, sourceFromChain } from "@backtake/shared";
 
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
@@ -77,7 +77,8 @@ async function publish(row: Record<string, unknown>, force: boolean) {
     lastSlot: row.last_slot,
   });
   // One channel: the API fans each update out to per-market WebSocket topics itself.
-  await redis().publish(MARKETS_CHANNEL, update);
+  // Bounded: while Valkey is down the client queues, and the sweep must keep writing Postgres.
+  await withDeadline(redis().publish(MARKETS_CHANNEL, update), 1000);
   // Only once it went out: a failed publish is retried by the next sweep.
   lastPublished.set(id, sig);
 }

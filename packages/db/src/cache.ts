@@ -4,7 +4,7 @@ import { redis } from "./index";
 const VALKEY_DEADLINE_MS = 250;
 
 /** `p`, or a rejection after `ms`: Bun's client queues commands while Valkey is down. */
-function withDeadline<T>(p: Promise<T>, ms = VALKEY_DEADLINE_MS): Promise<T> {
+export function withDeadline<T>(p: Promise<T>, ms = VALKEY_DEADLINE_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("valkey deadline")), ms)))]).finally(() =>
     clearTimeout(timer),
