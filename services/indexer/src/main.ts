@@ -273,16 +273,19 @@ const retried = new Set<number>();
 async function syncUrgent() {
   const ids = [...urgent];
   urgent.clear();
+  // At most CONCURRENCY takes at once, like the poll: a keeper pass can change dozens together.
   await Promise.all(
-    ids.map(async (id) => {
-      const take = takes.get(id);
-      if (!take) return;
-      const n = await syncOne(take);
-      // One retry per change; after it, wait for the next change or poll.
-      if (n <= 0 && !retried.has(id)) {
-        retried.add(id);
-        setTimeout(() => nudge(id), RETRY_MS);
-      } else retried.delete(id);
+    Array.from({ length: CONCURRENCY }, async () => {
+      for (let id = ids.shift(); id !== undefined; id = ids.shift()) {
+        const take = takes.get(id);
+        if (!take) continue;
+        const n = await syncOne(take);
+        // One retry per change; after it, wait for the next change or poll.
+        if (n <= 0 && !retried.has(id)) {
+          retried.add(id);
+          setTimeout(() => nudge(id), RETRY_MS);
+        } else retried.delete(id);
+      }
     }),
   );
 }

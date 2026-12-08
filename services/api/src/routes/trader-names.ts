@@ -46,7 +46,11 @@ export async function POST(req: Request) {
     await pg()`INSERT INTO trader_names (wallet, x_handle, x_id, avatar) VALUES (${address}, ${me.handle}, ${me.id}, ${me.avatar ?? null})
       ON CONFLICT (wallet) DO UPDATE SET x_handle = EXCLUDED.x_handle, x_id = EXCLUDED.x_id, avatar = EXCLUDED.avatar`;
   } else {
-    await pg()`DELETE FROM trader_names WHERE wallet = ${address} AND x_id = ${me.id}`;
+    const gone = await pg()`DELETE FROM trader_names WHERE wallet = ${address} AND x_id = ${me.id} RETURNING wallet`;
+    if (!gone.length) {
+      const [other] = await pg()`SELECT x_handle FROM trader_names WHERE wallet = ${address}`;
+      if (other) return bad(`@${other.x_handle} turned this on; only that X account can turn it off`, 403);
+    }
   }
   // Seen everywhere within a few seconds; the cache would otherwise hold the old map for 10.
   await withDeadline(redis().del(CACHE_KEY)).catch(() => {});

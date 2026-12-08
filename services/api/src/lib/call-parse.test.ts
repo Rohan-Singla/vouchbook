@@ -40,4 +40,19 @@ describe("horizonOf", () => {
   test("a date", () => {
     expect(horizonOf("before Dec 25th", AT)?.deadlineTs).toBe(Date.UTC(2026, 11, 26) / 1000);
   });
+  test("a year written in the post", () => {
+    expect(horizonOf("BTC to 200k by 2027", AT)?.deadlineTs).toBe(Date.UTC(2028, 0, 1) / 1000);
+    expect(horizonOf("eoy", Date.UTC(2026, 11, 31, 12) / 1000)?.deadlineTs).toBe(Date.UTC(2027, 0, 1) / 1000);
+  });
+});
+
+describe("multiples and percentages are not prices", () => {
+  test("decimals before x or %", () => {
+    expect(parseCall("$JUP going to 1.5x from here", AT)).toBeNull();
+    expect(parseCall("$SOL to 4.5% dominance", AT)).toBeNull();
+  });
+  test("a price at the end of a sentence still counts", () => {
+    expect(parseCall("$SOL to $100. Easy", AT)?.target).toBe(100);
+    expect(parseCall("$JUP to 1.25 soon", AT)?.target).toBe(1.25);
+  });
 });

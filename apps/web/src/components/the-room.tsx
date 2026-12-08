@@ -28,7 +28,23 @@ export function TheRoom({ take, activity }: { take: Take; activity: Activity[] |
     type Stake = { orders: number; cost: number; shares: number };
     const by = { back: new Map<string, Stake>(), fade: new Map<string, Stake>() };
     for (const a of [...(activity ?? [])].sort((x, y) => x.ts - y.ts)) {
-      if (!a.wallet || !a.action || (a.kind !== "order" && a.kind !== "buy" && a.kind !== "sell")) continue;
+      if (!a.wallet) continue;
+      // A refund returns the wallet's pre-market orders on both sides; a redeem swaps pairs, one
+      // share of each side, back for mUSDC.
+      if (a.kind === "refund" || a.kind === "redeem") {
+        for (const m of [by.back, by.fade]) {
+          const s = m.get(a.wallet);
+          if (!s) continue;
+          if (a.kind === "refund") s.orders = 0;
+          else if (s.shares > 0) {
+            const kept = Math.max(0, s.shares - a.shares) / s.shares;
+            s.cost *= kept;
+            s.shares *= kept;
+          }
+        }
+        continue;
+      }
+      if (!a.action || (a.kind !== "order" && a.kind !== "buy" && a.kind !== "sell")) continue;
       const m = by[a.action];
       const s = m.get(a.wallet) ?? { orders: 0, cost: 0, shares: 0 };
       if (a.kind === "order") s.orders += a.usdc;

@@ -8,6 +8,7 @@ import { SPRING } from "@/components/motion";
 import { cleanQuote, shortAddr, shortTime, usd } from "@/lib/format";
 import { fetchTakes, questionOf, type Take } from "@/lib/takes";
 import { useTraderNames } from "@/lib/trader-names";
+import { useModeration } from "@/lib/use-moderation";
 import type { TraderScore } from "@/lib/leaderboard";
 import { AssetBadge } from "./asset-badge";
 import { PHASE_LABEL } from "./phase";
@@ -53,6 +54,7 @@ export function Search() {
   const [takes, setTakes] = useState<Take[] | null>(null);
   const [traders, setTraders] = useState<TraderScore[]>([]);
   const names = useTraderNames();
+  const { hidden } = useModeration();
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
 
@@ -89,7 +91,9 @@ export function Search() {
       out.push({ key: `addr:${raw}`, href: `/trader/${raw}`, group: "Traders", node: <TraderRow wallet={raw} sub="Open this wallet's trader page" /> });
 
     const id = /^#?(\d{1,6})$/.exec(s)?.[1];
-    const markets = (takes ?? [])
+    const hiddenIds = new Set(hidden.map((h) => h.takeId));
+    const listed = (takes ?? []).filter((t) => !hiddenIds.has(t.id));
+    const markets = listed
       .filter((t) => (id ? t.id === Number(id) : [t.handle, t.asset, t.assetRaw, cleanQuote(t.quote)].some((f) => f.toLowerCase().includes(s))))
       .sort((a, b) => Number(b.phase === "live" || b.phase === "challenge") - Number(a.phase === "live" || a.phase === "challenge") || b.id - a.id)
       .slice(0, PER_GROUP);
@@ -125,7 +129,7 @@ export function Search() {
     }
 
     const creators = new Map<string, number>();
-    for (const t of takes ?? []) if (t.handle.toLowerCase().includes(s)) creators.set(t.handle, (creators.get(t.handle) ?? 0) + 1);
+    for (const t of listed) if (t.handle.toLowerCase().includes(s)) creators.set(t.handle, (creators.get(t.handle) ?? 0) + 1);
     for (const [h, calls] of [...creators].sort((a, b) => b[1] - a[1]).slice(0, PER_GROUP))
       out.push({
         key: `c:${h}`,
@@ -144,7 +148,7 @@ export function Search() {
         ),
       });
     return out;
-  }, [q, takes, traders, names]);
+  }, [q, takes, traders, names, hidden]);
 
   useEffect(() => setSel(0), [q]);
 

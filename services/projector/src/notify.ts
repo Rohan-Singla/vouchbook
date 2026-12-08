@@ -34,6 +34,18 @@ const RECEIVED: Partial<Record<ChainEvent["kind"], string>> = {
 };
 
 export async function notify(events: ChainEvent[]) {
+  // Throttle keys taken in this run; given back if the notes never get written, so a failed batch
+  // does not silence the next bet against that wallet for half an hour.
+  const taken: string[] = [];
+  try {
+    await collect(events, taken);
+  } catch (err) {
+    await Promise.all(taken.map((k) => withDeadline(redis().del(k)).catch(() => {})));
+    throw err;
+  }
+}
+
+async function collect(events: ChainEvent[], taken: string[]) {
   const now = Date.now() / 1000;
   const notes: NewNote[] = [];
   for (const e of events) {
@@ -83,9 +95,12 @@ export async function notify(events: ChainEvent[]) {
           AND (premarket_no > 0 OR no_shares > 0) AND premarket_yes = 0 AND yes_shares = 0`
       : pg()`SELECT wallet FROM positions WHERE take_id = ${e.takeId} AND wallet <> ${e.wallet}
           AND (premarket_yes > 0 OR yes_shares > 0) AND premarket_no = 0 AND no_shares = 0`)) as { wallet: string }[];
-    for (const o of other)
-      if (await once(`note:against:${e.takeId}:${o.wallet}`, AGAINST_EVERY_SECS))
-        notes.push({ ...base, wallet: o.wallet, kind: "against", actor: e.wallet, title: "Someone bet against you", body: `${who} put ${money(e.usdc)} on the other side of ${about}.` });
+    for (const o of other) {
+      const key = `note:against:${e.takeId}:${o.wallet}`;
+      if (!(await once(key, AGAINST_EVERY_SECS))) continue;
+      taken.push(key);
+      notes.push({ ...base, wallet: o.wallet, kind: "against", actor: e.wallet, title: "Someone bet against you", body: `${who} put ${money(e.usdc)} on the other side of ${about}.` });
+    }
   }
   if (notes.length) await addNotes(notes);
 }

@@ -146,7 +146,7 @@ export function Notifications() {
     localUnread.current = 0;
     setItems((all) => all.map((n) => ({ ...n, read: true })));
     local.current.set(me, (local.current.get(me) ?? []).map((n) => ({ ...n, read: true })));
-    fetch("/api/notifications", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: me, read: true }) }).catch(() => {});
+    fetch("/api/notifications", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: me, read: true, upTo: Math.max(0, ...items.map((n) => n.id)) }) }).catch(() => {});
   };
 
   return (
