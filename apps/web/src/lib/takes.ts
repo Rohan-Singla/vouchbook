@@ -101,8 +101,8 @@ export async function fetchTakes(): Promise<Take[]> {
 }
 
 /** One take by id, or null. Used server-side for share images. */
-export async function fetchTake(id: number): Promise<Take | null> {
-  const res = await fetch(`${apiBase()}/api/markets?id=${id}`, { cache: "no-store" });
+export async function fetchTake(id: number, headers: Record<string, string> = {}): Promise<Take | null> {
+  const res = await fetch(`${apiBase()}/api/markets?id=${id}`, { cache: "no-store", headers });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`market HTTP ${res.status}`);
   const { market } = (await res.json()) as { market: ApiMarket };

@@ -1,6 +1,6 @@
 "use client";
 import { yesRule } from "@backtake/shared";
-import { fullTime, shortTime, usd } from "@/lib/format";
+import { fullTime, musdc, shortTime, usd } from "@/lib/format";
 import type { Take } from "@/lib/takes";
 
 /**
@@ -17,13 +17,13 @@ export function RulesSummary({ take }: { take: Take }) {
     [
       "Refund",
       "text-paper",
-      take.phase === "challenge" || take.phase === "launching" ? (
+      preMarket || take.phase === "launching" ? (
         <>
-          every pre-market order comes back if under {min.toLocaleString("en-US")} mUSDC is in{preMarket ? ` by ${fullTime(take.commitEndTs)}` : ""}, one side has no
-          orders, or the odds would open below 1% or above 99%. Later, if no usable price exists at the deadline, pre-market orders are refunded pro-rata.
+          every pre-market order comes back if under {musdc(min)} is in{preMarket ? ` by ${fullTime(take.commitEndTs)}` : ""}, one side has no
+          orders, or the odds would open below 1% or above 99%. Later, if no usable price exists at the deadline, pre-market orders are refunded pro-rata (shares bought once it is live are not).
         </>
       ) : (
-        <>if no usable price exists at the deadline, the market is voided and pre-market orders are refunded pro-rata.</>
+        <>if no usable price exists at the deadline, the market is voided and pre-market orders are refunded pro-rata. Shares bought on the live market are not refunded.</>
       ),
     ],
   ];

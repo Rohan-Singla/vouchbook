@@ -1,10 +1,11 @@
 import { AnchorProvider } from "@anchor-lang/core";
 import { PmAmmClient } from "@pm-amm/sdk";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Connection, PublicKey, Transaction, type TransactionInstruction } from "@solana/web3.js";
 import { RPC_URL } from "./chain";
 import { quoteSwap, minOutput } from "./pm-amm/pm-amm-helpers";
 import { DEVNET } from "./pm-amm/devnet";
-import { sideFor, takingBets, type Take } from "./takes";
+import { fetchTake, sideFor, takingBets, type Take } from "./takes";
 
 /**
  * Solana Actions (blinks): a market's Back and Fade buttons outside the site, in any blink client.
@@ -43,6 +44,34 @@ export function visitorHeaders(req: Request): Record<string, string> {
   return ip && secret ? { "x-client-ip": ip, "x-proxy-secret": secret } : {};
 }
 
+const apiBase = () => process.env.API_URL ?? "http://localhost:4000";
+
+/**
+ * The market for a blink and why it cannot take bets, if so: an admin cancelling it or hiding it
+ * counts, as on the market page. Throws when the API cannot be reached, so that is not reported as
+ * a missing market.
+ */
+export async function blinkMarket(id: number, headers: Record<string, string>): Promise<{ take: Take | null; closed: string | null }> {
+  const [take, mod] = await Promise.all([
+    fetchTake(id, headers),
+    fetch(`${apiBase()}/api/moderation`, { headers, cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`moderation HTTP ${r.status}`)))) as Promise<{
+      hidden: { takeId: number }[];
+      cancelling: number[];
+    }>,
+  ]);
+  if (!take) return { take: null, closed: null };
+  const closed = mod.cancelling.includes(id)
+    ? "Vouchbook is cancelling this market; every order is refunded."
+    : mod.hidden.some((h) => h.takeId === id)
+      ? "This market was removed from listings."
+      : !takingBets(take)
+        ? take.resolution
+          ? "This market is settled."
+          : "This market is not taking bets right now."
+        : null;
+  return { take, closed };
+}
+
 /**
  * The unsigned transaction for `account` to back or fade `take` with `usdc` mUSDC: a pre-market
  * order before launch, a share purchase once live. Built by the pm-AMM SDK's own send path, with
@@ -59,14 +88,22 @@ export async function blinkTransaction(take: Take, account: PublicKey, action: "
   };
   const side = sideFor(take, action);
   if (!takingBets(take)) throw new Error("this market is not taking bets right now");
-  if (take.phase === "challenge") await client.send.betCommit(take.betVault, side, usdc);
+  const raw = Math.round(usdc * 1e6);
+  // The slip refuses a bet the wallet cannot pay for; a blink says so too, instead of handing over a
+  // transaction that fails in the wallet with a token-program error.
+  const have = await connection.getTokenAccountBalance(getAssociatedTokenAddressSync(DEVNET.usdcMint, account, true)).catch(() => null);
+  if (Number(have?.value.amount ?? 0) < raw) throw new Error(`this wallet has ${Number(have?.value.uiAmount ?? 0)} mUSDC; get free devnet mUSDC at vouchbook.space first`);
+  const blockhash = connection.getLatestBlockhash("confirmed");
+  // The SDK floors amount * 1e6; half a raw unit more lands it on the intended amount.
+  if (take.phase === "challenge") await client.send.betCommit(take.betVault, side, (raw + 0.5) / 1e6);
   else {
     const dir = side === "yes" ? "usdcToYes" : "usdcToNo";
-    const raw = Math.round(usdc * 1e6);
-    await client.send.swap(take.vault.market, dir, raw, minOutput(quoteSwap(take.market!, dir, raw), BLINK_SLIPPAGE_BPS));
+    // Quoted from the chain now, not from the API's copy, which can trail a few trades.
+    const market = await client.fetchMarket(take.vault.market);
+    if (!market) throw new Error("could not read the market");
+    await client.send.swap(take.vault.market, dir, raw, minOutput(quoteSwap(market, dir, raw), BLINK_SLIPPAGE_BPS));
   }
   if (!ixs) throw new Error("could not build the transaction");
-  const { blockhash } = await connection.getLatestBlockhash("confirmed");
-  const tx = new Transaction({ feePayer: account, recentBlockhash: blockhash }).add(...(ixs as TransactionInstruction[]));
+  const tx = new Transaction({ feePayer: account, recentBlockhash: (await blockhash).blockhash }).add(...(ixs as TransactionInstruction[]));
   return tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64");
 }

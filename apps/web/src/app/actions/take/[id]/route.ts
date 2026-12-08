@@ -1,16 +1,19 @@
 import { PublicKey } from "@solana/web3.js";
-import { ACTION_HEADERS, BLINK_MAX_USDC, actionError, actionJson, blinkTransaction, visitorHeaders } from "@/lib/blink";
+import { ACTION_HEADERS, BLINK_MAX_USDC, actionError, actionJson, blinkMarket, blinkTransaction, visitorHeaders } from "@/lib/blink";
 import { pct, shortTime, usd } from "@/lib/format";
-import { backOdds, fetchTake, questionOf, takingBets } from "@/lib/takes";
+import { backOdds, questionOf } from "@/lib/takes";
 
 /** The market as a blink: its question, the creator's words, and Back / Fade buttons. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
-  const take = Number.isInteger(id) ? await fetchTake(id).catch(() => null) : null;
+  if (!Number.isInteger(id)) return actionError("no such market", 404);
+  const got = await blinkMarket(id, visitorHeaders(req)).catch(() => null);
+  if (!got) return actionError("Vouchbook could not be reached; try again in a moment", 503);
+  const { take, closed } = got;
   if (!take) return actionError("no such market", 404);
   const origin = new URL(req.url).origin;
   const odds = backOdds(take);
-  const open = takingBets(take);
+  const open = !closed;
   const href = (action: "back" | "fade", amount: string) => `/actions/take/${id}?action=${action}&amount=${amount}`;
   return actionJson({
     type: "action",
@@ -19,7 +22,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     description: `${take.quote ? `@${take.handle}: "${take.quote}" ` : ""}Back @${take.handle} if you think they're right, fade if not.${odds === null ? "" : ` Market says ${pct(odds)} they're right.`} Devnet, play money (mUSDC). Betting means you accept the terms at ${origin}/terms.`,
     label: "Back or fade",
     disabled: !open,
-    ...(open ? {} : { error: { message: take.resolution ? "This market is settled." : "This market is not taking bets right now." } }),
+    ...(closed ? { error: { message: closed } } : {}),
     links: {
       actions: [
         { type: "transaction", label: "Back 10", href: href("back", "10") },
@@ -57,8 +60,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   } catch {
     return actionError("send the wallet address as `account`");
   }
-  const take = Number.isInteger(id) ? await fetchTake(id).catch(() => null) : null;
+  if (!Number.isInteger(id)) return actionError("no such market", 404);
+  const got = await blinkMarket(id, visitorHeaders(req)).catch(() => null);
+  if (!got) return actionError("Vouchbook could not be reached; try again in a moment", 503);
+  const { take, closed } = got;
   if (!take) return actionError("no such market", 404);
+  if (closed) return actionError(closed, 409);
   try {
     // To the cent, rounded: flooring 2.3 * 100 gives 229 in floating point.
     const amount = Math.round(usdc * 100) / 100;

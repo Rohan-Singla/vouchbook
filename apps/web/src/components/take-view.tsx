@@ -88,7 +88,7 @@ function TakeBody({
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
             <Attribution take={take} />
             <ShareLink text={marketText(take)} path={`/take/${take.id}`} label="Share" className="label hover:text-paper" />
-            {takingBets(take) && (
+            {takingBets(take) && !hidden && !moderation.cancelling.includes(take.id) && (
               <a
                 href={blinkUrl(take.id)}
                 target="_blank"
@@ -125,7 +125,7 @@ function TakeBody({
         <Stat k="Pre-market traders" v={String(take.vault.commitCount)} />
         <Stat k={clock ? clock.what : "status"} tone={PHASE_TONE[take.phase]} v={clock ? <Countdown ts={clock.ts} /> : <PhaseLine take={take} />} />
       </dl>
-      {["challenge", "launching", "live", "observing", "resolving"].includes(take.phase) && <RulesSummary take={take} />}
+      {take.status === "open" && <RulesSummary take={take} />}
 
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="min-w-0 space-y-8 lg:col-span-8">
