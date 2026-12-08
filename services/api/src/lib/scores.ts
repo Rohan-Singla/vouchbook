@@ -202,3 +202,13 @@ export const traderScores = () =>
     }
     return [...by.values()].sort((a, b) => b.pnl - a.pnl);
   });
+
+/** One wallet set's results on finished markets, newest market first (a trader profile). */
+export async function walletResults(wallets: string[]) {
+  const set = new Set(wallets);
+  const { out } = await results();
+  return out
+    .filter((r) => set.has(r.wallet))
+    .map((r) => ({ takeId: Number(r.m.take_id), creator: r.m.creator_handle, side: r.side, spent: r.spent, net: r.net }))
+    .sort((a, b) => b.takeId - a.takeId);
+}

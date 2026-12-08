@@ -13,7 +13,7 @@ import { useNow } from "@/lib/use-takes";
 import { useWallet } from "@/lib/wallet";
 import { adminHeaders, useIsAdmin } from "@/lib/use-admin";
 import { useXLogin } from "@/lib/x-login";
-import { TraderLabel } from "./trader-label";
+import { TraderLabel, TraderLink } from "./trader-label";
 
 type Tab = "discussion" | "activity" | "position" | "history" | "orders";
 
@@ -96,9 +96,9 @@ function Feed({ take, rows, me, empty }: { take: Take; rows: Activity[] | null; 
           <li key={`${r.sig}-${i}`} className="flex items-baseline justify-between gap-4 py-2.5 text-[13px]">
             <span className="min-w-0 text-paper-2">
               {r.wallet ? (
-                <a href={explorer("address", r.wallet)} target="_blank" rel="noreferrer" className="num text-paper hover:underline">
+                <TraderLink wallet={r.wallet} className="num text-paper hover:underline">
                   <TraderLabel wallet={r.wallet} me={me} />
-                </a>
+                </TraderLink>
               ) : (
                 <span className="label text-sky">Market</span>
               )}
@@ -294,10 +294,10 @@ function Orders({ take, me }: { take: Take; me: string | null }) {
     <ul className="divide-y divide-rule">
       {rows.map((r) => (
         <li key={r.owner.toBase58()} className="num flex items-center justify-between py-2.5 text-[13px]">
-          <a href={explorer("address", r.owner)} target="_blank" rel="noreferrer" className="text-paper-2 hover:text-paper">
+          <TraderLink wallet={r.owner.toBase58()} className="text-paper-2 hover:text-paper">
             <TraderLabel wallet={r.owner.toBase58()} me={me} />
             {r.owner.toBase58() === creator && <span className="label ml-2 text-back">creator</span>}
-          </a>
+          </TraderLink>
           <span className="space-x-4">
             {r.back > 0 && <span className="text-back">back {musdc(r.back)}</span>}
             {r.fade > 0 && <span className="text-fade">fade {musdc(r.fade)}</span>}

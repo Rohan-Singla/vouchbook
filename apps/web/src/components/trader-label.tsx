@@ -1,4 +1,6 @@
 "use client";
+import type { ReactNode } from "react";
+import Link from "next/link";
 import { shortAddr } from "@/lib/format";
 import { useTraderNames } from "@/lib/trader-names";
 
@@ -19,5 +21,15 @@ export function TraderLabel({ wallet, me, avatar = true }: { wallet: string; me?
       <span>@{name.handle}</span>
       {me && wallet === me && <span className="label text-back">you</span>}
     </span>
+  );
+}
+
+/** Links to the trader's page: by handle when they show one, else by wallet. */
+export function TraderLink({ wallet, className, children }: { wallet: string; className?: string; children: ReactNode }) {
+  const name = useTraderNames()[wallet];
+  return (
+    <Link href={`/trader/${name ? `@${name.handle}` : wallet}`} className={className}>
+      {children}
+    </Link>
   );
 }

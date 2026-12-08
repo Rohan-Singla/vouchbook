@@ -1,10 +1,9 @@
 "use client";
 import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { explorer } from "@/lib/chain";
 import { signed } from "@/lib/format";
 import { useTraderNames } from "@/lib/trader-names";
-import { TraderLabel } from "./trader-label";
+import { TraderLabel, TraderLink } from "./trader-label";
 import { useLeaderboard, type CreatorScore, type TraderScore } from "@/lib/leaderboard";
 import { useWallet } from "@/lib/wallet";
 
@@ -223,10 +222,10 @@ export function Leaderboard() {
           rows={
             traders?.map((r, i) => [
               <span key="i" className="text-paper-3">{i + 1}</span>,
-              <a key="o" href={explorer("address", r.wallet)} target="_blank" rel="noreferrer" className="text-paper hover:underline">
+              <TraderLink key="o" wallet={r.wallet} className="text-paper hover:underline">
                 <TraderLabel wallet={r.wallet} />
                 {r.wallet === me && <span className="label ml-2 text-back">you</span>}
-              </a>,
+              </TraderLink>,
               <span key="p" className={r.pnl >= 0 ? "text-up" : "text-down"}>{signed(r.pnl)}</span>,
               String(r.markets),
               String(r.won),
