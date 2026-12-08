@@ -8,7 +8,7 @@ import { TradeTicker } from "@/components/trade-ticker";
 import { LiveFloor } from "@/components/live-floor";
 
 /** The 30-second explainer, posted from @vouchbook. */
-const EXPLAINER_POST = "https://x.com/vouchbook/status/2129913978809995318";
+const LAUNCH_POST = "https://x.com/vouchbook/status/2130400966931583116";
 
 /* ─────────────────────────────────────────────────────────
  * LANDING STORYBOARD
@@ -143,13 +143,13 @@ export default function Landing() {
       <section id="how" className="scroll-mt-8 border-t border-rule py-20">
         <Reveal>
           <h2 className="text-2xl font-semibold tracking-tight">How it works</h2>
-          <p className="mt-2 max-w-xl text-sm text-paper-2">Thirty seconds on what Vouchbook is, then the four steps every market goes through.</p>
+          <p className="mt-2 max-w-xl text-sm text-paper-2">Our launch video, then the four steps every market goes through.</p>
         </Reveal>
         <div className="mt-8 grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <Reveal className="lg:col-span-5">
           <XEmbed
-            url={EXPLAINER_POST}
-            text="Crypto creators post price calls every day. Nobody keeps score. Vouchbook turns any call on X into a prediction market: back the creator or fade them."
+            url={LAUNCH_POST}
+            text="Vouchbook's beta is live on Solana devnet. Create markets on creators' price calls, then back them or fade them."
             className="card min-h-[320px] p-3"
           />
         </Reveal>
