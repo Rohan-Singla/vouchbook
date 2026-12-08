@@ -90,11 +90,22 @@ const toInput = (ts: number) => {
 export function SubmitForm() {
   const { publicKey, status: walletStatus } = useWallet();
   const x = useXLogin();
-  // "Make it a market" links from the landing page pass the post along.
+  // "Make it a market" links (landing page, call radar) pass the post along, and the radar also
+  // passes what it read from it: coin, type, line, side and deadline. All of it stays editable.
   const [link, setLink] = useState("");
+  const [assetQuery, setAssetQuery] = useState("");
   useEffect(() => {
-    const p = new URLSearchParams(window.location.search).get("post");
+    const q = new URLSearchParams(window.location.search);
+    const p = q.get("post");
     if (p) setLink(p);
+    const k = q.get("kind");
+    if (k && TYPES.some((t) => t.kind === k)) setKind(k as FormKind);
+    const a = q.get("above");
+    if (a && Number(a) > 0) setAbove(a);
+    if (q.get("side") === "no") setSide("no");
+    const d = Number(q.get("deadline"));
+    if (d > Date.now() / 1000) setDeadline(toInput(d));
+    setAssetQuery((q.get("asset") ?? "").slice(0, 16));
   }, []);
   const [post, setPost] = useState<Post | null>(null);
   const [postError, setPostError] = useState<string | null>(null);
@@ -304,6 +315,8 @@ export function SubmitForm() {
           ) : (
             <>
               <PoolPicker
+                key={assetQuery}
+                initialQuery={assetQuery}
                 value={pool}
                 onPick={(p) => {
                   setPool(p);
@@ -602,8 +615,20 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 }
 
 /** Token search over CoinGecko's on-chain pools. Coins CoinGecko does not list, and thin pools, cannot be picked. */
-function PoolPicker({ value, onPick, minLiq, placeholder }: { value: PoolHit | null; onPick: (p: PoolHit | null) => void; minLiq: number; placeholder: string }) {
-  const [q, setQ] = useState("");
+function PoolPicker({
+  value,
+  onPick,
+  minLiq,
+  placeholder,
+  initialQuery = "",
+}: {
+  value: PoolHit | null;
+  onPick: (p: PoolHit | null) => void;
+  minLiq: number;
+  placeholder: string;
+  initialQuery?: string;
+}) {
+  const [q, setQ] = useState(initialQuery);
   const [pools, setPools] = useState<PoolHit[] | null>(null);
   useEffect(() => {
     setPools(null);

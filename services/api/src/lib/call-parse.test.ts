@@ -1,0 +1,43 @@
+import { describe, expect, test } from "bun:test";
+import { horizonOf, parseCall } from "./call-parse";
+
+// Monday 7 Dec 2026, 12:00 UTC.
+const AT = Date.UTC(2026, 11, 7, 12) / 1000;
+
+describe("parseCall", () => {
+  test("cashtag and a target", () => {
+    expect(parseCall("$SOL to 300 by Friday. Screenshot this.", AT)).toMatchObject({ asset: "SOL", target: 300, style: "touch", horizon: "by friday" });
+  });
+  test("plain name, k suffix and a line", () => {
+    expect(parseCall("Bitcoin closes above 120k this week", AT)).toMatchObject({ asset: "BTC", target: 120_000, style: "line" });
+  });
+  test("drop words read as down", () => {
+    expect(parseCall("$ETH dumps to $2,800 tomorrow", AT)).toMatchObject({ asset: "ETH", target: 2800, direction: "down" });
+  });
+  test("percentages and multipliers are not prices", () => {
+    expect(parseCall("$WIF to 10x easy", AT)).toBeNull();
+    expect(parseCall("$JUP up 20% today", AT)).toBeNull();
+  });
+  test("a report of what happened is not a call", () => {
+    expect(parseCall("Bitcoin crashed to $41.2K, its lowest since January", AT)).toBeNull();
+    expect(parseCall("$SOL rose to 250 overnight", AT)).toBeNull();
+  });
+  test("no coin, no call", () => {
+    expect(parseCall("GM fam, target 100 followers", AT)).toBeNull();
+  });
+});
+
+describe("horizonOf", () => {
+  test("today ends at the next 00:00 UTC", () => {
+    expect(horizonOf("pump today", AT)?.deadlineTs).toBe(Date.UTC(2026, 11, 8) / 1000);
+  });
+  test("by Friday is the end of the coming Friday", () => {
+    expect(horizonOf("by friday", AT)?.deadlineTs).toBe(Date.UTC(2026, 11, 12) / 1000);
+  });
+  test("in 4 hours", () => {
+    expect(horizonOf("in 4 hours", AT)?.deadlineTs).toBe(AT + 4 * 3600);
+  });
+  test("a date", () => {
+    expect(horizonOf("before Dec 25th", AT)?.deadlineTs).toBe(Date.UTC(2026, 11, 26) / 1000);
+  });
+});

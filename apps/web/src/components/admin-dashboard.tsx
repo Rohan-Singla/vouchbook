@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AdminRadar } from "./admin-radar";
 import Link from "next/link";
 import { PublicKey } from "@solana/web3.js";
 import { KIND_LABEL, MIN_LIVE_SECS_AT_LAUNCH, usesPool, type MarketKind } from "@backtake/shared";
@@ -52,7 +53,7 @@ interface Moderation {
 }
 type Moderate = (takeId: number, action: "hide" | "unhide" | "feature" | "unfeature" | "cancel") => Promise<void>;
 
-type Tab = "overview" | "queue" | "markets" | "decided" | "feedback";
+type Tab = "overview" | "queue" | "radar" | "markets" | "decided" | "feedback";
 
 interface FeedbackRow {
   id: string;
@@ -365,6 +366,7 @@ function Dashboard({
   const tabs: [Tab, string, number | null][] = [
     ["overview", "Overview", alerts.length || null],
     ["queue", "Queue", queue.length],
+    ["radar", "Call radar", null],
     ["markets", "Markets", takes?.length ?? null],
     ["decided", "Decided", decided.length],
     ["feedback", "Feedback", feedback ? feedback.filter((f) => !f.done).length : null],
@@ -415,6 +417,7 @@ function Dashboard({
               ))}
             </ul>
           ))}
+        {tab === "radar" && <AdminRadar now={now} />}
         {tab === "markets" && <MarketsTable takes={takes} now={now} mod={mod} moderate={moderate} />}
         {tab === "decided" && <DecidedTable rows={decided} />}
         {tab === "feedback" && <FeedbackList rows={feedback} mark={markFeedback} now={now} />}
