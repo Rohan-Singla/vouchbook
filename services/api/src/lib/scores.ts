@@ -1,4 +1,5 @@
 import { cached, chQuery, pg } from "@backtake/db";
+import { HOUSE_WALLET } from "@backtake/shared";
 
 /**
  * Creator scorecards and trader P&L, from what actually moved: ClickHouse has every order, trade,
@@ -130,6 +131,8 @@ async function computeResults() {
   const byId = new Map(markets.map((m) => [Number(m.take_id), m]));
   const out: { m: MarketRow; wallet: string; side: "back" | "fade" | "both"; spent: number; net: number }[] = [];
   for (const f of flows) {
+    // The house seeds both sides so markets can open; it is liquidity, not a trader or a backer.
+    if (f.wallet === HOUSE_WALLET) continue;
     const m = byId.get(Number(f.take_id));
     if (!m || !finished(m)) continue;
     const back = Number(f.back_spent);

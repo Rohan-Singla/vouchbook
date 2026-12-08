@@ -1,4 +1,5 @@
 import { cached, chQuery, pg } from "@backtake/db";
+import { HOUSE_WALLET } from "@backtake/shared";
 
 /** How many recent trades the ticker shows. */
 const LIMIT = 30;
@@ -33,9 +34,9 @@ export async function GET() {
     const rows = await chQuery<{ id: string; signature: string; ts: number; take_id: number; kind: string; action: string | null; usdc: number; wallet: string }>(
       `SELECT id, signature, toUnixTimestamp(ts) AS ts, take_id, kind, action, usdc / 1e6 AS usdc, wallet
        FROM market_events FINAL
-       WHERE kind IN ('order', 'buy', 'sell') AND wallet IS NOT NULL AND take_id IN {listed:Array(UInt64)}
+       WHERE kind IN ('order', 'buy', 'sell') AND wallet IS NOT NULL AND wallet != {house:String} AND take_id IN {listed:Array(UInt64)}
        ORDER BY slot DESC, id DESC LIMIT {limit:UInt32}`,
-      { listed: [...listed.keys()], limit: LIMIT },
+      { listed: [...listed.keys()], house: HOUSE_WALLET, limit: LIMIT },
     );
     const out: FeedItem[] = [];
     for (const r of rows) {

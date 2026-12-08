@@ -1,0 +1,156 @@
+// The house: a temporary market maker for the pre-market. A pm-AMM market only goes live when its
+// pre-market reaches its minimum with orders on both sides, and strangers rarely fill both, so a
+// third of markets were refunded. The house places one order on each side of every listed
+// pre-market, split by its own estimate of the odds, so the market always goes live and opens at
+// a sensible price. Once the market ends, the keeper claims (or refunds) the house's money.
+//
+// The estimate is a plain lognormal model: today's price, the line, the time left and an assumed
+// volatility (HOUSE_VOL, default 80% a year). It is a starting point for the crowd to move, not a
+// forecast.
+
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import type { BetVaultAccount } from "@pm-amm/sdk";
+import { pg } from "@backtake/db";
+import { USDC_MINT, comparatorFromChain, sourceFromChain, type Price } from "@backtake/shared";
+import { connection, loadKeypair, pmAmm } from "./env";
+import { poolInfo } from "./price-source";
+import { priceFromChain, variant } from "./registry";
+
+const ENABLED = process.env.HOUSE !== "0";
+/** The house puts at least this much in, or the market's minimum if that is more, up to HOUSE_MAX. */
+const SEED = Number(process.env.HOUSE_SEED ?? 20);
+const MAX = Number(process.env.HOUSE_MAX ?? 60);
+const VOL = Number(process.env.HOUSE_VOL ?? 0.8);
+/** Seed no later than this before the pre-market ends, so the transaction lands in time. */
+const SEED_BEFORE_END_SECS = 30;
+/** Ask the faucet for more when the house drops below this. */
+const LOW_USDC = 100;
+const TOP_UP_EVERY_MS = 10 * 60_000;
+/** Give up claiming after this many failures; the error stays on the row for a person to look at. */
+const MAX_ATTEMPTS = 5;
+const FAUCET_URL = "https://pm-amm-devnet.vercel.app/api/faucet";
+
+const house = ENABLED ? loadKeypair("house") : null;
+const amm = house ? pmAmm(house) : null;
+
+type Take = {
+  status: object;
+  commitEndTs: { toNumber(): number };
+  deadlineTs: { toNumber(): number };
+  betVault: import("@solana/web3.js").PublicKey;
+  network: string;
+  pool: string;
+  comparator: object;
+  priceSource: object;
+  threshold: { mantissa: { toString(): string }; expo: number };
+};
+
+const num = (p: Price) => Number(p.mantissa) * 10 ** p.expo;
+
+/** Standard normal CDF (Abramowitz and Stegun 7.1.26), plenty for a seed price. */
+function cdf(x: number) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2);
+  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(x * x) / 2);
+  return x >= 0 ? (1 + y) / 2 : (1 - y) / 2;
+}
+
+/**
+ * The house's chance the market resolves Yes, 5% to 95%. Pool markets use the price model; Fear &
+ * Greed and outperform markets have no price to model and open at even odds.
+ */
+export function chanceOfYes(kind: { source: string; comparator: string }, spot: number, line: number, upper: number | null, secsLeft: number): number {
+  const sd = VOL * Math.sqrt(Math.max(secsLeft, 60) / (365 * 86400));
+  const above = (l: number) => cdf(Math.log(spot / l) / sd); // chance the price ends above l
+  let p = 0.5;
+  if (kind.source === "coingecko-onchain-ohlcv") {
+    if (kind.comparator === "between" && upper) p = above(line) - above(upper);
+    else p = kind.comparator === "below" ? 1 - above(line) : above(line);
+  } else if (kind.source === "coingecko-onchain-high") {
+    // Touching a level above is about twice as likely as ending above it (reflection principle).
+    p = spot >= line ? 1 : 2 * above(line);
+  } else if (kind.source === "coingecko-onchain-low") {
+    p = spot <= line ? 1 : 2 * (1 - above(line));
+  }
+  return Math.min(0.95, Math.max(0.05, p));
+}
+
+/**
+ * Seeds a listed market's pre-market once. Called from the keeper's open step, under its lease, so
+ * only one keeper acts on a market; the row is written first so a retry or a second keeper never
+ * seeds twice. A failed transaction removes the row, so the next tick tries again.
+ */
+export async function seed(id: number, take: Take, vault: BetVaultAccount, now: number, log: (msg: string) => void) {
+  if (!amm || vault.launched || now > take.commitEndTs.toNumber() - SEED_BEFORE_END_SECS) return;
+  const [hidden] = await pg()`SELECT 1 FROM hidden_markets WHERE take_id = ${id}`;
+  if (hidden) return;
+  const [done] = await pg()`SELECT 1 FROM house_seeds WHERE take_id = ${id}`;
+  if (done) return;
+
+  const source = sourceFromChain(take.priceSource);
+  const { comparator, upper } = comparatorFromChain(take.comparator);
+  let spot = 0;
+  if (source.startsWith("coingecko-onchain")) spot = (await poolInfo(take.network, take.pool)).priceUsd;
+  const line = num(priceFromChain(take.threshold as never));
+  const p = spot > 0 ? chanceOfYes({ source, comparator }, spot, line, upper ? num(upper) : null, take.deadlineTs.toNumber() - now) : 0.5;
+
+  const total = Math.min(MAX, Math.max(SEED, vault.minTotal.toNumber() / 1e6));
+  const yes = Math.max(1, Math.round(total * p * 100) / 100);
+  const no = Math.max(1, Math.round(total * (1 - p) * 100) / 100);
+  const claimed = await pg()`INSERT INTO house_seeds (take_id, yes_usdc, no_usdc, p_yes) VALUES (${id}, ${yes}, ${no}, ${p})
+    ON CONFLICT DO NOTHING RETURNING take_id`;
+  if (!claimed.length) return;
+  try {
+    const a = await amm.send.betCommit(take.betVault, "yes", yes);
+    const b = await amm.send.betCommit(take.betVault, "no", no);
+    await pg()`UPDATE house_seeds SET sig = ${`${a},${b}`} WHERE take_id = ${id}`;
+    log(`house seeded ${yes} Yes / ${no} No (estimate ${(p * 100).toFixed(0)}% Yes)`);
+  } catch (e) {
+    // Nothing landed, or only Yes did: either way the row goes, and the next tick seeds again. A
+    // Yes that did land just means the house has a little more on that side.
+    await pg()`DELETE FROM house_seeds WHERE take_id = ${id}`;
+    throw e;
+  }
+}
+
+/**
+ * Claims the house's money back from markets that have ended: winnings or a pro-rata refund once
+ * the vault is settled or voided, the full order once a refunded or cancelled pre-market is over.
+ */
+export async function settle(id: number, take: Take, vault: BetVaultAccount, now: number, log: (msg: string) => void) {
+  if (!amm) return;
+  const [row] = await pg()`SELECT attempts FROM house_seeds WHERE take_id = ${id} AND settled_at IS NULL AND sig IS NOT NULL`;
+  if (!row) return;
+  const status = variant(take.status);
+  let send: (() => Promise<string>) | null = null;
+  if ((status === "resolved" && vault.settled) || (status === "void" && vault.voided)) send = () => amm.send.claimBet(take.betVault);
+  else if ((status === "refunded" || status === "cancelled") && now >= take.commitEndTs.toNumber()) send = () => amm.send.refundBet(take.betVault);
+  if (!send) return;
+  try {
+    const sig = await send();
+    await pg()`UPDATE house_seeds SET settled_at = now(), error = NULL WHERE take_id = ${id}`;
+    log(`house claimed back: ${sig}`);
+  } catch (e) {
+    const msg = String((e as Error)?.message ?? e).split("\n")[0].slice(0, 300);
+    const attempts = Number(row.attempts) + 1;
+    // A losing side has nothing to claim; after a few tries the row is closed with the reason kept.
+    await pg()`UPDATE house_seeds SET attempts = ${attempts}, error = ${msg},
+      settled_at = CASE WHEN ${attempts} >= ${MAX_ATTEMPTS} THEN now() ELSE NULL END WHERE take_id = ${id}`;
+    log(`house claim failed (${attempts}/${MAX_ATTEMPTS}): ${msg}`);
+  }
+}
+
+let lastTopUp = 0;
+/** Keeps the house funded from the devnet faucet, at most once per TOP_UP_EVERY_MS. */
+export async function topUp(out: (line: string) => void) {
+  if (!house || Date.now() - lastTopUp < TOP_UP_EVERY_MS) return;
+  lastTopUp = Date.now();
+  const ata = getAssociatedTokenAddressSync(USDC_MINT, house.publicKey);
+  const usdc = Number((await connection.getTokenAccountBalance(ata).catch(() => null))?.value.uiAmount ?? 0);
+  if (usdc >= LOW_USDC) return;
+  const res = await fetch(FAUCET_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ wallet: house.publicKey.toBase58(), role: "player" }),
+  }).catch(() => null);
+  out(`house: ${usdc} mUSDC, faucet ${res?.ok ? "topped it up" : `refused (${res?.status ?? "unreachable"})`}`);
+}

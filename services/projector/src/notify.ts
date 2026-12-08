@@ -4,7 +4,7 @@
  * bet, and tails (yours and of you). Stored per wallet; the bell in the header reads them.
  */
 import { addNotes, money, nameOf, pg, redis, tailNotes, withDeadline, type NewNote } from "@backtake/db";
-import type { ChainEvent } from "@backtake/shared";
+import { HOUSE_WALLET, type ChainEvent } from "@backtake/shared";
 
 /** Events older than this are a replay or a backfill, not news. */
 const FRESH_SECS = 600;
@@ -22,7 +22,7 @@ async function once(key: string, secs: number) {
 
 
 const holders = (takeId: number) =>
-  pg()`SELECT wallet FROM positions WHERE take_id = ${takeId}
+  pg()`SELECT wallet FROM positions WHERE take_id = ${takeId} AND wallet <> ${HOUSE_WALLET}
     AND (premarket_yes > 0 OR premarket_no > 0 OR yes_shares > 0 OR no_shares > 0)` as Promise<{ wallet: string }[]>;
 
 /** What reaching your wallet looks like, by event kind. */
@@ -49,7 +49,8 @@ async function collect(events: ChainEvent[], taken: string[]) {
   const now = Date.now() / 1000;
   const notes: NewNote[] = [];
   for (const e of events) {
-    if (now - e.ts > FRESH_SECS) continue;
+    // The house's seed orders and payouts are plumbing, not news for anyone.
+    if (now - e.ts > FRESH_SECS || e.wallet === HOUSE_WALLET) continue;
     const [m] = await pg()`SELECT creator_handle, asset FROM markets WHERE take_id = ${e.takeId}
       AND take_id NOT IN (SELECT take_id FROM hidden_markets)`;
     if (!m) continue;

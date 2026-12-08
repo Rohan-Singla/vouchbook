@@ -59,3 +59,9 @@ export function fitBytes(s: string, max = MAX_QUOTE_BYTES): string {
 
 /** UTF-8 length of `s`, as the registry counts it. */
 export const byteLength = (s: string) => new TextEncoder().encode(s).length;
+
+/**
+ * The house wallet (keys/house.json): seeds both sides of every listed pre-market so markets go
+ * live. Shown as "House", kept off the leaderboard and out of notifications, and never tailable.
+ */
+export const HOUSE_WALLET = "DVBbSYxMxaKs6zhyMjQP7RQ5pYmvpAj6or2ktDwhb4cc";

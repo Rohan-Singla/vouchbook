@@ -23,6 +23,7 @@ import { formatPrice, priceFromNumber, sourceFromChain, MIN_LIVE_SECS_AT_LAUNCH,
 import { connection, curator, pmAmm, registry, resolver } from "./env";
 import { forgetPages, observe, observeExtreme, observeFearGreed, observeRelative, publicEvidenceUrl, type TakeObserveResult } from "./price-source";
 import { openTake } from "./open-take";
+import * as house from "./house";
 import { allTakes, configPda, priceFromChain, priceToChain, takePda, variant } from "./registry";
 
 const TICK_MS = Number(process.env.TICK_MS ?? 15_000);
@@ -86,11 +87,16 @@ async function tick() {
   const markets = launched.length ? ((await amm.program.account.market.fetchMultiple(launched)) as (MarketAccount | null)[]) : [];
   const marketBy = new Map(launched.map((k, i) => [k.toBase58(), markets[i]]));
 
+  await house.topUp(out).catch((e) => out(`house top-up failed: ${errMsg(e)}`));
+  // Markets where the house still has money to claim back, whether or not the market is finished.
+  const houseOpen = new Set((await pg()`SELECT take_id FROM house_seeds WHERE settled_at IS NULL AND sig IS NOT NULL`).map((r: any) => Number(r.take_id)));
+
   const done: number[] = [];
   for (const [i, { account: take }] of takes.entries()) {
     const id = take.id.toNumber();
     const vault = vaults[i];
     const status = variant(take.status);
+    if (vault && houseOpen.has(id) && (await lease(id))) await house.settle(id, take as never, vault, now, (m) => log(id, m)).catch((e) => log(id, `house settle failed: ${errMsg(e)}`));
     if (!vault || finished(status, vault)) {
       if (vault) done.push(id);
       continue;
@@ -131,7 +137,10 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, m
   const deadline = take.deadlineTs.toNumber();
 
   if (!vault.launched) {
-    if (now < commitEnd) return;
+    if (now < commitEnd) {
+      await house.seed(id, take as never, vault, now, (m) => log(id, m)).catch((e) => log(id, `house seed failed: ${errMsg(e)}`));
+      return;
+    }
     const yes = vault.yesTotal.toNumber();
     const no = vault.noTotal.toNumber();
     const stillInTime = vault.marketEndTs.toNumber() > now + MIN_LIVE_SECS_AT_LAUNCH + 5;

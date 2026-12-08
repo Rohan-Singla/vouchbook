@@ -1,6 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { HOUSE_WALLET } from "@backtake/shared";
 import { shortAddr } from "@/lib/format";
 import { useTraderNames } from "@/lib/trader-names";
 
@@ -10,6 +11,7 @@ import { useTraderNames } from "@/lib/trader-names";
  */
 export function TraderLabel({ wallet, me, avatar = true }: { wallet: string; me?: string | null; avatar?: boolean }) {
   const name = useTraderNames()[wallet];
+  if (wallet === HOUSE_WALLET) return <span title="Vouchbook's house wallet: seeds both sides so a market can open">House</span>;
   if (me && wallet === me && !name) return <>You</>;
   if (!name) return <span className="num">{shortAddr(wallet)}</span>;
   return (
@@ -40,6 +42,12 @@ const CHIP = ["#c6f24e", "#ff6b4a", "#f5b642", "#7cb4ff", "#e7a8ff", "#ede6da"];
 /** The trader's X photo when they show their handle, else a coloured chip with two letters of the address. */
 export function TraderAvatar({ wallet, size = 28 }: { wallet: string; size?: number }) {
   const name = useTraderNames()[wallet];
+  if (wallet === HOUSE_WALLET)
+    return (
+      <span aria-hidden className="grid shrink-0 place-items-center rounded-full bg-ink-3 text-[10px] font-semibold text-paper-2" style={{ width: size, height: size }}>
+        VB
+      </span>
+    );
   if (name?.avatar)
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={name.avatar} alt="" width={size} height={size} className="shrink-0 rounded-full" style={{ width: size, height: size }} />;
