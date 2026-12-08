@@ -27,8 +27,9 @@ const DOWN_WORDS = String.raw`below|under|drop(?:s|ping)? to|dump(?:s|ing)? to|c
 // "Retest 190" can be the highs or the lows: the side comes from where the price is.
 const NEUTRAL_WORDS = String.raw`retest(?:s|ing)?`;
 // Words need a space before the number ("tp1 105k" is a label, not a target of 1); "<" and ">" may
-// touch it ("SOL >200"), but not as half of an arrow ("-> 300" is a target, not a line).
-const CALL = new RegExp(String.raw`(?:\b(${DOWN_WORDS}|${NEUTRAL_WORDS}|${UP_WORDS})\s+|(?<![-=])([<>])\s*)(?:the\s+)?${NUMBER}(?![.,]?\d|[%xX])`, "i");
+// touch it ("SOL >200"), but not as half of an arrow ("-> 300" is a target, not a line). A number
+// run into x, % or B ("10x", "50%", "$11B") is a multiple, a share or a market cap.
+const CALL = new RegExp(String.raw`(?:\b(${DOWN_WORDS}|${NEUTRAL_WORDS}|${UP_WORDS})\s+|(?<![-=])([<>])\s*)(?:the\s+)?${NUMBER}(?![.,]?\d|[%xXbB])`, "i");
 const DOWN = new RegExp(String.raw`^(?:${DOWN_WORDS}|<)$`, "i");
 const LINE = /^(above|over|below|under|>|<)$/i;
 // A number followed by these is a time or a percentage, not a price.

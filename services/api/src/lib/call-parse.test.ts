@@ -16,6 +16,7 @@ describe("parseCall", () => {
   });
   test("percentages and multipliers are not prices", () => {
     expect(parseCall("$WIF to 10x easy", AT)).toBeNull();
+    expect(parseCall("$HYPE to $11B by summer", AT)).toBeNull();
     expect(parseCall("$JUP up 20% today", AT)).toBeNull();
   });
   test("a report of what happened is not a call", () => {
