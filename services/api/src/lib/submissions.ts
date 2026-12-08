@@ -119,7 +119,10 @@ export async function addSubmission(s: Omit<Submission, "id" | "createdAt" | "st
           throw new Error(
             `this post is already listed by @${existing.submitted_by ?? "someone"} with different terms; send feedback if they get your call wrong`,
           );
-        const [row] = await tx`UPDATE submissions SET by_creator = true WHERE id = ${existing.id} RETURNING *`;
+        // Only if the line is still the one compared above: a reviewer editing it at the same moment wins.
+        const [row] = await tx`UPDATE submissions SET by_creator = true
+          WHERE id = ${existing.id} AND above = ${existing.above} AND upper IS NOT DISTINCT FROM ${existing.upper} RETURNING *`;
+        if (!row) throw new Error("the listing's terms just changed; check them and try again");
         return fromRow(row);
       }
       throw new Error("this post already has a market or a submission under review");

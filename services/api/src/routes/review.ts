@@ -41,7 +41,8 @@ export async function POST(req: Request) {
         patch.quote = quote;
         edits.push("quote reworded");
       }
-      if (b.above !== undefined && b.above.trim() !== row.above) {
+      // Compared as numbers: retyping "70" as "70.00" is not an edit and keeps a creator's confirmation.
+      if (b.above !== undefined && Number(b.above.trim()) !== Number(row.above)) {
         try {
           const p = parsePrice(b.above.trim());
           if (p.mantissa.toString().length > 8) return bad("use at most 8 significant digits for the price line");

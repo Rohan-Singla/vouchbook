@@ -66,7 +66,6 @@ async function publish(row: Record<string, unknown>, force: boolean) {
   const { updated_at: _, ...stable } = row;
   const sig = JSON.stringify(stable);
   if (!force && lastPublished.get(id) === sig) return;
-  lastPublished.set(id, sig);
   const update = JSON.stringify({
     takeId: id,
     status: row.status,
@@ -79,6 +78,8 @@ async function publish(row: Record<string, unknown>, force: boolean) {
   });
   // One channel: the API fans each update out to per-market WebSocket topics itself.
   await redis().publish(MARKETS_CHANNEL, update);
+  // Only once it went out: a failed publish is retried by the next sweep.
+  lastPublished.set(id, sig);
 }
 
 /**

@@ -162,7 +162,7 @@ function Inner({ children }: { children: ReactNode }) {
       .then(({ balances, fund }) => {
         if (cancelled) return;
         setBalances(balances);
-        const empty = balances.sol < LOW.sol || balances.usdc === 0;
+        const empty = balances.sol < LOW.sol || balances.usdc < LOW.usdc;
         setAccount({ status: "ready", error: fund && !fund.funded && empty ? fund.reason : null });
       })
       .catch(async (e: unknown) => {
@@ -191,7 +191,7 @@ function Inner({ children }: { children: ReactNode }) {
     if (b && currentKey.current === keyStr) {
       setBalances(b);
       // A manual top-up that worked clears an earlier "could not fund" state.
-      if (b.sol >= LOW.sol && b.usdc > 0) setAccount({ status: "ready", error: null });
+      if (b.sol >= LOW.sol && b.usdc >= LOW.usdc) setAccount({ status: "ready", error: null });
     }
     if (faucet && !faucet.funded) return faucet.reason;
     return b && b.sol < LOW.sol ? (sol ?? "no SOL for fees yet") : null;

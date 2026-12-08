@@ -23,18 +23,16 @@ export function useIsAdmin(): boolean {
     adminHeaders({ authHeaders })
       .then((headers) =>
         Object.keys(headers).length
-          ? fetch("/api/admin/me", { headers }).then(async (r) => ({ ok: r.ok, ...(await r.json()) }))
-          : { ok: false, admin: false },
+          ? fetch("/api/admin/me", { headers }).then((r) => r.json())
+          : { admin: false },
       )
       .then((b) => {
         if (!live) return;
         setAdmin(!!b.admin);
-        // Only a clean answer says the token is wrong; a 429 or 500 says nothing about it.
-        if (!b.ok) return;
         // A stored token the API rejects is stale (rotated, or never right): drop it, or every page
         // view keeps counting as a failed guess and locks this address out.
         try {
-          if (!b.admin && localStorage.getItem(REVIEW_TOKEN_KEY)) localStorage.removeItem(REVIEW_TOKEN_KEY);
+          if (b.tokenRejected) localStorage.removeItem(REVIEW_TOKEN_KEY);
         } catch {}
       })
       .catch(() => {});

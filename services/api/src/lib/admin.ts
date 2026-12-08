@@ -27,11 +27,20 @@ const adminIds = () =>
  * stays as the fallback (and is what the keeper uses).
  */
 export async function reviewer(req: Request): Promise<string | null> {
+  return (await reviewerCheck(req)).who;
+}
+
+/**
+ * reviewer(), plus whether a review token was sent and compared as wrong. A locked-out address
+ * never gets as far as comparing, so `tokenRejected` stays false there: the browser drops its stored
+ * token only on a real "wrong token", not on a lockout or an error.
+ */
+export async function reviewerCheck(req: Request): Promise<{ who: string | null; tokenRejected: boolean }> {
   const x = await verifiedX(req);
   const ids = adminIds();
-  if (x && (ids.size ? ids.has(x.id) : adminHandles().has(x.handle.toLowerCase()))) return `@${x.handle}`;
+  if (x && (ids.size ? ids.has(x.id) : adminHandles().has(x.handle.toLowerCase()))) return { who: `@${x.handle}`, tokenRejected: false };
   const header = req.headers.get("authorization");
-  if (!header) return null;
+  if (!header) return { who: null, tokenRejected: false };
   // Guessing the review token: after TOKEN_FAILS wrong tries an address is locked out for the
   // window, even with the right token. Every try is counted before the token is compared, so a
   // burst of parallel guesses cannot all slip past the check; a right token hands its count back.
@@ -39,11 +48,11 @@ export async function reviewer(req: Request): Promise<string | null> {
   const ip = clientIp(req);
   const local = isLoopback(ip);
   const key = `adminfail:${ip}`;
-  if (local) return authorised(header) ? "token" : null;
-  if (!(await allow(key, TOKEN_FAILS, TOKEN_LOCK_SECS))) return null;
-  if (!authorised(header)) return null;
+  if (local) return authorised(header) ? { who: "token", tokenRejected: false } : { who: null, tokenRejected: true };
+  if (!(await allow(key, TOKEN_FAILS, TOKEN_LOCK_SECS))) return { who: null, tokenRejected: false };
+  if (!authorised(header)) return { who: null, tokenRejected: true };
   await allow(key, TOKEN_FAILS, TOKEN_LOCK_SECS, -1);
-  return "token";
+  return { who: "token", tokenRejected: false };
 }
 const TOKEN_FAILS = 10;
 const TOKEN_LOCK_SECS = 900;

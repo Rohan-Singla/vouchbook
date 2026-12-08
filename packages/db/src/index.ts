@@ -29,10 +29,11 @@ let redisClient: RedisClient | null = null;
 let downSince: number | null = null;
 /** How long the client may stay disconnected before it is replaced. */
 const REPLACE_AFTER_MS = 5000;
-// No offline queue: while Valkey is down a command fails at once, so the cache and the rate limits
-// fall back (load directly, let the request through) instead of every request waiting out reconnects.
-// A client can also stay failed after Valkey comes back (seen 2026-12-07: the projector's publishes
-// kept failing until a restart), so one that has been disconnected for a while is replaced.
+// After a Valkey restart Bun's client (1.3.13) can stay in "Connection has failed" for good, even
+// with reconnect retries to spare (seen 2026-12-07: the projector's publishes kept failing until a
+// restart). One that has been disconnected for a while is replaced on the next call. The offline
+// queue stays on, so a new client's first commands wait for it to connect instead of failing;
+// callers that must not wait on an outage use `withDeadline` (cache.ts).
 export const redis = () => {
   if (redisClient && !redisClient.connected) {
     downSince ??= Date.now();
@@ -42,8 +43,9 @@ export const redis = () => {
       downSince = null;
     }
   } else downSince = null;
-  return (redisClient ??= new RedisClient(env("REDIS_URL", "redis://localhost:6379"), { enableOfflineQueue: false, connectionTimeout: 2000 }));
+  return (redisClient ??= new RedisClient(env("REDIS_URL", "redis://localhost:6379"), { connectionTimeout: 2000 }));
 };
+
 export const redisSubscriber = () => new RedisClient(env("REDIS_URL", "redis://localhost:6379"));
 
 let kafkaClient: Kafka | null = null;
