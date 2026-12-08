@@ -1,4 +1,5 @@
 "use client";
+import { useWallet } from "@/lib/wallet";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
@@ -12,11 +13,11 @@ import { tailHref, tailable } from "@/lib/tail";
 const SECS_PER_ITEM = 5;
 
 
-function Trade({ t, now }: { t: FeedItem; now: number }) {
+function Trade({ t, now, me }: { t: FeedItem; now: number; me: string | null }) {
   const tone = t.action === "fade" ? "text-fade" : "text-back";
   return (
     <Link
-      href={tailable(t.kind, t.action) ? tailHref(t.takeId, t.action, t.usdc, t.wallet) : `/take/${t.takeId}`}
+      href={tailable(t.kind, t.action, t.wallet, me) ? tailHref(t.takeId, t.action, t.usdc, t.wallet) : `/take/${t.takeId}`}
       className="group flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-paper-2 hover:text-paper"
     >
       <span className="text-paper-3">
@@ -27,7 +28,7 @@ function Trade({ t, now }: { t: FeedItem; now: number }) {
       <span className="num text-paper-3">
         · {t.usdc.toLocaleString("en-US", { maximumFractionDigits: 2 })} mUSDC · {ago(t.ts, now)}
       </span>
-      {tailable(t.kind, t.action) && <span className="label rounded-[2px] border border-rule px-1 text-paper-2 group-hover:border-paper-3 group-hover:text-paper">Tail</span>}
+      {tailable(t.kind, t.action, t.wallet, me) && <span className="label rounded-[2px] border border-rule px-1 text-paper-2 group-hover:border-paper-3 group-hover:text-paper">Tail</span>}
     </Link>
   );
 }
@@ -40,6 +41,7 @@ function Trade({ t, now }: { t: FeedItem; now: number }) {
  */
 export function TradeTicker({ className = "" }: { className?: string }) {
   const items = useFeed();
+  const me = useWallet().publicKey?.toBase58() ?? null;
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   useEffect(() => {
     const tick = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 30_000);
@@ -69,7 +71,7 @@ export function TradeTicker({ className = "" }: { className?: string }) {
             exit={{ opacity: 0, y: 14 }}
             transition={SPRING.settle}
           >
-            <Trade t={latest} now={now} />
+            <Trade t={latest} now={now} me={me} />
           </motion.div>
         </AnimatePresence>
       </div>
@@ -81,7 +83,7 @@ export function TradeTicker({ className = "" }: { className?: string }) {
             {[0, 1].map((copy) => (
               <div key={copy} aria-hidden={copy === 1} className={`flex gap-8 pr-8 ${copy === 1 ? "motion-reduce:hidden" : ""}`}>
                 {items.map((t) => (
-                  <Trade key={`${copy}:${t.id}`} t={t} now={now} />
+                  <Trade key={`${copy}:${t.id}`} t={t} now={now} me={me} />
                 ))}
               </div>
             ))}

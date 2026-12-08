@@ -22,16 +22,17 @@ const NAMED: Record<string, string> = {
 };
 
 const NUMBER = String.raw`\$?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(\s?[kKmM]\b)?`;
-const UP_WORDS = String.raw`to|target(?:s|ing)?|tp|hit(?:s|ting)?|reach(?:es|ing)?|break(?:s|ing)?(?: out)?(?: above)?|above|over|send(?:s|ing)?(?: it)? to|towards?|pump(?:s|ing)? to|>`;
-const DOWN_WORDS = String.raw`below|under|drop(?:s|ping)? to|dump(?:s|ing)? to|crash(?:es|ing)? to|down to|<`;
+const UP_WORDS = String.raw`to|target(?:s|ing)?|tp|hit(?:s|ting)?|reach(?:es|ing)?|break(?:s|ing)?(?: out)?(?: above)?|above|over|send(?:s|ing)?(?: it)? to|towards?|pump(?:s|ing)? to`;
+const DOWN_WORDS = String.raw`below|under|drop(?:s|ping)? to|dump(?:s|ing)? to|crash(?:es|ing)? to|down to`;
 // "Retest 190" can be the highs or the lows: the side comes from where the price is.
 const NEUTRAL_WORDS = String.raw`retest(?:s|ing)?`;
-// Not \b before the words: "<" and ">" are not word characters, so "SOL > 200" would never match.
-const CALL = new RegExp(String.raw`(?<![\w])(${DOWN_WORDS}|${NEUTRAL_WORDS}|${UP_WORDS})\s*(?:the\s+)?${NUMBER}(?![.,]?\d|[%xX])`, "i");
-const DOWN = new RegExp(String.raw`^(?:${DOWN_WORDS})$`, "i");
+// Words need a space before the number ("tp1 105k" is a label, not a target of 1); "<" and ">" may
+// touch it ("SOL >200"), but not as half of an arrow ("-> 300" is a target, not a line).
+const CALL = new RegExp(String.raw`(?:\b(${DOWN_WORDS}|${NEUTRAL_WORDS}|${UP_WORDS})\s+|(?<![-=])([<>])\s*)(?:the\s+)?${NUMBER}(?![.,]?\d|[%xX])`, "i");
+const DOWN = new RegExp(String.raw`^(?:${DOWN_WORDS}|<)$`, "i");
 const LINE = /^(above|over|below|under|>|<)$/i;
 // A number followed by these is a time or a percentage, not a price.
-const NOT_PRICE = /^\s*(%|x\b|days?|hours?|hrs?|weeks?|months?|years?|mins?|minutes?|am\b|pm\b)/i;
+const NOT_PRICE = /^\s*(%|x\b|[ds]?ma\b|ema\b|days?|hours?|hrs?|weeks?|months?|years?|mins?|minutes?|am\b|pm\b)/i;
 
 const REPORTED = /\b(\w+ed|fell|rose|ran|went|came|got|sank|hit|was|were)\s*$/i;
 
@@ -100,10 +101,10 @@ export function parseCall(text: string, postedAt: number): ParsedCall | null {
   if (NOT_PRICE.test(text.slice(m.index + m[0].length))) return null;
   // "crashed to $41K", "rose to 3,000": a report of what happened, not a call.
   if (REPORTED.test(text.slice(Math.max(0, m.index - 24), m.index))) return null;
-  const unit = (m[3] ?? "").trim().toLowerCase();
-  const target = Number(m[2].replace(/,/g, "")) * (unit === "k" ? 1e3 : unit === "m" ? 1e6 : 1);
+  const unit = (m[4] ?? "").trim().toLowerCase();
+  const target = Number(m[3].replace(/,/g, "")) * (unit === "k" ? 1e3 : unit === "m" ? 1e6 : 1);
   if (!(target > 0)) return null;
-  const word = m[1].toLowerCase();
+  const word = (m[1] ?? m[2]).toLowerCase();
   const h = horizonOf(text, postedAt);
   return {
     asset,

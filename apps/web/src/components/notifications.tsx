@@ -77,7 +77,12 @@ export function Notifications() {
   const load = useCallback(async () => {
     if (!me) return;
     const res = await fetch(`/api/notifications?wallet=${me}`, { cache: "no-store" }).catch(() => null);
-    if (!res?.ok || current.current !== me) return;
+    if (current.current !== me) return;
+    if (!res?.ok) {
+      // The page is open either way: anything arriving from now on is news and gets its toast.
+      known.current ??= new Set();
+      return;
+    }
     const body = (await res.json()) as { items: Note[]; unread: number };
     if (current.current !== me) return;
     if (known.current) for (const n of body.items) if (!n.read && !known.current.has(n.id)) toast(n);

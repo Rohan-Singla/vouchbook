@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PublicKey } from "@solana/web3.js";
+import { isAddress } from "@/lib/address";
 import { SPRING } from "@/components/motion";
 import { cleanQuote, shortAddr, shortTime, usd } from "@/lib/format";
 import { fetchTakes, questionOf, type Take } from "@/lib/takes";
@@ -24,14 +24,6 @@ interface Hit {
   node: React.ReactNode;
 }
 
-const isAddress = (s: string) => {
-  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s)) return false;
-  try {
-    return new PublicKey(s).toBase58() === s;
-  } catch {
-    return false;
-  }
-};
 
 function SearchIcon() {
   return (

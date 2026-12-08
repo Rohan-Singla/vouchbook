@@ -27,7 +27,9 @@ export function TheRoom({ take, activity }: { take: Take; activity: Activity[] |
     // a wallet that sold out of a side leaves the room.
     type Stake = { orders: number; cost: number; shares: number };
     const by = { back: new Map<string, Stake>(), fade: new Map<string, Stake>() };
-    for (const a of [...(activity ?? [])].sort((x, y) => x.ts - y.ts)) {
+    // Oldest first. The API sends newest first by slot; timestamps are only to the second, so a
+    // buy and its sell in the same second must keep the chain's order, not be sorted by time.
+    for (const a of [...(activity ?? [])].reverse()) {
       if (!a.wallet) continue;
       // A refund returns the wallet's pre-market orders on both sides; a redeem swaps pairs, one
       // share of each side, back for mUSDC.

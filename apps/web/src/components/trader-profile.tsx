@@ -35,6 +35,7 @@ export function TraderProfile({ params }: { params: Promise<{ id: string }> }) {
   const [p, setP] = useState<Profile | null>(null);
   const [missing, setMissing] = useState(false);
   const [tick, setTick] = useState(0);
+  const me = useWallet().publicKey?.toBase58() ?? null;
   useLive("markets", () => setTick((n) => n + 1));
   useEffect(() => {
     let live = true;
@@ -194,7 +195,7 @@ export function TraderProfile({ params }: { params: Promise<{ id: string }> }) {
                     on #{tr.takeId} {take ? `@${take.handle} ${take.asset}` : ""}
                   </Link>
                   <span className="flex shrink-0 items-baseline gap-3">
-                    {take && (take.phase === "challenge" || take.phase === "live") && tailable(tr.kind, tr.action) && (
+                    {take && (take.phase === "challenge" || take.phase === "live") && tailable(tr.kind, tr.action, tr.wallet, me) && (
                       <Link
                         href={tailHref(tr.takeId, tr.action, tr.usdc, tr.wallet)}
                         className="label rounded-[2px] border border-rule px-1.5 py-0.5 text-paper hover:border-paper-3"

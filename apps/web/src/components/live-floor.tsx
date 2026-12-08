@@ -1,4 +1,5 @@
 "use client";
+import { useWallet } from "@/lib/wallet";
 import { useModeration } from "@/lib/use-moderation";
 import { Info } from "@/components/info";
 import Link from "next/link";
@@ -22,6 +23,7 @@ const ROWS = 8;
  */
 export function LiveFloor() {
   const feed = useFeed();
+  const me = useWallet().publicKey?.toBase58() ?? null;
   const { takes } = useTakes();
   const now = useNow();
   const byId = useMemo(() => new Map((takes ?? []).map((t) => [t.id, t])), [takes]);
@@ -86,7 +88,7 @@ export function LiveFloor() {
                       <p className="num text-sm text-paper">{t.usdc.toLocaleString("en-US", { maximumFractionDigits: 2 })}</p>
                       <p className="num text-[11px] text-paper-3">{ago(t.ts, now)}</p>
                     </div>
-                    {open && tailable(t.kind, t.action) ? (
+                    {open && tailable(t.kind, t.action, t.wallet, me) ? (
                       <Link
                         href={tailHref(t.takeId, t.action, t.usdc, t.wallet)}
                         className={`press shrink-0 rounded-full border px-3 py-1 text-xs font-medium ${

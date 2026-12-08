@@ -80,3 +80,17 @@ describe("sides and symbols", () => {
     expect(parseCall("$SOL retest 190 this week", AT)?.direction).toBeNull();
   });
 });
+
+describe("labels, arrows and averages are not targets", () => {
+  test("tp1 is a label", () => {
+    expect(parseCall("$BTC tp1 105k tp2 110k", AT)?.target).not.toBe(1);
+  });
+  test("moving averages", () => {
+    expect(parseCall("$SOL holding above 200 MA", AT)).toBeNull();
+    expect(parseCall("$SOL above 200dma", AT)).toBeNull();
+  });
+  test("an arrow is not a line", () => {
+    expect(parseCall("$SOL -> 300 this week", AT)?.style).not.toBe("line");
+    expect(parseCall("$SOL < 100 soon", AT)).toMatchObject({ direction: "down", style: "line" });
+  });
+});

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Note } from "@backtake/shared";
-import { ago, shortAddr } from "@/lib/format";
+import { ago, shortAddr, signed } from "@/lib/format";
 import { useBookmarks, useFollows } from "@/lib/follows";
 import { useLive } from "@/lib/live";
 import { useTraderNames } from "@/lib/trader-names";
@@ -16,7 +16,6 @@ interface Summary {
   totals: { pnl: number; spent: number; markets: number; won: number };
 }
 
-const signed = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
 
 /**
  * Your own corner: who you are on Vouchbook, the traders you follow and saved, and what happened
@@ -35,9 +34,12 @@ export function MyProfile() {
   const now = Math.floor(Date.now() / 1000);
 
   useLive(me ? `notify:${me}` : null, () => setTick((t) => t + 1));
+  // A different wallet starts blank; a new notification refetches over what is on screen.
   useEffect(() => {
     setSummary(null);
     setNotes(null);
+  }, [me]);
+  useEffect(() => {
     if (!me) return;
     let stale = false;
     fetch(`/api/trader?id=${me}`, { cache: "no-store" })
