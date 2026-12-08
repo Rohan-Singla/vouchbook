@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { mapAnchorError } from "@pm-amm/sdk";
 import type { Activity } from "@/lib/activity";
 import { explorer } from "@/lib/chain";
-import { ago, musdc, shortAddr, signed } from "@/lib/format";
+import { ago, musdc, signed } from "@/lib/format";
 import { minOutput, quoteSwap } from "@/lib/pm-amm/pm-amm-helpers";
 import { markValue } from "@/lib/portfolio";
 import { fetchChallengers, usePosition } from "@/lib/position";
@@ -13,6 +13,7 @@ import { useNow } from "@/lib/use-takes";
 import { useWallet } from "@/lib/wallet";
 import { adminHeaders, useIsAdmin } from "@/lib/use-admin";
 import { useXLogin } from "@/lib/x-login";
+import { TraderLabel } from "./trader-label";
 
 type Tab = "discussion" | "activity" | "position" | "history" | "orders";
 
@@ -96,7 +97,7 @@ function Feed({ take, rows, me, empty }: { take: Take; rows: Activity[] | null; 
             <span className="min-w-0 text-paper-2">
               {r.wallet ? (
                 <a href={explorer("address", r.wallet)} target="_blank" rel="noreferrer" className="num text-paper hover:underline">
-                  {r.wallet === me ? "You" : shortAddr(r.wallet)}
+                  <TraderLabel wallet={r.wallet} me={me} />
                 </a>
               ) : (
                 <span className="label text-sky">Market</span>
@@ -294,7 +295,7 @@ function Orders({ take, me }: { take: Take; me: string | null }) {
       {rows.map((r) => (
         <li key={r.owner.toBase58()} className="num flex items-center justify-between py-2.5 text-[13px]">
           <a href={explorer("address", r.owner)} target="_blank" rel="noreferrer" className="text-paper-2 hover:text-paper">
-            {r.owner.toBase58() === me ? "You" : shortAddr(r.owner.toBase58())}
+            <TraderLabel wallet={r.owner.toBase58()} me={me} />
             {r.owner.toBase58() === creator && <span className="label ml-2 text-back">creator</span>}
           </a>
           <span className="space-x-4">

@@ -19,10 +19,17 @@ type PrivyUser = Awaited<ReturnType<ReturnType<PrivyClient["users"]>["get"]>>;
 export interface XAccount {
   handle: string;
   id: string;
+  avatar?: string | null;
+  /** Solana wallets Privy holds for this user (the embedded one): proven theirs without a signature. */
+  wallets?: string[];
 }
 const xAccountOf = (user: PrivyUser): XAccount | null => {
   const x = user.linked_accounts.find((a) => a.type === "twitter_oauth");
-  return x && "username" in x && x.username ? { handle: x.username, id: x.subject } : null;
+  if (!x || !("username" in x) || !x.username) return null;
+  const wallets = user.linked_accounts.flatMap((a) =>
+    a.type === "wallet" && "chain_type" in a && a.chain_type === "solana" && "address" in a ? [a.address] : [],
+  );
+  return { handle: x.username, id: x.subject, avatar: "profile_picture_url" in x ? x.profile_picture_url : null, wallets };
 };
 
 let lastLogged = 0;

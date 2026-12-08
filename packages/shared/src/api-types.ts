@@ -22,3 +22,16 @@ export interface Article {
   source: string;
   coins: string[];
 }
+
+/** A trader who chose to show their X handle on their trades (GET /api/trader-names, keyed by wallet). */
+export interface TraderName {
+  handle: string;
+  avatar: string | null;
+}
+
+/**
+ * What a browser wallet signs to prove it belongs to the signed-in X account before its trades show
+ * the handle. The API rebuilds it from the request and accepts it for 10 minutes after `ts`.
+ */
+export const traderNameMessage = (handle: string, wallet: string, ts: number) =>
+  `Vouchbook: show @${handle} on trades from ${wallet}. Signed at ${ts}. This costs nothing and sends no transaction.`;

@@ -2,7 +2,9 @@
 import { useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { explorer } from "@/lib/chain";
-import { shortAddr, signed } from "@/lib/format";
+import { signed } from "@/lib/format";
+import { useTraderNames } from "@/lib/trader-names";
+import { TraderLabel } from "./trader-label";
 import { useLeaderboard, type CreatorScore, type TraderScore } from "@/lib/leaderboard";
 import { useWallet } from "@/lib/wallet";
 
@@ -56,6 +58,7 @@ export function Leaderboard() {
   const [tab, setTab] = useState<"creators" | "traders">("creators");
   const { data, error } = useLeaderboard();
   const me = publicKey?.toBase58();
+  const names = useTraderNames();
 
   const [q, setQ] = useState("");
   const [creatorSort, setCreatorSort] = useState<CreatorSort>("called");
@@ -82,12 +85,12 @@ export function Leaderboard() {
     if (!data) return null;
     const needle = q.trim().toLowerCase();
     return data.traders
-      .filter((r) => !needle || r.wallet.toLowerCase().includes(needle))
+      .filter((r) => !needle || r.wallet.toLowerCase().includes(needle) || !!names[r.wallet]?.handle.toLowerCase().includes(needle.replace(/^@/, "")))
       .filter((r) => r.markets >= minimum)
       .filter((r) => !profitOnly || r.pnl > 0)
       .filter((r) => !(mineOnly && me) || r.wallet === me)
       .sort(traderOrder[traderSort]);
-  }, [data, q, minimum, profitOnly, mineOnly, me, traderSort]);
+  }, [data, q, minimum, profitOnly, mineOnly, me, traderSort, names]);
 
   const filtered =
     q.trim() !== "" || minimum > 0 || (tab === "creators" ? window !== "all" || openOnly : profitOnly || (mineOnly && !!me));
@@ -126,7 +129,7 @@ export function Leaderboard() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={tab === "creators" ? "Search creators" : "Search a wallet address"}
+            placeholder={tab === "creators" ? "Search creators" : "Search a handle or wallet"}
             aria-label={tab === "creators" ? "Search creators" : "Search wallets"}
             className="w-full bg-transparent text-sm outline-none placeholder:text-paper-3"
           />
@@ -221,7 +224,7 @@ export function Leaderboard() {
             traders?.map((r, i) => [
               <span key="i" className="text-paper-3">{i + 1}</span>,
               <a key="o" href={explorer("address", r.wallet)} target="_blank" rel="noreferrer" className="text-paper hover:underline">
-                {shortAddr(r.wallet)}
+                <TraderLabel wallet={r.wallet} />
                 {r.wallet === me && <span className="label ml-2 text-back">you</span>}
               </a>,
               <span key="p" className={r.pnl >= 0 ? "text-up" : "text-down"}>{signed(r.pnl)}</span>,

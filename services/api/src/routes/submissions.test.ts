@@ -30,7 +30,7 @@ mock.module("../lib/submissions", () => ({
   },
   listSubmissions: async () => [],
 }));
-mock.module("@backtake/db", () => ({ allow: async () => true, cached: (_k: string, _t: number, f: () => unknown) => f(), pg: () => { throw new Error("no database in tests"); } }));
+mock.module("@backtake/db", () => ({ allow: async () => true, redis: () => ({ del: async () => 1 }), withDeadline: <T,>(p: Promise<T>) => p, cached: (_k: string, _t: number, f: () => unknown) => f(), pg: () => { throw new Error("no database in tests"); } }));
 
 const { POST: submit } = await import("./submissions");
 

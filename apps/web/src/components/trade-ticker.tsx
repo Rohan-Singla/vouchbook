@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SPRING } from "@/components/motion";
 import { useLive } from "@/lib/live";
-import { ago, shortAddr } from "@/lib/format";
+import { ago } from "@/lib/format";
+import { TraderLabel } from "./trader-label";
 
 interface FeedItem {
   id: string;
@@ -34,7 +35,9 @@ function Trade({ t, now }: { t: FeedItem; now: number }) {
   const tone = t.action === "fade" ? "text-fade" : "text-back";
   return (
     <Link href={`/take/${t.takeId}`} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-paper-2 hover:text-paper">
-      <span className="num text-paper-3">{shortAddr(t.wallet)}</span>
+      <span className="text-paper-3">
+        <TraderLabel wallet={t.wallet} />
+      </span>
       <span className={tone}>{verb(t)}</span>
       <span className="text-paper">@{t.handle}</span>
       <span className="num text-paper-3">

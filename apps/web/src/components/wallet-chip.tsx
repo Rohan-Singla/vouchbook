@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useWallet } from "@/lib/wallet";
 import { shortAddr } from "@/lib/format";
 import { useConnectWallet } from "./connect-wallet";
+import { ShowHandle } from "./show-handle";
 
 /** Header wallet: "Connect wallet" until one is connected, then balance and address with a menu. */
 export function WalletChip() {
@@ -76,6 +77,7 @@ export function WalletChip() {
             </p>
           )}
           {w.error && <p className="num mt-2 text-xs text-fade">{w.error}</p>}
+          <ShowHandle />
 
           {w.kind ? (
             <div className="mt-4 space-y-2">
