@@ -87,16 +87,16 @@ export default function Landing() {
           </Rise>
           <h1 className="mt-5 text-[44px] font-semibold leading-[1.02] tracking-tight md:text-[64px]">
             <Rise delay={TIMING.line1} y={16}>
-              Creators call prices.
+              Talk is cheap.
             </Rise>
             <Rise delay={TIMING.line2} y={16}>
-              <span className="font-serif font-normal italic text-back">Now they stand behind them.</span>
+              <span className="font-serif font-normal italic text-back">Now it has odds.</span>
             </Rise>
           </h1>
           <Rise delay={TIMING.intro}>
             <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-paper-2">
-              Vouchbook turns a call on X into a market with a deadline. Anyone can list one, you back the creator or fade them,
-              and real price data from CoinGecko decides who was right.
+              Every big price call on crypto Twitter becomes a market. Back the ones you believe, fade the ones you don&apos;t, and
+              watch the scoreboard: CoinGecko data decides who was actually right.
             </p>
           </Rise>
           <div className="mt-8 flex flex-wrap gap-3">

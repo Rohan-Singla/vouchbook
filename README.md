@@ -1,6 +1,6 @@
 # Vouchbook
 
-**Creators make price calls on X. Here they have to stand behind them.**
+**Talk is cheap. Now it has odds.** Price calls on X become markets you can back or fade, and a scoreboard of who was right.
 
 Vouchbook turns a creator's call ("SOL closes above $70 on Friday") into a Yes/No prediction market
 with a price line, a deadline and a named CoinGecko price source. Followers **back** the creator
