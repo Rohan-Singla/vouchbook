@@ -1,48 +1,15 @@
 /**
- * Browser push for what happened on chain: a market you hold resolved, someone bet against your
- * side, or a trader you follow placed a bet. Best effort: a failed push is logged and dropped, and
- * a subscription the push service reports gone (404, 410) is deleted.
+ * In-app notifications for what happened on chain: mUSDC that reached your wallet, a market you
+ * hold going live or resolving, someone betting against your side, a trader you follow placing a
+ * bet, and tails (yours and of you). Stored per wallet; the bell in the header reads them.
  */
-import webpush from "web-push";
-import { pg, redis, withDeadline } from "@backtake/db";
+import { addNotes, money, nameOf, pg, redis, tailNotes, withDeadline, type NewNote } from "@backtake/db";
 import type { ChainEvent } from "@backtake/shared";
-
-const PUBLIC = process.env.VAPID_PUBLIC_KEY;
-const PRIVATE = process.env.VAPID_PRIVATE_KEY;
-if (PUBLIC && PRIVATE) webpush.setVapidDetails(process.env.VAPID_SUBJECT ?? "mailto:hello@vouchbook.space", PUBLIC, PRIVATE);
 
 /** Events older than this are a replay or a backfill, not news. */
 const FRESH_SECS = 600;
-/** "Someone bet against you" at most once per market per browser in this window. */
+/** "Someone bet against you" at most once per market per wallet in this window. */
 const AGAINST_EVERY_SECS = 1800;
-
-const log = (...a: unknown[]) => console.log(new Date().toISOString(), "push:", ...a);
-
-interface Sub {
-  endpoint: string;
-  p256dh: string;
-  auth: string;
-}
-interface Note {
-  title: string;
-  body: string;
-  url: string;
-  tag: string;
-}
-
-async function send(subs: Sub[], note: Note) {
-  await Promise.all(
-    subs.map(async (s) => {
-      try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(note), { TTL: 3600 });
-      } catch (e) {
-        const code = (e as { statusCode?: number }).statusCode;
-        if (code === 404 || code === 410) await pg()`DELETE FROM push_subs WHERE endpoint = ${s.endpoint}`;
-        else log(`send failed (${code ?? "network"}):`, (e as Error).message);
-      }
-    }),
-  );
-}
 
 /** True the first time in `secs` for this key; Valkey being down means "send". */
 async function once(key: string, secs: number) {
@@ -53,64 +20,72 @@ async function once(key: string, secs: number) {
   }
 }
 
-const money = (micro: number) => `${(micro / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 })} mUSDC`;
+
+const holders = (takeId: number) =>
+  pg()`SELECT wallet FROM positions WHERE take_id = ${takeId}
+    AND (premarket_yes > 0 OR premarket_no > 0 OR yes_shares > 0 OR no_shares > 0)` as Promise<{ wallet: string }[]>;
+
+/** What reaching your wallet looks like, by event kind. */
+const RECEIVED: Partial<Record<ChainEvent["kind"], string>> = {
+  claim: "Winnings claimed",
+  refund: "Refund received",
+  sell: "Shares sold",
+  redeem: "Pairs redeemed",
+};
 
 export async function notify(events: ChainEvent[]) {
-  if (!PUBLIC || !PRIVATE) return;
   const now = Date.now() / 1000;
+  const notes: NewNote[] = [];
   for (const e of events) {
     if (now - e.ts > FRESH_SECS) continue;
     const [m] = await pg()`SELECT creator_handle, asset FROM markets WHERE take_id = ${e.takeId}
       AND take_id NOT IN (SELECT take_id FROM hidden_markets)`;
     if (!m) continue;
-    const about = `@${m.creator_handle}'s ${m.asset} call (#${e.takeId})`;
+    const about = `@${m.creator_handle}'s ${m.asset} call`;
+    const url = `/take/${e.takeId}`;
+    const base = { takeId: e.takeId, eventId: e.id, url };
 
-    if (e.kind === "resolve" && e.side) {
-      const subs = (await pg()`SELECT s.endpoint, s.p256dh, s.auth FROM push_subs s JOIN positions p ON p.wallet = s.wallet
-        WHERE p.take_id = ${e.takeId} AND (p.premarket_yes > 0 OR p.premarket_no > 0 OR p.yes_shares > 0 OR p.no_shares > 0)`) as Sub[];
-      if (subs.length)
-        await send(subs, {
-          title: `Resolved: ${e.side === "yes" ? "Yes" : "No"}`,
-          body: `${about} is settled. If your side won, your winnings are ready to claim.`,
-          url: `/take/${e.takeId}`,
-          tag: `resolve-${e.takeId}`,
-        });
+    const title = RECEIVED[e.kind];
+    if (title && e.wallet && e.usdc > 0) {
+      notes.push({ ...base, wallet: e.wallet, kind: "received", title: `+${money(e.usdc)}`, body: `${title} on ${about}.` });
+      continue;
+    }
+
+    if (e.kind === "resolve" || e.kind === "launch" || e.kind === "void") {
+      const side = e.side === "yes" ? "Yes" : "No";
+      const [kind, head, body] =
+        e.kind === "resolve"
+          ? (["resolved", `Resolved ${side}`, `${about} is settled. If your side won, claim your winnings.`] as const)
+          : e.kind === "launch"
+            ? (["live", "A market you hold is live", `${about} left the pre-market. Odds move with every trade now.`] as const)
+            : (["voided", "Market refunded", `${about} did not go live. Your pre-market order is refundable.`] as const);
+      for (const h of await holders(e.takeId)) notes.push({ ...base, wallet: h.wallet, kind, title: head, body });
       continue;
     }
 
     if ((e.kind !== "order" && e.kind !== "buy") || !e.wallet || !e.side || !e.action) continue;
-    const [name] = await pg()`SELECT x_handle FROM trader_names WHERE wallet = ${e.wallet}`;
-    const who = name ? `@${name.x_handle}` : `${e.wallet.slice(0, 4)}…${e.wallet.slice(-4)}`;
+    const who = await nameOf(e.wallet);
     const verb = e.action === "back" ? "backed" : "faded";
+    const tailUrl = `/take/${e.takeId}?side=${e.action}&amt=${Math.max(1, Math.round(e.usdc / 1e6))}&tail=${e.wallet}`;
 
-    // Followers of this trader.
-    const followers = (await pg()`SELECT s.endpoint, s.p256dh, s.auth FROM push_subs s JOIN push_follows f ON f.endpoint = s.endpoint
-      WHERE f.wallet = ${e.wallet} AND s.wallet IS DISTINCT FROM ${e.wallet}`) as Sub[];
-    if (followers.length)
-      await send(followers, {
-        title: `${who} ${verb} ${m.asset}`,
-        body: `${money(e.usdc)} on ${about}. Tail it?`,
-        url: `/take/${e.takeId}?side=${e.action}&amt=${Math.max(1, Math.round(e.usdc / 1e6))}&tail=${e.wallet}`,
-        tag: `follow-${e.id}`,
-      });
+    // A trade placed from a Tail link. The browser may record it after this event lands; the API
+    // writes the same two notes then, and the event id keeps them from doubling.
+    const [tail] = await pg()`SELECT tailed FROM tails WHERE sig = ${e.signature} AND wallet = ${e.wallet}`;
+    if (tail) notes.push(...(await tailNotes(e, tail.tailed, about, verb)));
 
-    // Holders of the other side, once per market per half hour.
-    // Only one-sided holders: a hedger is on both sides and against nobody.
+    for (const f of await pg()`SELECT follower FROM follows WHERE wallet = ${e.wallet} AND follower <> ${e.wallet}`)
+      notes.push({ ...base, wallet: f.follower, kind: "follow-bet", actor: e.wallet, url: tailUrl, title: `${who} ${verb} ${m.asset}`, body: `${money(e.usdc)} on ${about}. Tail it?` });
+
+    // Holders of the other side only, once per market per half hour. A hedger is on both sides and
+    // against nobody.
     const other = (await (e.side === "yes"
-      ? pg()`SELECT s.endpoint, s.p256dh, s.auth FROM push_subs s JOIN positions p ON p.wallet = s.wallet
-          WHERE p.take_id = ${e.takeId} AND s.wallet <> ${e.wallet}
-            AND (p.premarket_no > 0 OR p.no_shares > 0) AND p.premarket_yes = 0 AND p.yes_shares = 0`
-      : pg()`SELECT s.endpoint, s.p256dh, s.auth FROM push_subs s JOIN positions p ON p.wallet = s.wallet
-          WHERE p.take_id = ${e.takeId} AND s.wallet <> ${e.wallet}
-            AND (p.premarket_yes > 0 OR p.yes_shares > 0) AND p.premarket_no = 0 AND p.no_shares = 0`)) as Sub[];
-    const due: Sub[] = [];
-    for (const s of other) if (await once(`push:against:${e.takeId}:${s.endpoint}`, AGAINST_EVERY_SECS)) due.push(s);
-    if (due.length)
-      await send(due, {
-        title: "Someone just bet against you",
-        body: `${who} put ${money(e.usdc)} on the other side of ${about}.`,
-        url: `/take/${e.takeId}`,
-        tag: `against-${e.takeId}`,
-      });
+      ? pg()`SELECT wallet FROM positions WHERE take_id = ${e.takeId} AND wallet <> ${e.wallet}
+          AND (premarket_no > 0 OR no_shares > 0) AND premarket_yes = 0 AND yes_shares = 0`
+      : pg()`SELECT wallet FROM positions WHERE take_id = ${e.takeId} AND wallet <> ${e.wallet}
+          AND (premarket_yes > 0 OR yes_shares > 0) AND premarket_no = 0 AND no_shares = 0`)) as { wallet: string }[];
+    for (const o of other)
+      if (await once(`note:against:${e.takeId}:${o.wallet}`, AGAINST_EVERY_SECS))
+        notes.push({ ...base, wallet: o.wallet, kind: "against", actor: e.wallet, title: "Someone bet against you", body: `${who} put ${money(e.usdc)} on the other side of ${about}.` });
   }
+  if (notes.length) await addNotes(notes);
 }

@@ -4,6 +4,7 @@ import { AnchorProvider } from "@anchor-lang/core";
 import { ConnectionProvider, WalletProvider as AdapterProvider, useConnection, useWallet as useAdapter } from "@solana/wallet-adapter-react";
 import { PublicKey, Transaction, VersionedTransaction, type Connection } from "@solana/web3.js";
 import { PmAmmClient } from "@pm-amm/sdk";
+import { announceReceived } from "./notes";
 import { DEVNET, ensureFunded, faucetFund, getBalances, LOW, sponsorSol, type Balances, type FundResult } from "./pm-amm/devnet";
 import { useEmbeddedWallet } from "./embedded-wallet";
 import { useXLogin } from "./x-login";
@@ -159,9 +160,10 @@ function Inner({ children }: { children: ReactNode }) {
     // A top-up that fails leaves the wallet usable: it stays "ready" with the reason in `error`, and
     // the slip offers a retry. Only a wallet whose balances cannot be read at all is "error".
     ensureFunded(connection, publicKey)
-      .then(({ balances, fund }) => {
+      .then(({ balances, fund, received }) => {
         if (cancelled) return;
         setBalances(balances);
+        announceReceived(received);
         const empty = balances.sol < LOW.sol || balances.usdc < LOW.usdc;
         setAccount({ status: "ready", error: fund && !fund.funded && empty ? fund.reason : null });
       })
@@ -190,6 +192,7 @@ function Inner({ children }: { children: ReactNode }) {
     const b = await getBalances(connection, publicKey).catch(() => mid);
     if (b && currentKey.current === keyStr) {
       setBalances(b);
+      if (start) announceReceived(b.usdc - start.usdc);
       // A manual top-up that worked clears an earlier "could not fund" state.
       if (b.sol >= LOW.sol && b.usdc >= LOW.usdc) setAccount({ status: "ready", error: null });
     }

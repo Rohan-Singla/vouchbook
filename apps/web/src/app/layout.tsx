@@ -5,6 +5,7 @@ import { Instrument_Serif, Inter_Tight, JetBrains_Mono } from "next/font/google"
 import Link from "next/link";
 import { WalletProvider } from "@/lib/wallet";
 import { WalletChip } from "@/components/wallet-chip";
+import { Notifications } from "@/components/notifications";
 import { XChip } from "@/components/x-chip";
 import { ConnectWalletProvider } from "@/components/connect-wallet";
 import { ClaimInbox } from "@/components/claim-inbox";
@@ -68,6 +69,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 <ThemeToggle />
                 <ClaimInbox />
                 <XChip />
+                <Notifications />
                 <WalletChip />
               </div>
             </div>

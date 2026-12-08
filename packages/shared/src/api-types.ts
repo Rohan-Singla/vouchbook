@@ -35,3 +35,19 @@ export interface TraderName {
  */
 export const traderNameMessage = (handle: string, wallet: string, ts: number) =>
   `Vouchbook: show @${handle} on trades from ${wallet}. Signed at ${ts}. This costs nothing and sends no transaction.`;
+
+/** What an in-app notification is about; the bell picks its mark from this. */
+export type NoteKind = "received" | "resolved" | "live" | "voided" | "tailed" | "you-tailed" | "follow-bet" | "against";
+
+/** One row of GET /api/notifications. */
+export interface Note {
+  id: number;
+  kind: NoteKind;
+  title: string;
+  body: string;
+  url: string;
+  actor: string | null;
+  takeId: number | null;
+  ts: number;
+  read: boolean;
+}

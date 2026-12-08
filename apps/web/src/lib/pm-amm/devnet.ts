@@ -67,7 +67,7 @@ export const LOW = { sol: 0.003, usdc: 10 };
 /** Fund the wallet if it is low on SOL or mUSDC. */
 export async function ensureFunded(connection: Connection, owner: PublicKey) {
   const before = await getBalances(connection, owner);
-  if (before.sol >= LOW.sol && before.usdc >= LOW.usdc) return { balances: before, fund: null };
+  if (before.sol >= LOW.sol && before.usdc >= LOW.usdc) return { balances: before, fund: null, received: 0 };
   const fund = await faucetFund(connection, owner);
   // Back the Take: the pm-AMM faucet often skips SOL ("solSkipped":"reserve"), so top up fee SOL
   // from our own sponsor route.
@@ -75,9 +75,9 @@ export async function ensureFunded(connection: Connection, owner: PublicKey) {
   const after = await getBalances(connection, owner);
   if (after.sol < LOW.sol) {
     // A wallet without fee SOL cannot sign anything, whatever the faucet said about mUSDC.
-    return { balances: after, fund: { funded: false, reason: `no SOL for fees: ${sponsorError ?? "sponsor top-up did not arrive"}` } as FundResult };
+    return { balances: after, fund: { funded: false, reason: `no SOL for fees: ${sponsorError ?? "sponsor top-up did not arrive"}` } as FundResult, received: after.usdc - before.usdc };
   }
-  return { balances: after, fund: after.usdc > 0 ? null : fund };
+  return { balances: after, fund: after.usdc > 0 ? null : fund, received: after.usdc - before.usdc };
 }
 
 /** Asks our /api/fund route for fee SOL. Returns the reason on failure, null on success. */

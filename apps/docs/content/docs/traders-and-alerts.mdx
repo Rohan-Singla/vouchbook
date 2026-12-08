@@ -1,6 +1,6 @@
 ---
 title: Traders, tailing and alerts
-description: Show your X handle on your trades, copy someone's bet, follow traders and get notified.
+description: Show your X handle on your trades, copy someone's bet, follow traders and see what happened in the bell.
 icon: Users
 ---
 
@@ -49,23 +49,23 @@ Tail opens the market with the trade panel set to the same side and amount, and 
 you are tailing. Nothing is placed until you press the button, and you can change the side or the
 amount first. Sells, claims and refunds are not offered: those are someone leaving, not a call.
 
-## Follow traders and get notified
+## Notifications
 
-Vouchbook can send notifications in your browser, even when the tab is closed:
+The bell next to your wallet in the header shows what happened to your wallet, newest first. A new
+one also pops up in the bottom left corner for a few seconds, about a second after it happens on
+chain.
 
-- **A market you hold resolved**, so you know when to claim.
+- **mUSDC received**: test funds from the faucet, winnings claimed, a refund, shares sold.
+- **Tails**: "You tailed @trader" when you place a bet from a Tail link, and "@trader tailed your
+  bet" when someone copies yours.
+- **A trader you follow placed a bet**, with a link that tails it.
 - **Someone bet against you**: a new order or buy on the other side of a market where you hold one
   side. At most once per market every 30 minutes.
-- **A trader you follow placed a bet**, with a link that tails it.
+- **A market you hold** went live, resolved, or was refunded.
 
-Turn them on in the wallet menu with **Notify me in this browser**, and press **Follow** on any
-trader's page. Following turns notifications on if they are off.
+Press **Follow** on any trader's page to see their bets in your bell. Opening the bell marks
+everything read.
 
-<Callout type="info">
-  On iPhone, browsers only allow notifications for sites added to the home screen. Open
-  vouchbook.space in Safari, tap Share, then **Add to Home Screen**, and turn notifications on from
-  there.
-</Callout>
-
-Notifications are tied to the browser, not your account: turn them on again on each device.
-Everything they report is public on Solana.
+Notifications belong to your wallet, so they follow you to any device where you use the same
+wallet. They only show inside Vouchbook: nothing is sent to your browser or phone when the site is
+closed. Everything they report is public on Solana.

@@ -13,6 +13,7 @@ import { usePosition } from "@/lib/position";
 import { minOutput, quoteSwap } from "@/lib/pm-amm/pm-amm-helpers";
 import { backOdds, sideFor, type Take } from "@/lib/takes";
 import { useWallet } from "@/lib/wallet";
+import { recordTail } from "@/lib/notes";
 import { LOW } from "@/lib/pm-amm/devnet";
 import { OddsBar } from "./odds-bar";
 import { ShareLink } from "./share-link";
@@ -77,6 +78,8 @@ export function Slip({
     }
     // The transaction landed. A failed refresh must not turn that into an error and invite a retry.
     setResult({ ok: true, msg: label, sig, share });
+    const me = wallet.publicKey?.toBase58();
+    if (tailOf && me && tailOf !== me) recordTail(me, sig, tailOf);
     setBusy(false);
     await Promise.allSettled([wallet.refresh(), refreshPos()]);
     onDone();

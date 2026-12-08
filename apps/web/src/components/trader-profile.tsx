@@ -9,7 +9,7 @@ import { questionOf, type Take } from "@/lib/takes";
 import { useNow, useTakes } from "@/lib/use-takes";
 import { useLive } from "@/lib/live";
 import { AssetBadge } from "./asset-badge";
-import { usePush } from "@/lib/push";
+import { useFollows } from "@/lib/follows";
 import { useWallet } from "@/lib/wallet";
 import { tailHref, tailable } from "@/lib/tail";
 
@@ -223,11 +223,11 @@ export function TraderProfile({ params }: { params: Promise<{ id: string }> }) {
  */
 function FollowButton({ wallets }: { wallets: string[] }) {
   const me = useWallet().publicKey?.toBase58() ?? null;
-  const push = usePush(me);
+  const { following, follow } = useFollows(me);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (push.state === "unsupported" || (me && wallets.includes(me))) return null;
-  const on = wallets.every((w) => push.following.has(w));
+  if (!me || wallets.includes(me)) return null;
+  const on = wallets.every((w) => following.has(w));
   return (
     <div className="shrink-0 text-right">
       <button
@@ -236,7 +236,7 @@ function FollowButton({ wallets }: { wallets: string[] }) {
           setBusy(true);
           setError(null);
           try {
-            for (const w of wallets) await push.follow(w, !on);
+            for (const w of wallets) await follow(w, !on);
           } catch (e) {
             setError((e as Error).message);
           } finally {
@@ -247,7 +247,7 @@ function FollowButton({ wallets }: { wallets: string[] }) {
       >
         {busy ? "…" : on ? "Following" : "Follow"}
       </button>
-      <p className="mt-1 max-w-[200px] text-[11px] leading-snug text-paper-3">{error ?? (on ? "You get a notification when they bet." : "Get notified when they bet.")}</p>
+      <p className="mt-1 max-w-[200px] text-[11px] leading-snug text-paper-3">{error ?? (on ? "Their bets show up in your bell." : "See their bets in your bell, with a Tail link.")}</p>
     </div>
   );
 }

@@ -19,14 +19,15 @@ const routes: Record<string, () => Promise<RouteModule>> = {
   "/api/feedback": () => import("./routes/feedback"),
   "/api/flows": () => import("./routes/flows"),
   "/api/fng": () => import("./routes/fng"),
+  "/api/follows": () => import("./routes/follows"),
   "/api/fund": () => import("./routes/fund"),
   "/api/leaderboard": () => import("./routes/leaderboard"),
   "/api/majors": () => import("./routes/majors"),
   "/api/markets": () => import("./routes/markets"),
   "/api/moderation": () => import("./routes/moderation"),
   "/api/news": () => import("./routes/news"),
+  "/api/notifications": () => import("./routes/notifications"),
   "/api/pool": () => import("./routes/pool"),
-  "/api/push": () => import("./routes/push"),
   "/api/relative": () => import("./routes/relative"),
   "/api/review": () => import("./routes/review"),
   "/api/review/moderate": () => import("./routes/review-moderate"),
@@ -160,7 +161,8 @@ const server = Bun.serve<{ topics: Set<string>; ip: string; window: number; mess
       if (++ws.data.messages > WS_MESSAGES) return ws.close(1008, "too many messages");
       try {
         const msg = JSON.parse(String(raw)) as { subscribe?: string; unsubscribe?: string };
-        const ok = (t?: string): t is string => !!t && (t === MARKETS_CHANNEL || /^market:\d{1,10}$/.test(t));
+        const ok = (t?: string): t is string =>
+          !!t && (t === MARKETS_CHANNEL || /^market:\d{1,10}$/.test(t) || /^notify:[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(t));
         if (ok(msg.subscribe) && ws.data.topics.size < 50) ws.subscribe(msg.subscribe), ws.data.topics.add(msg.subscribe);
         if (ok(msg.unsubscribe)) ws.unsubscribe(msg.unsubscribe), ws.data.topics.delete(msg.unsubscribe);
       } catch {
@@ -173,12 +175,14 @@ const server = Bun.serve<{ topics: Set<string>; ip: string; window: number; mess
 // The projector publishes every market update on MARKETS_CHANNEL with its takeId inside. Each
 // copy sent to a browser names its topic, so a page on both topics handles each copy once.
 function relay(message: string) {
-  let update: { takeId?: number };
+  let update: { takeId?: number; notify?: string };
   try {
     update = JSON.parse(message);
   } catch {
     return;
   }
+  // A new notification for one wallet: only that wallet's topic hears it.
+  if (typeof update.notify === "string") return void server.publish(`notify:${update.notify}`, JSON.stringify({ topic: `notify:${update.notify}` }));
   server.publish(MARKETS_CHANNEL, JSON.stringify({ ...update, topic: MARKETS_CHANNEL }));
   if (Number.isInteger(update.takeId)) server.publish(`market:${update.takeId}`, JSON.stringify({ ...update, topic: `market:${update.takeId}` }));
 }

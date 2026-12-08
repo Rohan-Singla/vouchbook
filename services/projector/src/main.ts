@@ -153,7 +153,7 @@ async function main() {
       // State comes from chain, once per batch per market rather than once per event.
       if (touched.size) await refreshMarkets([...touched]);
       // After the refresh, so a resolve notice goes out with positions current. Never blocks the topic.
-      if (fresh.length) notify(fresh).catch((err) => log("push failed:", (err as Error).message));
+      if (fresh.length) notify(fresh).catch((err) => log("notify failed:", (err as Error).message));
       await commitOffsetsIfNecessary();
       if (applied || dup) log(`partition ${batch.partition}: applied ${applied}, already applied ${dup}, markets refreshed ${touched.size}`);
     },
