@@ -24,7 +24,7 @@ import { ResolutionCard } from "./resolution-card";
 import { RulesSummary } from "./rules-summary";
 import { NewsGrid, useNews } from "./news-list";
 import { XPostCard } from "./x-post";
-import { marketText } from "@/lib/share";
+import { blinkUrl, marketText } from "@/lib/share";
 import { Receipt } from "./receipt";
 import { CreatorPanel } from "./creator-chip";
 import { Slip } from "./slip";
@@ -88,6 +88,17 @@ function TakeBody({
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
             <Attribution take={take} />
             <ShareLink text={marketText(take)} path={`/take/${take.id}`} label="Share" className="label hover:text-paper" />
+            {(take.phase === "challenge" || take.phase === "live") && (
+              <a
+                href={blinkUrl(take.id)}
+                target="_blank"
+                rel="noreferrer"
+                title="This market as a Solana blink: Back and Fade buttons that work in any blink-aware wallet or app"
+                className="label hover:text-paper"
+              >
+                Blink ↗
+              </a>
+            )}
           </div>
         </div>
       </header>
