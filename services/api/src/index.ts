@@ -14,6 +14,7 @@ const routes: Record<string, () => Promise<RouteModule>> = {
   "/api/activity": () => import("./routes/activity"),
   "/api/admin/me": () => import("./routes/admin-me"),
   "/api/bookmarks": () => import("./routes/bookmarks"),
+  "/api/calls": () => import("./routes/calls"),
   "/api/candles": () => import("./routes/candles"),
   "/api/comments": () => import("./routes/comments"),
   "/api/feed": () => import("./routes/feed"),
@@ -32,7 +33,7 @@ const routes: Record<string, () => Promise<RouteModule>> = {
   "/api/relative": () => import("./routes/relative"),
   "/api/review": () => import("./routes/review"),
   "/api/review/moderate": () => import("./routes/review-moderate"),
-  "/api/review/radar": () => import("./routes/review-radar"),
+  "/api/review/calls": () => import("./routes/review-calls"),
   "/api/submissions": () => import("./routes/submissions"),
   "/api/tokens": () => import("./routes/tokens"),
   "/api/trader": () => import("./routes/trader"),
@@ -220,5 +221,5 @@ async function subscribeLive(delay = 1000): Promise<void> {
 subscribeLive();
 
 console.log(`api on :${server.port}`);
-// Call radar runs in one place only: the machine that sets RADAR=1.
-if (process.env.RADAR === "1") (await import("./lib/radar")).startRadar();
+// Logged calls are scored in one place only: the machine that sets CALLS_SCORER=1.
+if (process.env.CALLS_SCORER === "1") (await import("./lib/calls")).startScorer();

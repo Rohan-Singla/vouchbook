@@ -94,8 +94,8 @@ const toInput = (ts: number) => {
 export function SubmitForm() {
   const { publicKey, status: walletStatus } = useWallet();
   const x = useXLogin();
-  // "Make it a market" links (landing page, call radar) pass the post along, and the radar also
-  // passes what it read from it: coin, type, line, side and deadline. All of it stays editable.
+  // "Make it a market" links pass the post along, and may pass terms already read from it: coin,
+  // type, line, side and deadline. All of it stays editable.
   const [link, setLink] = useState("");
   const [assetQuery, setAssetQuery] = useState("");
   useEffect(() => {

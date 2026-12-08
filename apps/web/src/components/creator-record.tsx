@@ -7,6 +7,7 @@ import { useTakes } from "@/lib/use-takes";
 import { creatorFeeOf } from "@backtake/shared";
 import { signed } from "@/lib/format";
 import { compact, joined, useProfile } from "@/lib/creator";
+import { CreatorCalls } from "./creator-calls";
 import { MarketCard } from "./market-card";
 
 interface Post {
@@ -84,8 +85,10 @@ export function CreatorRecord({ params }: { params: Promise<{ handle: string }> 
         </div>
       </header>
 
+      <CreatorCalls handle={handle} />
+
       <section className="mt-8">
-        <h2 className="label">Track record on Vouchbook</h2>
+        <h2 className="label">Markets on Vouchbook</h2>
         <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[8px] border border-rule bg-rule md:grid-cols-3 lg:grid-cols-6">
           <Tile k="Calls listed" v={s ? String(s.listed) : "…"} hint={s ? `${s.open} open now` : undefined} />
           <Tile

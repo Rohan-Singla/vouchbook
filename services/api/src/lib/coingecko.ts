@@ -32,3 +32,58 @@ async function cgMainFetch(path: string): Promise<unknown> {
 }
 
 export const safeSegment = (s: string) => /^[A-Za-z0-9_-]{1,64}$/.test(s);
+
+/** CoinGecko ids for the coins people call most, so they need no search. */
+const IDS: Record<string, string> = { BTC: "bitcoin", ETH: "ethereum", SOL: "solana", JUP: "jupiter-exchange-solana", BONK: "bonk", WIF: "dogwifcoin", HYPE: "hyperliquid" };
+
+/** The coin's CoinGecko id and live USD price, or null when CoinGecko does not know the ticker. */
+export async function coinOf(symbol: string): Promise<{ id: string; usd: number } | null> {
+  let id = IDS[symbol];
+  if (!id) {
+    const found = (await cgMain(`/search?query=${encodeURIComponent(symbol)}`, 86400)) as {
+      coins?: { id: string; symbol: string; market_cap_rank: number | null }[];
+    };
+    // The best-ranked coin with exactly this ticker; tickers are not unique.
+    const match = (found.coins ?? [])
+      .filter((c) => c.symbol.toUpperCase() === symbol && c.market_cap_rank)
+      .sort((a, b) => a.market_cap_rank! - b.market_cap_rank!)[0];
+    if (!match) return null;
+    id = match.id;
+  }
+  const p = (await cgMain(`/simple/price?ids=${id}&vs_currencies=usd`, 300)) as Record<string, { usd?: number }>;
+  const usd = p[id]?.usd;
+  return usd ? { id, usd } : null;
+}
+
+const HOUR = 3600;
+/** CoinGecko's per-request limits on /ohlc/range: 31 days of hourly candles, 180 of daily. */
+const HOURLY_MAX = 31 * 86400;
+const DAILY_MAX = 180 * 86400;
+
+/**
+ * [ts, open, high, low, close] candles covering [from, to]: hourly up to 31 days, daily (in
+ * 180-day requests) beyond. A window that has ended never changes, so it is cached for a day.
+ */
+export async function candles(coinId: string, from: number, to: number): Promise<number[][]> {
+  const hourly = to - from <= HOURLY_MAX;
+  const step = hourly ? HOURLY_MAX : DAILY_MAX;
+  const ttl = to < Date.now() / 1000 - HOUR ? 86400 : 300;
+  const out: number[][] = [];
+  for (let a = from; a < to; a += step) {
+    const b = Math.min(to, a + step);
+    const rows = (await cgMain(`/coins/${coinId}/ohlc/range?vs_currency=usd&from=${a}&to=${b}&interval=${hourly ? "hourly" : "daily"}`, ttl)) as number[][];
+    out.push(...rows);
+  }
+  return out;
+}
+
+/** The USD price nearest `ts`. A four-hour window comes back hourly however old it is. */
+export async function priceAt(coinId: string, ts: number): Promise<number | null> {
+  const from = ts - 2 * HOUR;
+  const to = ts + 2 * HOUR;
+  const ttl = to < Date.now() / 1000 - HOUR ? 86400 : 300;
+  const b = (await cgMain(`/coins/${coinId}/market_chart/range?vs_currency=usd&from=${from}&to=${to}`, ttl)) as { prices?: [number, number][] };
+  let best: [number, number] | null = null;
+  for (const p of b.prices ?? []) if (!best || Math.abs(p[0] / 1000 - ts) < Math.abs(best[0] / 1000 - ts)) best = p;
+  return best?.[1] ?? null;
+}

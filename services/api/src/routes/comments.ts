@@ -1,35 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { PublicKey } from "@solana/web3.js";
 import { allow, pg } from "@backtake/db";
-import { commentAuthMessage } from "@backtake/shared";
 import { reviewer } from "../lib/admin";
 import { bad, clientIp, query } from "../lib/http";
-import { signedBy } from "../lib/signed";
-import { verifiedXHandle } from "../lib/x-auth";
-
-/** How long a signed comment message stays usable. */
-const WALLET_AUTH_SECS = 3600;
-
-/**
- * Who is commenting: the verified X handle when there is one, else a browser wallet that signed
- * commentAuthMessage within the hour (headers x-wallet, x-wallet-ts, x-wallet-sig). A wallet
- * comments under its address; the page shows its X handle if it has opted in to showing one.
- */
-async function commenter(req: Request): Promise<{ handle: string; wallet: string | null } | null> {
-  const handle = await verifiedXHandle(req);
-  if (handle) return { handle, wallet: null };
-  const h = req.headers;
-  const ts = Number(h.get("x-wallet-ts"));
-  if (!Number.isInteger(ts) || Math.abs(Date.now() / 1000 - ts) > WALLET_AUTH_SECS) return null;
-  let wallet: PublicKey;
-  try {
-    wallet = new PublicKey(h.get("x-wallet") ?? "");
-  } catch {
-    return null;
-  }
-  const address = wallet.toBase58();
-  return signedBy(wallet, commentAuthMessage(address, ts), h.get("x-wallet-sig") ?? "") ? { handle: address, wallet: address } : null;
-}
+import { author } from "../lib/author";
 
 /** Public: ?takeId= → the market's comments, oldest first. */
 export async function GET(req: Request) {
@@ -47,7 +20,7 @@ export async function GET(req: Request) {
 
 /** X login or a signed wallet: { takeId, text, avatar?, parentId? }. The author comes from the proof, never the body. */
 export async function POST(req: Request) {
-  const who = await commenter(req);
+  const who = await author(req);
   if (!who) return bad("log in with X or connect a wallet to comment", 401);
   const { handle, wallet } = who;
   if (!(await allow(`comment:${handle.toLowerCase()}`, 10, 600))) return bad("slow down a little; try again in a few minutes", 429);
@@ -76,7 +49,7 @@ export async function POST(req: Request) {
 
 /** X login or a signed wallet: ?id= toggles your like on a comment. */
 export async function PATCH(req: Request) {
-  const who = await commenter(req);
+  const who = await author(req);
   if (!who) return bad("log in with X or connect a wallet to like", 401);
   const { handle } = who;
   if (!(await allow(`like:${handle.toLowerCase()}`, 60, 600))) return bad("slow down a little", 429);
