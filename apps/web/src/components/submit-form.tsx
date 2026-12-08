@@ -495,7 +495,7 @@ export function SubmitForm() {
       </div>
 
       <aside className="lg:col-span-5">
-        <div className="card p-5 lg:sticky lg:top-20">
+        <div className="card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
           <p className="label">Your market</p>
           <p className="mt-3 text-lg leading-snug">
             {question ? (
@@ -590,42 +590,44 @@ export function SubmitForm() {
           </p>
         </div>
 
-        <section className="mt-8">
-          <h2 className="label border-b border-rule pb-3">Your submissions</h2>
-          {!publicKey ? (
-            <p className="mt-3 text-sm text-paper-2">{walletStatus === "none" ? "Connect a wallet to see your submissions." : "Setting up your wallet…"}</p>
-          ) : !mine || mine.length === 0 ? (
-            <p className="mt-3 text-sm text-paper-2">Nothing submitted from this wallet yet.</p>
-          ) : (
-            <ul className="divide-y divide-rule">
-              {mine.map((s) => (
-                <li key={s.id} className="py-3 text-sm">
-                  <div className="flex items-center justify-between gap-3">
-                    <span>
-                      @{s.handle}: {submissionQuestion(s)} {s.side === "yes" ? "Yes" : "No"}
-                    </span>
-                    <StatusChip s={s} />
-                  </div>
-                  <p className="num mt-1 text-xs text-paper-3">deadline {shortTime(s.deadlineTs)}</p>
-                  {s.status === "rejected" && <p className="mt-1 text-xs text-fade">{s.reason}</p>}
-                  {s.status === "failed" && <p className="mt-1 text-xs text-fade">Could not open: {s.error}</p>}
-                  {s.status === "listed" && (
-                    <span className="mt-1 flex gap-4">
-                      <Link href={marketPath(s.takeId!)} className="text-xs text-back underline underline-offset-2">
-                        Open market #{s.takeId}
-                      </Link>
-                      <ShareLink
-                        path={marketPath(s.takeId!)}
-                        text={`New market on Vouchbook: ${submissionQuestion(s)} @${s.handle} says ${s.side === "yes" ? "Yes" : "No"}. Back or fade:`}
-                      />
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
       </aside>
+
+      {/* Below the whole form, not under the sticky card: the card would slide over it while scrolling. */}
+      <section className="lg:col-span-12">
+        <h2 className="label border-b border-rule pb-3">Your submissions</h2>
+        {!publicKey ? (
+          <p className="mt-3 text-sm text-paper-2">{walletStatus === "none" ? "Connect a wallet to see your submissions." : "Setting up your wallet…"}</p>
+        ) : !mine || mine.length === 0 ? (
+          <p className="mt-3 text-sm text-paper-2">Nothing submitted from this wallet yet.</p>
+        ) : (
+          <ul className="divide-y divide-rule">
+            {mine.map((s) => (
+              <li key={s.id} className="py-3 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <span>
+                    @{s.handle}: {submissionQuestion(s)} {s.side === "yes" ? "Yes" : "No"}
+                  </span>
+                  <StatusChip s={s} />
+                </div>
+                <p className="num mt-1 text-xs text-paper-3">deadline {shortTime(s.deadlineTs)}</p>
+                {s.status === "rejected" && <p className="mt-1 text-xs text-fade">{s.reason}</p>}
+                {s.status === "failed" && <p className="mt-1 text-xs text-fade">Could not open: {s.error}</p>}
+                {s.status === "listed" && (
+                  <span className="mt-1 flex gap-4">
+                    <Link href={marketPath(s.takeId!)} className="text-xs text-back underline underline-offset-2">
+                      Open market #{s.takeId}
+                    </Link>
+                    <ShareLink
+                      path={marketPath(s.takeId!)}
+                      text={`New market on Vouchbook: ${submissionQuestion(s)} @${s.handle} says ${s.side === "yes" ? "Yes" : "No"}. Back or fade:`}
+                    />
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }
