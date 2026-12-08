@@ -17,10 +17,14 @@ export function RulesSummary({ take }: { take: Take }) {
     [
       "Refund",
       "text-paper",
-      <>
-        everyone gets their pre-market order back if under {min.toLocaleString("en-US")} mUSDC is in{preMarket ? ` by ${fullTime(take.commitEndTs)}` : " when the pre-market ends"}, or one side
-        has no orders.
-      </>,
+      take.phase === "challenge" || take.phase === "launching" ? (
+        <>
+          every pre-market order comes back if under {min.toLocaleString("en-US")} mUSDC is in{preMarket ? ` by ${fullTime(take.commitEndTs)}` : ""}, one side has no
+          orders, or the odds would open below 1% or above 99%. Later, if no usable price exists at the deadline, pre-market orders are refunded pro-rata.
+        </>
+      ) : (
+        <>if no usable price exists at the deadline, the market is voided and pre-market orders are refunded pro-rata.</>
+      ),
     ],
   ];
   return (

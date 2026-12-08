@@ -11,7 +11,8 @@ export function xIntent(text: string, path: string): string {
 
 /** The market as a blink on dial.to: its Back and Fade buttons, signed from any Solana wallet. */
 export function blinkUrl(takeId: number): string {
-  const origin = typeof window !== "undefined" ? window.location.origin : "https://vouchbook.space";
+  // The configured site, not window.location: the server renders this link too, and both must agree.
+  const origin = process.env.NEXT_PUBLIC_SITE_URL ?? "https://vouchbook.space";
   return `https://dial.to/?action=${encodeURIComponent(`solana-action:${origin}/actions/take/${takeId}`)}&cluster=devnet`;
 }
 

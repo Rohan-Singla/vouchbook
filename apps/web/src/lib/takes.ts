@@ -197,6 +197,9 @@ function buildTake(publicKey: PublicKey, t: RawTake["account"], vault: BetVaultA
 }
 
 /** pm-AMM side for an action on a take. Back = the creator's side. */
+/** Open for bets: a pre-market order before launch, a share purchase while live. */
+export const takingBets = (t: Take) => t.phase === "challenge" || (t.phase === "live" && !!t.market);
+
 export const sideFor = (take: Take, action: "back" | "fade"): "yes" | "no" =>
   action === "back" ? take.creatorSide : take.creatorSide === "yes" ? "no" : "yes";
 

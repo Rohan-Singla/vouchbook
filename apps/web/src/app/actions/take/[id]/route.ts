@@ -1,9 +1,7 @@
 import { PublicKey } from "@solana/web3.js";
-import { ACTION_HEADERS, BLINK_MAX_USDC, actionError, actionJson, blinkTransaction } from "@/lib/blink";
+import { ACTION_HEADERS, BLINK_MAX_USDC, actionError, actionJson, blinkTransaction, visitorHeaders } from "@/lib/blink";
 import { pct, shortTime, usd } from "@/lib/format";
-import { backOdds, fetchTake, questionOf } from "@/lib/takes";
-
-const OPEN = new Set(["challenge", "live"]);
+import { backOdds, fetchTake, questionOf, takingBets } from "@/lib/takes";
 
 /** The market as a blink: its question, the creator's words, and Back / Fade buttons. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -12,13 +10,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!take) return actionError("no such market", 404);
   const origin = new URL(req.url).origin;
   const odds = backOdds(take);
-  const open = OPEN.has(take.phase);
+  const open = takingBets(take);
   const href = (action: "back" | "fade", amount: string) => `/actions/take/${id}?action=${action}&amount=${amount}`;
   return actionJson({
     type: "action",
     icon: `${origin}/take/${id}/opengraph-image`,
     title: questionOf(take, usd, shortTime),
-    description: `${take.quote ? `@${take.handle}: "${take.quote}" ` : ""}Back @${take.handle} if you think they're right, fade if not.${odds === null ? "" : ` Market says ${pct(odds)} they're right.`} Devnet, play money (mUSDC).`,
+    description: `${take.quote ? `@${take.handle}: "${take.quote}" ` : ""}Back @${take.handle} if you think they're right, fade if not.${odds === null ? "" : ` Market says ${pct(odds)} they're right.`} Devnet, play money (mUSDC). Betting means you accept the terms at ${origin}/terms.`,
     label: "Back or fade",
     disabled: !open,
     ...(open ? {} : { error: { message: take.resolution ? "This market is settled." : "This market is not taking bets right now." } }),
@@ -62,9 +60,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const take = Number.isInteger(id) ? await fetchTake(id).catch(() => null) : null;
   if (!take) return actionError("no such market", 404);
   try {
-    const transaction = await blinkTransaction(take, account, action, Math.floor(usdc * 100) / 100);
-    return actionJson({ type: "transaction", transaction, message: `${action === "back" ? "Backed" : "Faded"} @${take.handle} with ${usdc} mUSDC on Vouchbook.` });
+    // To the cent, rounded: flooring 2.3 * 100 gives 229 in floating point.
+    const amount = Math.round(usdc * 100) / 100;
+    const transaction = await blinkTransaction(take, account, action, amount, visitorHeaders(req));
+    return actionJson({ type: "transaction", transaction, message: `${action === "back" ? "Backed" : "Faded"} @${take.handle} with ${amount} mUSDC on Vouchbook.` });
   } catch (e) {
-    return actionError((e as Error).message.slice(0, 200));
+    return actionError(String(e instanceof Error ? e.message : e).slice(0, 200));
   }
 }

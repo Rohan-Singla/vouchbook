@@ -11,7 +11,7 @@ import { useActivity } from "@/lib/activity";
 import { useModeration } from "@/lib/use-moderation";
 import { countdown, fullTime, musdc, pct, shortAddr, shortTime, usd, usdNum, utc } from "@/lib/format";
 import { usePool } from "@/lib/pool";
-import { backOdds, questionOf, type Take } from "@/lib/takes";
+import { backOdds, questionOf, takingBets, type Take } from "@/lib/takes";
 import { useNow, useTakes } from "@/lib/use-takes";
 import { AssetBadge } from "./asset-badge";
 import { nextClock, PHASE_TONE, PhaseLine } from "./phase";
@@ -88,7 +88,7 @@ function TakeBody({
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
             <Attribution take={take} />
             <ShareLink text={marketText(take)} path={`/take/${take.id}`} label="Share" className="label hover:text-paper" />
-            {(take.phase === "challenge" || take.phase === "live") && (
+            {takingBets(take) && (
               <a
                 href={blinkUrl(take.id)}
                 target="_blank"
@@ -125,7 +125,7 @@ function TakeBody({
         <Stat k="Pre-market traders" v={String(take.vault.commitCount)} />
         <Stat k={clock ? clock.what : "status"} tone={PHASE_TONE[take.phase]} v={clock ? <Countdown ts={clock.ts} /> : <PhaseLine take={take} />} />
       </dl>
-      {!take.resolution && <RulesSummary take={take} />}
+      {["challenge", "launching", "live", "observing", "resolving"].includes(take.phase) && <RulesSummary take={take} />}
 
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="min-w-0 space-y-8 lg:col-span-8">
