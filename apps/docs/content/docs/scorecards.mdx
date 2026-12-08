@@ -5,9 +5,24 @@ icon: Trophy
 ---
 
 Every creator has a page at `/creator/<handle>`, and `/leaderboard` ranks creators and traders.
-Both are computed from the full indexed trade history.
 
-## Creator scorecard
+## Called on X
+
+The top of a creator's page is their record on price calls they made on X, market or no market.
+
+1. **Anyone logs a call** at `/log`: paste the post, and the form fills in what it seems to say
+   (coin, price, which way, by when). Logging needs an X login or a wallet signature.
+2. **An admin reads every call** and fixes the reading if it is off. A call that was plainly a
+   joke is approved as a joke: it stays on the record but does not count toward the hit rate.
+3. **CoinGecko scores it.** A "hits" or "drops to" call counts as a hit the moment an hourly
+   candle that closed after the post (and by the deadline) reaches the price; it is a miss if none
+   does. A "closes above" or "closes below" call is read at the deadline itself. A deadline that
+   has already passed is scored straight away, so old calls can be logged too.
+
+The hit rate shows once three serious calls are scored. The page also shows the boldest call that
+came true and the boldest that did not (by how far the price had to move), and a share image.
+
+## Markets on Vouchbook
 
 | Number | What it counts |
 | -- | -- |

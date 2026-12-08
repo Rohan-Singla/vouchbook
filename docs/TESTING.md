@@ -39,7 +39,8 @@ the repo. Everything on the screen is checked by hand, which is what this guide 
 3. Commenting with a wallet and no X login (section 8).
 4. Search, the profile page and saved traders (sections 6 and 7).
 5. The "Create a wallet with X" path (section 1).
-6. Call radar and fast market presets in admin and create (sections 10 and 11).
+6. Logged calls and creator scorecards, and fast market presets in create (sections 10 and 11).
+7. The house market maker seeding new pre-markets (section 11).
 
 ## What you need
 
@@ -232,13 +233,20 @@ At https://vouchbook.space/admin (your X handle must be in `ADMIN_X_HANDLES`):
 3. **Markets:** hide your test market from section 3 with a reason. Expect it gone from Markets,
    the homepage, search and the leaderboard, while its page still opens with "Removed from
    listings".
-4. **Call radar:**
-   - Add a creator under **Watching** (for example a trader who posts price targets) and press
-     **Scan now**.
-   - Expect: calls from their last 3 days of posts, with the coin, target, deadline if the post
-     gives one, and the move since.
-   - **Make it a market** opens Create with the post, coin, line and deadline filled in, and the
-     call is marked used. **Dismiss** removes it.
+4. **Logged calls:**
+   - Go to https://vouchbook.space/log and paste a post with a price call, for example
+     `https://x.com/alicharts/status/2086496309767237941` ("SOLANA BREAKOUT. TARGET $100").
+     Expect the post to show and the form to fill in SOL, "hits", 100 and the price when posted.
+   - Pick a deadline (a past one is fine) and press **Log this call**. Sign the message if you are
+     on a wallet.
+   - In admin, **Logged calls** shows it. Approve it (or **Approve as a joke**).
+   - Expect it on https://vouchbook.space/creator/alicharts under **Called on X** within 30
+     seconds, scored within about 2 minutes if the deadline has passed or the price already got
+     there. The hit rate appears from 3 scored calls, with a **Share scorecard** link.
+5. **House market maker:** create or approve a new market. Expect, within about 15 seconds of it
+   opening, a pre-market order on each side from a wallet shown as **House** (20 to 60 mUSDC split
+   by the house's odds). It is not on the leaderboard, the trade ticker or anyone's notifications,
+   and has no Tail button.
 
 ## 12. Uptime alert (optional)
 
