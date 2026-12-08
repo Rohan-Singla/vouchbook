@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { callProblem } from "@backtake/shared";
 import { KINDS, moveText, type CallKind } from "@/lib/calls";
 import { useCommentAuth } from "@/lib/comment-auth";
 import { fullTime, usdNum } from "@/lib/format";
@@ -78,7 +79,9 @@ export function LogCall() {
 
   const postedAt = d ? Math.floor(Date.parse(d.post.createdAt) / 1000) : 0;
   const deadlineTs = deadline ? Math.floor(new Date(deadline).getTime() / 1000) : NaN;
-  const ready = !!d && !d.already && asset.trim() && Number(target) > 0 && deadlineTs > postedAt;
+  // Only meaningful while the coin is the one the price at posting was read for.
+  const problem = d?.draft.priceThen && asset === d.draft.asset && Number(target) > 0 ? callProblem(kind, Number(target), d.draft.priceThen) : null;
+  const ready = !!d && !d.already && asset.trim() && Number(target) > 0 && deadlineTs > postedAt && !problem;
   const move = d?.draft.priceThen && Number(target) > 0 ? moveText({ target: Number(target), priceThen: d.draft.priceThen }) : null;
 
   const submit = async () => {
@@ -242,6 +245,7 @@ export function LogCall() {
                 </p>
               </div>
 
+              {problem && <p className="text-sm text-fade">Check this: {problem}.</p>}
               <button
                 onClick={submit}
                 disabled={!ready || busy}

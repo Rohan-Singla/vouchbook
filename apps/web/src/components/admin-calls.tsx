@@ -1,26 +1,18 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { KINDS, moveText, type CallKind } from "@/lib/calls";
+import { KINDS, moveText, type CallKind, type LoggedCall } from "@/lib/calls";
 import { adminHeaders } from "@/lib/use-admin";
 import { ago, usdNum, utc } from "@/lib/format";
 import { useXLogin } from "@/lib/x-login";
 
-interface PendingCall {
-  id: number;
-  handle: string;
-  url: string;
-  text: string;
-  postedAt: number;
-  asset: string;
-  kind: CallKind;
-  target: number;
-  deadlineTs: number;
-  priceThen: number | null;
-  loggedBy: string;
-  status: "pending" | "approved" | "rejected";
-  tone: "serious" | "joke";
-  result: "hit" | "miss" | null;
-}
+type PendingCall = LoggedCall & { loggedBy: string; status: "pending" | "approved" | "rejected" };
+
+const pad = (n: number) => String(n).padStart(2, "0");
+/** A datetime-local value for a unix time, in the viewer's timezone. */
+const toInput = (ts: number) => {
+  const d = new Date(ts * 1000);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 
 /**
  * Admin: calls people logged from X posts. Read the post, fix the reading if it is off, and say
@@ -92,8 +84,10 @@ export function AdminCalls({ now }: { now: number }) {
 }
 
 function Pending({ c, now, decide }: { c: PendingCall; now: number; decide: (b: Record<string, unknown>) => Promise<void> }) {
+  const [asset, setAsset] = useState(c.asset);
   const [kind, setKind] = useState(c.kind);
   const [target, setTarget] = useState(String(c.target));
+  const [deadline, setDeadline] = useState(toInput(c.deadlineTs));
   const [busy, setBusy] = useState(false);
   const run = async (b: Record<string, unknown>) => {
     setBusy(true);
@@ -101,6 +95,7 @@ function Pending({ c, now, decide }: { c: PendingCall; now: number; decide: (b: 
     setBusy(false);
   };
   const move = moveText({ target: Number(target), priceThen: c.priceThen });
+  const edits = { asset, kind, target: Number(target), deadlineTs: Math.floor(new Date(deadline).getTime() / 1000) };
   return (
     <li className="card p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
@@ -111,7 +106,12 @@ function Pending({ c, now, decide }: { c: PendingCall; now: number; decide: (b: 
       </div>
       <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-paper-2">{c.text}</p>
       <div className="num mt-3 flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-paper">{c.asset}</span>
+        <input
+          aria-label="Coin"
+          value={asset}
+          onChange={(e) => setAsset(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10))}
+          className="w-20 rounded-[3px] border border-rule bg-ink-2 px-2 py-1 text-sm"
+        />
         <select value={kind} onChange={(e) => setKind(e.target.value as CallKind)} className="rounded-[3px] border border-rule bg-ink-2 px-2 py-1 text-sm">
           {KINDS.map((k) => (
             <option key={k.kind} value={k.kind}>
@@ -125,16 +125,24 @@ function Pending({ c, now, decide }: { c: PendingCall; now: number; decide: (b: 
           onChange={(e) => setTarget(e.target.value.replace(/[^0-9.]/g, ""))}
           className="w-28 rounded-[3px] border border-rule bg-ink-2 px-2 py-1 text-sm"
         />
-        <span className="text-paper-3">
-          by {utc(c.deadlineTs)}
-          {c.priceThen ? ` · was ${usdNum(c.priceThen)} (${move})` : " · no price at posting"}
+        <span className="text-paper-3">by</span>
+        <input
+          aria-label="Deadline"
+          type="datetime-local"
+          value={deadline}
+          onChange={(e) => setDeadline(e.target.value)}
+          className="rounded-[3px] border border-rule bg-ink-2 px-2 py-1 text-sm"
+        />
+        <span className="text-paper-3" title={utc(c.deadlineTs)}>
+          {c.priceThen ? `was ${usdNum(c.priceThen)} (${move})` : "no price at posting"}
+          {asset !== c.asset && " · price at posting is looked up again for the new coin"}
         </span>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button disabled={busy} onClick={() => run({ action: "approve", tone: "serious", kind, target: Number(target) })} className="rounded-[3px] bg-paper px-3 py-1.5 text-xs font-semibold text-ink disabled:opacity-40">
+        <button disabled={busy} onClick={() => run({ action: "approve", tone: "serious", ...edits })} className="rounded-[3px] bg-paper px-3 py-1.5 text-xs font-semibold text-ink disabled:opacity-40">
           Approve
         </button>
-        <button disabled={busy} onClick={() => run({ action: "approve", tone: "joke", kind, target: Number(target) })} className="rounded-[3px] border border-rule px-3 py-1.5 text-xs text-paper-2 hover:border-paper-3 disabled:opacity-40">
+        <button disabled={busy} onClick={() => run({ action: "approve", tone: "joke", ...edits })} className="rounded-[3px] border border-rule px-3 py-1.5 text-xs text-paper-2 hover:border-paper-3 disabled:opacity-40">
           Approve as a joke
         </button>
         <button disabled={busy} onClick={() => run({ action: "reject" })} className="rounded-[3px] border border-rule px-3 py-1.5 text-xs text-paper-2 hover:border-fade hover:text-fade disabled:opacity-40">

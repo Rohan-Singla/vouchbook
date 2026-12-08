@@ -142,12 +142,19 @@ async function computeResults() {
     const got = Number(f.received) + claimable(m, pos.get(`${f.take_id}:${f.wallet}`), Number(f.premarket_closed) > 0);
     out.push({ m, wallet: f.wallet, side: sideOf(back, fade), spent: spent / 1e6, net: (got - spent) / 1e6 });
   }
-  return { markets, out };
+  // The house's pre-market seed per market (micro mUSDC): liquidity, not the crowd, so creator
+  // volume and confidence leave it out.
+  const house = new Map<string, { yes: number; no: number }>();
+  for (const m of markets) {
+    const h = pos.get(`${m.take_id}:${HOUSE_WALLET}`);
+    if (h) house.set(m.take_id, { yes: Number(h.premarket_yes), no: Number(h.premarket_no) });
+  }
+  return { markets, out, house };
 }
 
 export const creatorScores = () =>
   cached("api:scores:creators", 15, async (): Promise<CreatorScore[]> => {
-    const { markets, out } = await results();
+    const { markets, out, house } = await results();
     const by = new Map<string, CreatorScore & { confidence: number[] }>();
     const sides = new Map<string, { back: Set<string>; fade: Set<string> }>();
     for (const m of markets) {
@@ -157,7 +164,8 @@ export const creatorScores = () =>
         backers: { wallets: 0, spent: 0, net: 0 }, faders: { wallets: 0, spent: 0, net: 0 }, avgConfidence: null, lastCallAt: 0, confidence: [],
       };
       s.calls += 1;
-      s.volume += Number(m.volume_usdc);
+      const h = house.get(m.take_id);
+      s.volume += Number(m.volume_usdc) - (h ? (h.yes + h.no) / 1e6 : 0);
       s.lastCallAt = Math.max(s.lastCallAt, Number(m.created));
       if (OPEN.has(m.status)) s.open += 1;
       const outcome = outcomeOf(m);
@@ -165,8 +173,15 @@ export const creatorScores = () =>
         s.settled += 1;
         if (outcome === m.creator_side) s.called += 1;
       }
-      // Launch odds are the stake-implied Yes price; turn them into "creator right".
-      if (m.vault.launched) s.confidence.push(m.creator_side === "yes" ? m.vault.priceBps / 1e4 : 1 - m.vault.priceBps / 1e4);
+      // Launch odds are the stake-implied Yes price; turn them into "creator right". With the house
+      // in, the crowd's own split is used, and a market only the house took both sides of says
+      // nothing about the creator.
+      if (m.vault.launched) {
+        const yes = Number(m.vault.yesTotal) - (h?.yes ?? 0);
+        const no = Number(m.vault.noTotal) - (h?.no ?? 0);
+        const pYes = !h ? m.vault.priceBps / 1e4 : yes > 0 && no > 0 ? yes / (yes + no) : null;
+        if (pYes !== null) s.confidence.push(m.creator_side === "yes" ? pYes : 1 - pYes);
+      }
       by.set(key, s);
     }
     for (const r of out) {

@@ -57,21 +57,27 @@ export async function coinOf(symbol: string): Promise<{ id: string; usd: number 
 
 const HOUR = 3600;
 /** CoinGecko's per-request limits on /ohlc/range: 31 days of hourly candles, 180 of daily. */
-const HOURLY_MAX = 31 * 86400;
+export const HOURLY_MAX = 31 * 86400;
 const DAILY_MAX = 180 * 86400;
+/**
+ * Recent candles can still arrive or be revised; a window that ended longer ago than this is
+ * treated as final and cached for a day. Longer than the scorer's settle delay, so a response
+ * fetched before the last candle landed is never frozen.
+ */
+const FINAL_AFTER_SECS = 6 * HOUR;
+const ttlFor = (to: number) => (to < Date.now() / 1000 - FINAL_AFTER_SECS ? 86400 : 120);
 
 /**
- * [ts, open, high, low, close] candles covering [from, to]: hourly up to 31 days, daily (in
- * 180-day requests) beyond. A window that has ended never changes, so it is cached for a day.
+ * [ts, open, high, low, close] candles covering [from, to], stamped with each candle's close time
+ * (CoinGecko's docs). Hourly windows must fit in HOURLY_MAX; daily ones are fetched 180 days at a
+ * time.
  */
-export async function candles(coinId: string, from: number, to: number): Promise<number[][]> {
-  const hourly = to - from <= HOURLY_MAX;
-  const step = hourly ? HOURLY_MAX : DAILY_MAX;
-  const ttl = to < Date.now() / 1000 - HOUR ? 86400 : 300;
+export async function candles(coinId: string, from: number, to: number, interval: "hourly" | "daily"): Promise<number[][]> {
+  const step = interval === "hourly" ? HOURLY_MAX : DAILY_MAX;
   const out: number[][] = [];
   for (let a = from; a < to; a += step) {
     const b = Math.min(to, a + step);
-    const rows = (await cgMain(`/coins/${coinId}/ohlc/range?vs_currency=usd&from=${a}&to=${b}&interval=${hourly ? "hourly" : "daily"}`, ttl)) as number[][];
+    const rows = (await cgMain(`/coins/${coinId}/ohlc/range?vs_currency=usd&from=${a}&to=${b}&interval=${interval}`, ttlFor(b))) as number[][];
     out.push(...rows);
   }
   return out;
@@ -81,8 +87,7 @@ export async function candles(coinId: string, from: number, to: number): Promise
 export async function priceAt(coinId: string, ts: number): Promise<number | null> {
   const from = ts - 2 * HOUR;
   const to = ts + 2 * HOUR;
-  const ttl = to < Date.now() / 1000 - HOUR ? 86400 : 300;
-  const b = (await cgMain(`/coins/${coinId}/market_chart/range?vs_currency=usd&from=${from}&to=${to}`, ttl)) as { prices?: [number, number][] };
+  const b = (await cgMain(`/coins/${coinId}/market_chart/range?vs_currency=usd&from=${from}&to=${to}`, ttlFor(to))) as { prices?: [number, number][] };
   let best: [number, number] | null = null;
   for (const p of b.prices ?? []) if (!best || Math.abs(p[0] / 1000 - ts) < Math.abs(best[0] / 1000 - ts)) best = p;
   return best?.[1] ?? null;

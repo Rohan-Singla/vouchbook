@@ -1,34 +1,7 @@
 import { usdNum } from "./format";
 
-/** A price call a creator made on X, logged by someone and approved by an admin. */
-export interface LoggedCall {
-  id: number;
-  handle: string;
-  url: string;
-  text: string;
-  postedAt: number;
-  asset: string;
-  kind: CallKind;
-  target: number;
-  deadlineTs: number;
-  priceThen: number | null;
-  tone: "serious" | "joke";
-  result: "hit" | "miss" | null;
-  priceEnd: number | null;
-}
-
-export type CallKind = "hit-high" | "hit-low" | "above" | "below";
-
-export interface CallSummary {
-  logged: number;
-  open: number;
-  scored: number;
-  hits: number;
-  /** null until MIN_SCORED serious calls are scored. */
-  hitRate: number | null;
-  best: number | null;
-  worst: number | null;
-}
+import type { CallKind, CallSummary, LoggedCall } from "@backtake/shared";
+export type { CallKind, CallSummary, LoggedCall } from "@backtake/shared";
 
 /** How each kind reads in a sentence, and how it is explained in the form. */
 export const KINDS: { kind: CallKind; verb: string; help: string }[] = [

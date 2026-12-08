@@ -1,56 +1,56 @@
 import { pg } from "@backtake/db";
+import { CALL_KINDS, callProblem, type CallKind } from "@backtake/shared";
 import { reviewer } from "../lib/admin";
-import { CALL_KINDS, type CallKind } from "../lib/calls";
+import { toCall } from "../lib/calls";
+import { coinOf, priceAt } from "../lib/coingecko";
 import { bad } from "../lib/http";
 
-/** Admin: logged calls waiting for a decision, oldest first, and the last few decided. */
+/** Admin: logged calls waiting for a decision, oldest first, then the ones decided in the last 3 days. */
 export async function GET(req: Request) {
   if (!(await reviewer(req))) return bad("not a reviewer", 401);
-  const rows = await pg()`SELECT id, handle, url, text, posted_at, asset, kind, target, deadline_ts, price_then, logged_by, status, tone, result
-    FROM calls WHERE status = 'pending' OR created_at > now() - interval '3 days' ORDER BY status = 'pending' DESC, created_at LIMIT 200`;
-  return Response.json({
-    calls: (rows as any[]).map((r) => ({
-      id: Number(r.id),
-      handle: r.handle,
-      url: r.url,
-      text: r.text,
-      postedAt: Number(r.posted_at),
-      asset: r.asset,
-      kind: r.kind,
-      target: Number(r.target),
-      deadlineTs: Number(r.deadline_ts),
-      priceThen: r.price_then === null ? null : Number(r.price_then),
-      loggedBy: r.logged_by,
-      status: r.status,
-      tone: r.tone,
-      result: r.result,
-    })),
-  });
+  const rows = await pg()`SELECT * FROM calls WHERE status = 'pending' OR reviewed_at > now() - interval '3 days'
+    ORDER BY status = 'pending' DESC, coalesce(reviewed_at, created_at) LIMIT 200`;
+  return Response.json({ calls: (rows as any[]).map((r) => ({ ...toCall(r), loggedBy: r.logged_by, status: r.status })) });
 }
 
 /**
- * Admin: { id, action: "approve" | "reject", tone?, kind?, target?, deadlineTs? }. An approval can
- * correct what the logger read off the post; a changed call is scored afresh.
+ * Admin: { id, action: "approve" | "reject", tone?, asset?, kind?, target?, deadlineTs? }. An
+ * approval can correct what the logger read off the post; a changed call is scored afresh.
  */
 export async function POST(req: Request) {
   const who = await reviewer(req);
   if (!who) return bad("not a reviewer", 401);
-  const b = (await req.json().catch(() => ({}))) as { id?: number; action?: string; tone?: string; kind?: string; target?: number; deadlineTs?: number };
+  const b = (await req.json().catch(() => ({}))) as { id?: number; action?: string; tone?: string; asset?: string; kind?: string; target?: number; deadlineTs?: number };
   const id = Number(b.id);
   if (!Number.isInteger(id)) return bad("bad id");
   if (b.action === "reject") {
-    await pg()`UPDATE calls SET status = 'rejected', reviewed_by = ${who} WHERE id = ${id}`;
+    await pg()`UPDATE calls SET status = 'rejected', reviewed_by = ${who}, reviewed_at = now() WHERE id = ${id}`;
     return Response.json({ ok: true });
   }
   if (b.action !== "approve") return bad("unknown action");
   const tone = b.tone === "joke" ? "joke" : "serious";
-  const [c] = await pg()`SELECT kind, target, deadline_ts, posted_at FROM calls WHERE id = ${id}`;
+  const [c] = await pg()`SELECT asset, coin_id, kind, target, deadline_ts, posted_at, price_then FROM calls WHERE id = ${id}`;
   if (!c) return bad("no such call", 404);
+  // A different coin needs its own CoinGecko id and price at posting.
+  let asset = c.asset as string;
+  let coinId = c.coin_id as string;
+  let priceThen = c.price_then === null ? null : Number(c.price_then);
+  const wanted = (b.asset ?? c.asset).trim().replace(/^\$/, "").toUpperCase();
+  if (wanted !== asset) {
+    const coin = await coinOf(wanted).catch(() => null);
+    if (!coin) return bad(`CoinGecko does not know ${wanted}`);
+    asset = wanted;
+    coinId = coin.id;
+    priceThen = await priceAt(coin.id, Number(c.posted_at)).catch(() => null);
+  }
   const kind = (b.kind ?? c.kind) as CallKind;
   const target = Number(b.target ?? c.target);
   const deadline = Math.floor(Number(b.deadlineTs ?? c.deadline_ts));
   if (!CALL_KINDS.includes(kind) || !(target > 0) || !(deadline > Number(c.posted_at))) return bad("check the call's type, price and deadline");
-  await pg()`UPDATE calls SET status = 'approved', reviewed_by = ${who}, tone = ${tone}, kind = ${kind}, target = ${target}, deadline_ts = ${deadline},
+  const problem = callProblem(kind, target, priceThen);
+  if (problem) return bad(problem);
+  await pg()`UPDATE calls SET status = 'approved', reviewed_by = ${who}, reviewed_at = now(), tone = ${tone}, asset = ${asset}, coin_id = ${coinId},
+    price_then = ${priceThen}, kind = ${kind}, target = ${target}, deadline_ts = ${deadline},
     result = NULL, price_end = NULL, scored_at = NULL, score_error = NULL WHERE id = ${id}`;
   return Response.json({ ok: true });
 }

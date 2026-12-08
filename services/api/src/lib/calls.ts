@@ -1,6 +1,7 @@
 import { pg } from "@backtake/db";
+import type { CallKind, LoggedCall } from "@backtake/shared";
 import { parseCall } from "./call-parse";
-import { candles, coinOf, priceAt } from "./coingecko";
+import { HOURLY_MAX, candles, coinOf, priceAt } from "./coingecko";
 import type { XPost } from "./x";
 
 /**
@@ -9,8 +10,26 @@ import type { XPost } from "./x";
  * or as a miss at the deadline; a line call ("above 300") scores on the price at the deadline.
  */
 
-export type CallKind = "hit-high" | "hit-low" | "above" | "below";
-export const CALL_KINDS: CallKind[] = ["hit-high", "hit-low", "above", "below"];
+/** X's embed data serves post text HTML-escaped ("&gt;", "&amp;"); "$SOL > 200" only parses decoded. */
+export const unescapeHtml = (s: string) =>
+  s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+
+/** A calls row as the API returns it. */
+export const toCall = (r: any): LoggedCall => ({
+  id: Number(r.id),
+  handle: r.handle,
+  url: r.url,
+  text: r.text,
+  postedAt: Number(r.posted_at),
+  asset: r.asset,
+  kind: r.kind,
+  target: Number(r.target),
+  deadlineTs: Number(r.deadline_ts),
+  priceThen: r.price_then === null ? null : Number(r.price_then),
+  tone: r.tone,
+  result: r.result,
+  priceEnd: r.price_end === null ? null : Number(r.price_end),
+});
 
 /** Hourly candles land with a lag; a deadline is scored once this much has passed. */
 const SETTLE_SECS = 2 * 3600;
@@ -32,7 +51,7 @@ export interface CallDraft {
 /** What a post seems to say, for the log form to start from. Everything stays editable. */
 export async function draftOf(post: XPost): Promise<CallDraft> {
   const postedAt = Math.floor(Date.parse(post.createdAt) / 1000);
-  const p = parseCall(post.text, postedAt);
+  const p = parseCall(unescapeHtml(post.text), postedAt);
   if (!p) return { asset: null, kind: null, target: null, deadlineTs: null, horizon: null, priceThen: null };
   const coin = await coinOf(p.asset).catch(() => null);
   const priceThen = coin ? await priceAt(coin.id, postedAt).catch(() => null) : null;
@@ -41,21 +60,42 @@ export async function draftOf(post: XPost): Promise<CallDraft> {
   return { asset: p.asset, kind, target: p.target, deadlineTs: p.deadlineTs, horizon: p.horizon, priceThen };
 }
 
+const DAY = 86400;
+/** Hourly candles at each end of a long window, so the first and last day are not lost to daily ones. */
+const EDGE_SECS = 2 * DAY;
+
+/**
+ * The first high (or low) that reached `target` in candles that closed wholly inside [from, to],
+ * or null. Up to 31 days is read hourly; a longer window reads whole days in the middle and hourly
+ * candles at both ends. A candle is stamped with its close, so it covers [ts - width, ts].
+ */
+async function touched(coinId: string, up: boolean, target: number, from: number, to: number): Promise<number | null> {
+  const reach = (rows: number[][], width: number, a: number, b: number) => {
+    for (const [ts, , high, low] of rows) {
+      const close = ts / 1000;
+      if (close - width < a || close > b) continue;
+      if (up ? high >= target : low <= target) return up ? high : low;
+    }
+    return null;
+  };
+  if (to - from <= HOURLY_MAX) return reach(await candles(coinId, from, to, "hourly"), 3600, from, to);
+  return (
+    (await touched(coinId, up, target, from, from + EDGE_SECS)) ??
+    reach(await candles(coinId, from, to, "daily"), DAY, from, to) ??
+    (await touched(coinId, up, target, to - EDGE_SECS, to))
+  );
+}
+
 /** hit, miss, or null while it is still open. */
 export async function scoreOne(c: { coin_id: string; kind: CallKind; target: number; posted_at: number; deadline_ts: number }, now: number) {
-  const end = Math.min(now, c.deadline_ts);
   if (c.kind === "hit-high" || c.kind === "hit-low") {
-    const rows = await candles(c.coin_id, c.posted_at, Math.max(end, c.posted_at + 3600));
-    // CoinGecko stamps each hourly candle with its close time. Only candles wholly between the post
-    // and the deadline count, so a high from before the post cannot score it (the first partial
-    // hour is given up for that).
-    for (const [ts, , high, low] of rows) {
-      if (ts / 1000 - 3600 < c.posted_at || ts / 1000 > c.deadline_ts) continue;
-      if (c.kind === "hit-high" ? high >= c.target : low <= c.target) return { result: "hit" as const, price: c.kind === "hit-high" ? high : low };
-    }
+    // Only candles wholly after the post count, so a high from before it cannot score the call (the
+    // first partial hour is given up for that).
+    const end = Math.min(now, c.deadline_ts);
+    const price = end > c.posted_at ? await touched(c.coin_id, c.kind === "hit-high", c.target, c.posted_at, end) : null;
+    if (price !== null) return { result: "hit" as const, price };
     if (now < c.deadline_ts + SETTLE_SECS) return null;
-    const close = await priceAt(c.coin_id, c.deadline_ts);
-    return { result: "miss" as const, price: close };
+    return { result: "miss" as const, price: await priceAt(c.coin_id, c.deadline_ts) };
   }
   if (now < c.deadline_ts + SETTLE_SECS) return null;
   const close = await priceAt(c.coin_id, c.deadline_ts);

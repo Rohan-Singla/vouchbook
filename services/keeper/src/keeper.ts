@@ -89,7 +89,7 @@ async function tick() {
 
   await house.topUp(out).catch((e) => out(`house top-up failed: ${errMsg(e)}`));
   // Markets where the house still has money to claim back, whether or not the market is finished.
-  const houseOpen = new Set((await pg()`SELECT take_id FROM house_seeds WHERE settled_at IS NULL AND sig IS NOT NULL`).map((r: any) => Number(r.take_id)));
+  const houseOpen = new Set((await pg()`SELECT take_id FROM house_seeds WHERE settled_at IS NULL`).map((r: any) => Number(r.take_id)));
 
   const done: number[] = [];
   for (const [i, { account: take }] of takes.entries()) {

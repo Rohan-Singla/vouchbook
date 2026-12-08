@@ -12,11 +12,16 @@ The top of a creator's page is their record on price calls they made on X, marke
 
 1. **Anyone logs a call** at `/log`: paste the post, and the form fills in what it seems to say
    (coin, price, which way, by when). Logging needs an X login or a wallet signature.
-2. **An admin reads every call** and fixes the reading if it is off. A call that was plainly a
-   joke is approved as a joke: it stays on the record but does not count toward the hit rate.
+2. **An admin reads every call** and fixes the reading if it is off (coin, price, type or
+   deadline). A call that was plainly a joke is approved as a joke: it stays on the record but does
+   not count toward the hit rate. A rejected post can be logged again with a better reading.
+   Readings that cannot be right are refused up front: a "hits" price the coin was already above
+   when posted, a "drops to" price it was already below, or a price more than 50 times away from
+   where it traded.
 3. **CoinGecko scores it.** A "hits" or "drops to" call counts as a hit the moment an hourly
-   candle that closed after the post (and by the deadline) reaches the price; it is a miss if none
-   does. A "closes above" or "closes below" call is read at the deadline itself. A deadline that
+   candle that opened after the post and closed by the deadline reaches the price; it is a miss if
+   none does. Calls longer than 31 days read whole days in the middle and hourly candles at both
+   ends. A "closes above" or "closes below" call is read at the deadline itself. A deadline that
    has already passed is scored straight away, so old calls can be logged too.
 
 The hit rate shows once three serious calls are scored. The page also shows the boldest call that

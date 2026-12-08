@@ -1,8 +1,9 @@
 import { allow, cached, pg } from "@backtake/db";
-import { CALL_KINDS, draftOf, type CallKind } from "../lib/calls";
+import { CALL_KINDS, callProblem, type CallKind, type CallSummary, type LoggedCall } from "@backtake/shared";
+import { author } from "../lib/author";
+import { draftOf, toCall, unescapeHtml } from "../lib/calls";
 import { coinOf, priceAt } from "../lib/coingecko";
 import { bad, clientIp, query } from "../lib/http";
-import { author } from "../lib/author";
 import { fetchPost, postId } from "../lib/x";
 
 /** Further out than this is not a call anyone will remember to check. */
@@ -10,42 +11,10 @@ const MAX_HORIZON_SECS = 2 * 365 * 86400;
 /** A creator needs this many scored serious calls before a hit rate is shown or ranked. */
 export const MIN_SCORED = 3;
 
-export interface LoggedCall {
-  id: number;
-  handle: string;
-  url: string;
-  text: string;
-  postedAt: number;
-  asset: string;
-  kind: CallKind;
-  target: number;
-  deadlineTs: number;
-  priceThen: number | null;
-  tone: "serious" | "joke";
-  result: "hit" | "miss" | null;
-  priceEnd: number | null;
-}
-
-const toCall = (r: any): LoggedCall => ({
-  id: Number(r.id),
-  handle: r.handle,
-  url: r.url,
-  text: r.text,
-  postedAt: Number(r.posted_at),
-  asset: r.asset,
-  kind: r.kind,
-  target: Number(r.target),
-  deadlineTs: Number(r.deadline_ts),
-  priceThen: r.price_then === null ? null : Number(r.price_then),
-  tone: r.tone,
-  result: r.result,
-  priceEnd: r.price_end === null ? null : Number(r.price_end),
-});
-
 /** How far the call asked the price to move, as a fraction (0.25 = 25%). */
 const reach = (c: LoggedCall) => (c.priceThen ? Math.abs(c.target / c.priceThen - 1) : 0);
 
-export function summarise(calls: LoggedCall[]) {
+export function summarise(calls: LoggedCall[]): CallSummary {
   const scored = calls.filter((c) => c.tone === "serious" && c.result);
   const hits = scored.filter((c) => c.result === "hit");
   const byReach = (a: LoggedCall, b: LoggedCall) => reach(b) - reach(a);
@@ -55,7 +24,6 @@ export function summarise(calls: LoggedCall[]) {
     scored: scored.length,
     hits: hits.length,
     hitRate: scored.length >= MIN_SCORED ? hits.length / scored.length : null,
-    /** The boldest call that came true, and the boldest that did not. */
     best: [...hits].sort(byReach)[0]?.id ?? null,
     worst: scored.filter((c) => c.result === "miss").sort(byReach)[0]?.id ?? null,
   };
@@ -81,7 +49,9 @@ export async function GET(req: Request) {
     const post = await fetchPost(id);
     if (!post) return bad("X did not return that post; it may be deleted or from a private account", 404);
     const [have] = await pg()`SELECT status FROM calls WHERE post_id = ${id}`;
-    return Response.json({ post, draft: await draftOf(post), already: have?.status ?? null });
+    // A rejected reading can be logged again, read better.
+    const already = have && have.status !== "rejected" ? have.status : null;
+    return Response.json({ post: { ...post, text: unescapeHtml(post.text) }, draft: await draftOf(post), already });
   }
   const all = await approved();
   if (q.get("board")) {
@@ -101,7 +71,8 @@ export async function GET(req: Request) {
 
 /**
  * Log a call: { url, asset, kind, target, deadlineTs }. Needs an X login or a signed wallet, like
- * comments. It waits for an admin before it counts.
+ * comments. It waits for an admin before it counts. A post whose earlier reading was rejected can be
+ * logged again; that reading is replaced and goes back for review.
  */
 export async function POST(req: Request) {
   const who = await author(req);
@@ -126,11 +97,18 @@ export async function POST(req: Request) {
   const coin = await coinOf(asset).catch(() => null);
   if (!coin) return bad(`CoinGecko does not know ${asset}, so the call could not be scored`);
   const priceThen = await priceAt(coin.id, postedAt).catch(() => null);
+  const problem = callProblem(kind, target, priceThen);
+  if (problem) return bad(problem);
   const url = `https://x.com/${post.author.handle}/status/${post.id}`;
   const [row] = await pg()`
     INSERT INTO calls (post_id, handle, url, text, posted_at, asset, coin_id, kind, target, deadline_ts, price_then, logged_by)
-    VALUES (${post.id}, ${post.author.handle}, ${url}, ${post.text}, ${postedAt}, ${asset}, ${coin.id}, ${kind}, ${target}, ${deadline}, ${priceThen}, ${who.handle})
-    ON CONFLICT (post_id) DO NOTHING RETURNING id`;
+    VALUES (${post.id}, ${post.author.handle}, ${url}, ${unescapeHtml(post.text)}, ${postedAt}, ${asset}, ${coin.id}, ${kind}, ${target}, ${deadline}, ${priceThen}, ${who.handle})
+    ON CONFLICT (post_id) DO UPDATE SET asset = EXCLUDED.asset, coin_id = EXCLUDED.coin_id, kind = EXCLUDED.kind, target = EXCLUDED.target,
+      deadline_ts = EXCLUDED.deadline_ts, price_then = EXCLUDED.price_then, logged_by = EXCLUDED.logged_by, text = EXCLUDED.text,
+      status = 'pending', tone = 'serious', reviewed_by = NULL, reviewed_at = NULL, result = NULL, price_end = NULL, scored_at = NULL,
+      score_error = NULL, created_at = now()
+    WHERE calls.status = 'rejected'
+    RETURNING id`;
   if (!row) return bad("that post is already logged", 409);
   return Response.json({ id: Number(row.id), status: "pending" });
 }
