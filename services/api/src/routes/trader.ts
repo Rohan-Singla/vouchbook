@@ -5,6 +5,7 @@ import { traderScores, walletResults } from "../lib/scores";
 
 export interface TraderTrade {
   sig: string;
+  wallet: string;
   ts: number;
   takeId: number;
   kind: string;
@@ -45,8 +46,8 @@ export async function GET(req: Request) {
     const [results, scores, trades] = await Promise.all([
       walletResults(wallets),
       traderScores(),
-      chQuery<{ signature: string; ts: number; take_id: number; kind: string; action: string | null; usdc: number; shares: number }>(
-        `SELECT signature, toUnixTimestamp(ts) AS ts, take_id, kind, action, usdc / 1e6 AS usdc, shares / 1e6 AS shares
+      chQuery<{ signature: string; wallet: string; ts: number; take_id: number; kind: string; action: string | null; usdc: number; shares: number }>(
+        `SELECT signature, wallet, toUnixTimestamp(ts) AS ts, take_id, kind, action, usdc / 1e6 AS usdc, shares / 1e6 AS shares
          FROM market_events FINAL
          WHERE wallet IN {wallets:Array(String)} AND kind IN ('order', 'buy', 'sell', 'claim', 'refund', 'redeem')
            AND take_id NOT IN {hidden:Array(UInt64)}
@@ -71,6 +72,7 @@ export async function GET(req: Request) {
       trades: trades.map(
         (t): TraderTrade => ({
           sig: t.signature,
+          wallet: t.wallet,
           ts: Number(t.ts),
           takeId: Number(t.take_id),
           kind: t.kind,

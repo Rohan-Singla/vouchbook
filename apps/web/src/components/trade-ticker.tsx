@@ -6,6 +6,7 @@ import { SPRING } from "@/components/motion";
 import { useLive } from "@/lib/live";
 import { ago } from "@/lib/format";
 import { TraderLabel } from "./trader-label";
+import { tailHref, tailable } from "@/lib/tail";
 
 interface FeedItem {
   id: string;
@@ -34,7 +35,10 @@ const verb = (t: FeedItem) => {
 function Trade({ t, now }: { t: FeedItem; now: number }) {
   const tone = t.action === "fade" ? "text-fade" : "text-back";
   return (
-    <Link href={`/take/${t.takeId}`} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-paper-2 hover:text-paper">
+    <Link
+      href={tailable(t.kind, t.action) ? tailHref(t.takeId, t.action, t.usdc, t.wallet) : `/take/${t.takeId}`}
+      className="group flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs text-paper-2 hover:text-paper"
+    >
       <span className="text-paper-3">
         <TraderLabel wallet={t.wallet} />
       </span>
@@ -43,6 +47,7 @@ function Trade({ t, now }: { t: FeedItem; now: number }) {
       <span className="num text-paper-3">
         · {t.usdc.toLocaleString("en-US", { maximumFractionDigits: 2 })} mUSDC · {ago(t.ts, now)}
       </span>
+      {tailable(t.kind, t.action) && <span className="label rounded-[2px] border border-rule px-1 text-paper-2 group-hover:border-paper-3 group-hover:text-paper">Tail</span>}
     </Link>
   );
 }

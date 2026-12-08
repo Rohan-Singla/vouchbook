@@ -9,6 +9,7 @@ import { questionOf, type Take } from "@/lib/takes";
 import { useNow, useTakes } from "@/lib/use-takes";
 import { useLive } from "@/lib/live";
 import { AssetBadge } from "./asset-badge";
+import { tailHref, tailable } from "@/lib/tail";
 
 interface Profile {
   name: { handle: string; avatar: string | null } | null;
@@ -17,7 +18,7 @@ interface Profile {
   ranked: number;
   totals: { pnl: number; spent: number; markets: number; won: number };
   results: { takeId: number; creator: string; side: "back" | "fade" | "both"; spent: number; net: number }[];
-  trades: { sig: string; ts: number; takeId: number; kind: string; action: "back" | "fade" | null; usdc: number; shares: number }[];
+  trades: { sig: string; wallet: string; ts: number; takeId: number; kind: string; action: "back" | "fade" | null; usdc: number; shares: number }[];
 }
 
 const verb: Record<string, string> = { order: "Pre-market order", buy: "Bought", sell: "Sold", claim: "Claimed", refund: "Refunded", redeem: "Redeemed" };
@@ -188,9 +189,19 @@ export function TraderProfile({ params }: { params: Promise<{ id: string }> }) {
                     </span>{" "}
                     on #{tr.takeId} {take ? `@${take.handle} ${take.asset}` : ""}
                   </Link>
-                  <a href={explorer("tx", tr.sig)} target="_blank" rel="noreferrer" className="num shrink-0 text-paper-3 hover:text-paper">
-                    {musdc(tr.usdc)} · {ago(tr.ts, now)}
-                  </a>
+                  <span className="flex shrink-0 items-baseline gap-3">
+                    {take && (take.phase === "challenge" || take.phase === "live") && tailable(tr.kind, tr.action) && (
+                      <Link
+                        href={tailHref(tr.takeId, tr.action, tr.usdc, tr.wallet)}
+                        className="label rounded-[2px] border border-rule px-1.5 py-0.5 text-paper hover:border-paper-3"
+                      >
+                        Tail
+                      </Link>
+                    )}
+                    <a href={explorer("tx", tr.sig)} target="_blank" rel="noreferrer" className="num text-paper-3 hover:text-paper">
+                      {musdc(tr.usdc)} · {ago(tr.ts, now)}
+                    </a>
+                  </span>
                 </li>
               );
             })}

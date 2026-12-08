@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useConnectWallet } from "./connect-wallet";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { mapAnchorError } from "@pm-amm/sdk";
@@ -14,6 +15,7 @@ import { useWallet } from "@/lib/wallet";
 import { adminHeaders, useIsAdmin } from "@/lib/use-admin";
 import { useXLogin } from "@/lib/x-login";
 import { TraderLabel, TraderLink } from "./trader-label";
+import { tailHref, tailable } from "@/lib/tail";
 
 type Tab = "discussion" | "activity" | "position" | "history" | "orders";
 
@@ -89,6 +91,7 @@ function Feed({ take, rows, me, empty }: { take: Take; rows: Activity[] | null; 
   if (!rows.length) return <p className="py-4 text-sm text-paper-2">{empty}</p>;
   const shown = all ? rows : rows.slice(0, 15);
   const creator = take.creatorWallet?.toBase58();
+  const open = take.phase === "challenge" || take.phase === "live";
   return (
     <>
       <ul className="divide-y divide-rule">
@@ -104,9 +107,16 @@ function Feed({ take, rows, me, empty }: { take: Take; rows: Activity[] | null; 
               )}
               {r.wallet && r.wallet === creator && <span className="label ml-1.5 text-back">creator</span>} {describe(r, take)}
             </span>
-            <a href={explorer("tx", r.sig)} target="_blank" rel="noreferrer" className="num shrink-0 text-xs text-paper-3 hover:text-paper-2">
-              {ago(r.ts, now)}
-            </a>
+            <span className="flex shrink-0 items-baseline gap-3">
+              {r.wallet && r.wallet !== me && open && tailable(r.kind, r.action) && (
+                <Link href={tailHref(take.id, r.action, r.usdc, r.wallet)} scroll={false} className="label text-paper-2 hover:text-paper">
+                  Tail
+                </Link>
+              )}
+              <a href={explorer("tx", r.sig)} target="_blank" rel="noreferrer" className="num text-xs text-paper-3 hover:text-paper-2">
+                {ago(r.ts, now)}
+              </a>
+            </span>
           </li>
         ))}
       </ul>

@@ -1,5 +1,6 @@
 "use client";
 import { useConnectWallet } from "./connect-wallet";
+import { TraderLabel } from "./trader-label";
 import { TermsCheck } from "./terms-check";
 import { useTerms } from "@/lib/terms";
 import { sideText } from "@/lib/market-text";
@@ -20,12 +21,25 @@ import { tradeText, winText } from "@/lib/share";
 type Action = "back" | "fade";
 const CHIPS = [5, 10, 25, 50];
 
-export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onDone: () => void; initialAction?: Action }) {
+export function Slip({
+  take,
+  onDone,
+  initialAction = "back",
+  initialAmount = "10",
+  tailOf,
+}: {
+  take: Take;
+  onDone: () => void;
+  initialAction?: Action;
+  initialAmount?: string;
+  /** Wallet whose bet this slip copies, from a Tail link. */
+  tailOf?: string;
+}) {
   const wallet = useWallet();
   const connectWallet = useConnectWallet();
   const { pos, refresh: refreshPos } = usePosition(take, wallet.publicKey);
   const [action, setAction] = useState<Action>(initialAction);
-  const [amount, setAmount] = useState("10");
+  const [amount, setAmount] = useState(initialAmount);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; msg: string; sig?: string; share?: string } | null>(null);
   // The first trade in a browser needs the Terms ticked; after that the checkbox is gone.
@@ -103,6 +117,12 @@ export function Slip({ take, onDone, initialAction = "back" }: { take: Take; onD
         <OddsBar back={odds} />
       </div>
 
+      {tailOf && (take.phase === "challenge" || take.phase === "live") && (
+        <p className="mt-4 rounded-[3px] border border-rule bg-ink-3 px-3 py-2 text-xs text-paper-2">
+          Tailing <TraderLabel wallet={tailOf} avatar={false} />: {initialAction === "back" ? "Back" : "Fade"} {initialAmount} mUSDC. Change the side or size
+          before you place it.
+        </p>
+      )}
       {(take.phase === "challenge" || take.phase === "live") && (
         <>
           <div className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-[2px] border border-rule bg-rule">

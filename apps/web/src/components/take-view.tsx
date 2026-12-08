@@ -28,9 +28,13 @@ import { CreatorPanel } from "./creator-chip";
 import { Slip } from "./slip";
 import { Attribution } from "./take-row";
 
-export function TakeView({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ side?: string }> }) {
+export function TakeView({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ side?: string; amt?: string; tail?: string }> }) {
   const { id } = use(params);
-  const initial = use(searchParams).side === "fade" ? "fade" : "back";
+  const q = use(searchParams);
+  const initial = q.side === "fade" ? "fade" : "back";
+  // ?amt and ?tail come from a "Tail" link: the slip opens on that bet's side and size.
+  const amt = Number(q.amt);
+  const tail = { amount: Number.isFinite(amt) && amt >= 1 ? String(Math.round(amt)) : undefined, wallet: q.tail?.slice(0, 64) };
   const { takes, error, refresh } = useTakes();
   const take = takes?.find((t) => t.id === Number(id));
 
@@ -38,10 +42,22 @@ export function TakeView({ params, searchParams }: { params: Promise<{ id: strin
   if (!takes) return <p className="label py-16">Loading market…</p>;
   if (!take) return <p className="py-16 text-paper-2">No market #{id}. <Link href="/markets" className="underline">All markets</Link></p>;
 
-  return <TakeBody take={take} takes={takes} refresh={refresh} initial={initial} />;
+  return <TakeBody take={take} takes={takes} refresh={refresh} initial={initial} tail={tail} />;
 }
 
-function TakeBody({ take, takes, refresh, initial }: { take: Take; takes: Take[]; refresh: () => void; initial: "back" | "fade" }) {
+function TakeBody({
+  take,
+  takes,
+  refresh,
+  initial,
+  tail,
+}: {
+  take: Take;
+  takes: Take[];
+  refresh: () => void;
+  initial: "back" | "fade";
+  tail: { amount?: string; wallet?: string };
+}) {
   const { rows: activity } = useActivity(take);
   const moderation = useModeration();
   const hidden = moderation.hidden.find((h) => h.takeId === take.id);
@@ -123,7 +139,15 @@ function TakeBody({ take, takes, refresh, initial }: { take: Take; takes: Take[]
 
         <aside className="min-w-0 lg:col-span-4">
           <div className="lg:sticky lg:top-6">
-            <Slip take={take} onDone={refresh} initialAction={initial} />
+            {/* Keyed so a new Tail link on this same page reopens the slip on that bet. */}
+            <Slip
+              key={`${initial}-${tail.amount}-${tail.wallet}`}
+              take={take}
+              onDone={refresh}
+              initialAction={initial}
+              initialAmount={tail.amount}
+              tailOf={tail.wallet}
+            />
             <div className="mt-4">
               <ResolutionCard take={take} />
             </div>
