@@ -101,7 +101,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               </a>
               <Link href="/terms" className="hover:text-paper-2">Terms &amp; privacy</Link>
               <Link href="/feedback" className="hover:text-paper-2">Feedback</Link>
-              <a href="https://github.com/Rohan-Singla/backtaker" target="_blank" rel="noreferrer" className="hover:text-paper-2">
+              <a href="https://github.com/Rohan-Singla/vouchbook" target="_blank" rel="noreferrer" className="hover:text-paper-2">
                 Source ↗
               </a>
               <a href="https://x.com/rohanbuilds" target="_blank" rel="noreferrer" className="hover:text-paper-2">

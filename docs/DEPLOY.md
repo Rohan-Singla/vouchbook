@@ -91,7 +91,7 @@ Not verified, but worth knowing:
 4. **Get the code onto the VM.** The repo is private, so either make it public first or use a GitHub deploy key:
 
    ```bash
-   git clone https://github.com/Rohan-Singla/backtaker.git ~/backtake && cd ~/backtake && bun install
+   git clone https://github.com/Rohan-Singla/vouchbook.git ~/backtake && cd ~/backtake && bun install
    ```
 
 5. **Copy the secrets from your laptop.** They are not in git, and they must never be.

@@ -10,7 +10,7 @@ export const appUrl =
 
 export const gitConfig = {
   user: 'Rohan-Singla',
-  repo: 'backtaker',
+  repo: 'vouchbook',
   branch: 'master',
 };
 
