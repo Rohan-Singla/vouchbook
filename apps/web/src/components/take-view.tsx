@@ -26,6 +26,7 @@ import { marketText } from "@/lib/share";
 import { Receipt } from "./receipt";
 import { CreatorPanel } from "./creator-chip";
 import { Slip } from "./slip";
+import { TheRoom } from "./the-room";
 import { Attribution } from "./take-row";
 
 export function TakeView({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ side?: string; amt?: string; tail?: string }> }) {
@@ -118,6 +119,8 @@ function TakeBody({
             <h2 className="label mb-3">The call this market is on</h2>
             <XPostCard url={take.postUrl} fallback={{ handle: take.handle, text: take.quote || `${claimText(take)}.` }} />
           </section>
+
+          <TheRoom take={take} activity={activity} />
 
           <MarketCharts take={take} activity={activity} />
           <OddsBreakdown take={take} />
