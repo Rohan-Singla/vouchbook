@@ -1,5 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
+import { useModeration } from "@/lib/use-moderation";
 import { useTakes } from "@/lib/use-takes";
 import { MarketCard } from "./market-card";
 import { AnimatedNumber } from "./motion";
@@ -35,9 +36,13 @@ export function LandingStats() {
 }
 
 /** The open market closing soonest, for the hero. */
+/** The hero's example: the first market an admin featured, else the open market with the nearest deadline. Never a hidden one. */
 export function FeaturedMarket() {
   const { takes } = useTakes();
-  const t = takes?.filter((x) => x.phase === "challenge" || x.phase === "live").sort((a, b) => a.deadlineTs - b.deadlineTs)[0] ?? takes?.[0];
-  if (!takes) return <div className="card h-[320px] animate-pulse" aria-busy />;
-  return t ? <MarketCard take={t} /> : null;
+  const { hidden, featured, ready } = useModeration();
+  const shown = takes?.filter((x) => !hidden.some((h) => h.takeId === x.id)) ?? [];
+  const pick = featured.map((id) => shown.find((x) => x.id === id)).find(Boolean);
+  const t = pick ?? shown.filter((x) => x.phase === "challenge" || x.phase === "live").sort((a, b) => a.deadlineTs - b.deadlineTs)[0];
+  if (!takes || !ready) return <div className="card h-[320px] animate-pulse" aria-busy />;
+  return t ? <MarketCard take={t} featured={!!pick} /> : null;
 }

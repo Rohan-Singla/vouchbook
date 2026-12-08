@@ -7,7 +7,7 @@ import { XEmbed } from "@/components/x-embed";
 import { TradeTicker } from "@/components/trade-ticker";
 import { LiveFloor } from "@/components/live-floor";
 
-/** The 30-second explainer, posted from @vouchbook. */
+/** The launch video, posted from @vouchbook. */
 const LAUNCH_POST = "https://x.com/vouchbook/status/2130400966931583116";
 
 /* ─────────────────────────────────────────────────────────

@@ -22,12 +22,15 @@ function load(): Promise<PublicModeration> {
   return cached.value;
 }
 
-/** Markets an admin hid from listings or is cancelling. Shared by every component, refreshed every 30s. */
-export function useModeration(): PublicModeration {
-  const [m, setM] = useState<PublicModeration>(EMPTY);
+/**
+ * Markets an admin hid from listings or is cancelling. Shared by every component, refreshed every 30s.
+ * `ready` is false until the first read lands, for a view that must not show a hidden market even briefly.
+ */
+export function useModeration(): PublicModeration & { ready: boolean } {
+  const [m, setM] = useState<PublicModeration & { ready: boolean }>({ ...EMPTY, ready: false });
   useEffect(() => {
     let live = true;
-    const run = () => load().then((v) => live && setM(v));
+    const run = () => load().then((v) => live && setM({ ...v, ready: true }));
     run();
     const t = setInterval(run, 30_000);
     return () => {
