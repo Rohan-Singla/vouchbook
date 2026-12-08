@@ -18,7 +18,9 @@ export function WalletChip() {
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    // An info bubble is drawn on the page body, outside this menu, but belongs to it.
+    const close = (e: MouseEvent) =>
+      ref.current && !ref.current.contains(e.target as Node) && !(e.target as Element).closest?.('[role="tooltip"]') && setOpen(false);
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [open]);

@@ -147,7 +147,9 @@ export function Search() {
           </>
         ),
       });
-    return out;
+    // In the order they are drawn, so the arrow keys and Enter follow the screen.
+    const order = ["Markets", "Traders", "Creators"];
+    return out.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
   }, [q, takes, traders, names, hidden]);
 
   useEffect(() => setSel(0), [q]);

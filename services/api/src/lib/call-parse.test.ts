@@ -55,4 +55,15 @@ describe("multiples and percentages are not prices", () => {
     expect(parseCall("$SOL to $100. Easy", AT)?.target).toBe(100);
     expect(parseCall("$JUP to 1.25 soon", AT)?.target).toBe(1.25);
   });
+  test("thousands before x or %", () => {
+    expect(parseCall("$SOL to 1,500% gains", AT)).toBeNull();
+    expect(parseCall("$BTC to 100,000 soon", AT)?.target).toBe(100000);
+  });
+});
+
+describe("month horizons", () => {
+  test("this month and end of the month", () => {
+    expect(horizonOf("SOL to 300 this month", AT)?.deadlineTs).toBe(Date.UTC(2027, 0, 1) / 1000);
+    expect(horizonOf("by end of the month", AT)?.deadlineTs).toBe(Date.UTC(2027, 0, 1) / 1000);
+  });
 });

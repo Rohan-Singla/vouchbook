@@ -1,4 +1,5 @@
 "use client";
+import { useModeration } from "@/lib/use-moderation";
 import { Info } from "@/components/info";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
@@ -164,7 +165,10 @@ function SharpTraders() {
 
 /** Open markets that resolve within a day, soonest first: the reason to come back tonight. */
 function EndingToday({ takes, now }: { takes: Take[] | null; now: number }) {
+  const { hidden } = useModeration();
+  const hiddenIds = new Set(hidden.map((h) => h.takeId));
   const soon = (takes ?? [])
+    .filter((t) => !hiddenIds.has(t.id))
     .filter((t) => (t.phase === "challenge" || t.phase === "live") && (isFast(t) || t.deadlineTs - now < 86400))
     .sort((a, b) => a.deadlineTs - b.deadlineTs)
     .slice(0, 4);

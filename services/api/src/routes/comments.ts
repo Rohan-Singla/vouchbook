@@ -3,7 +3,7 @@ import { PublicKey } from "@solana/web3.js";
 import { allow, pg } from "@backtake/db";
 import { commentAuthMessage } from "@backtake/shared";
 import { reviewer } from "../lib/admin";
-import { bad, query } from "../lib/http";
+import { bad, clientIp, query } from "../lib/http";
 import { signedBy } from "../lib/signed";
 import { verifiedXHandle } from "../lib/x-auth";
 
@@ -51,6 +51,8 @@ export async function POST(req: Request) {
   if (!who) return bad("log in with X or connect a wallet to comment", 401);
   const { handle, wallet } = who;
   if (!(await allow(`comment:${handle.toLowerCase()}`, 10, 600))) return bad("slow down a little; try again in a few minutes", 429);
+  // A wallet costs nothing to make, so wallet authors also share a budget per network address.
+  if (wallet && !(await allow(`comment-ip:${clientIp(req)}`, 20, 600))) return bad("slow down a little; try again in a few minutes", 429);
   const b = (await req.json().catch(() => ({}))) as { takeId?: number; text?: string; avatar?: string; parentId?: string };
   const takeId = Number(b.takeId);
   const text = (b.text ?? "").replace(/\s+\n/g, "\n").trim().slice(0, 500);
@@ -74,9 +76,11 @@ export async function POST(req: Request) {
 
 /** X login or a signed wallet: ?id= toggles your like on a comment. */
 export async function PATCH(req: Request) {
-  const handle = (await commenter(req))?.handle;
-  if (!handle) return bad("log in with X or connect a wallet to like", 401);
+  const who = await commenter(req);
+  if (!who) return bad("log in with X or connect a wallet to like", 401);
+  const { handle } = who;
   if (!(await allow(`like:${handle.toLowerCase()}`, 60, 600))) return bad("slow down a little", 429);
+  if (who.wallet && !(await allow(`like-ip:${clientIp(req)}`, 120, 600))) return bad("slow down a little", 429);
   const id = query(req).get("id") ?? "";
   const likes = await pg().begin(async (tx) => {
     const [c] = await tx`SELECT id FROM comments WHERE id = ${id} AND removed_by IS NULL`;

@@ -415,9 +415,9 @@ export function SubmitForm() {
                 />
               </label>
             ) : (
-              <label className="block">
+              <div className="block">
                 <span className="label flex items-center justify-between gap-2">
-                  Deadline (your time)
+                  <label htmlFor="deadline-input">Deadline (your time)</label>
                   {/* Fast market: resolves in hours, opens after a 10-minute pre-market with a small minimum. */}
                   <span className="flex gap-1">
                     {FAST_PRESETS.map((h) => (
@@ -438,12 +438,13 @@ export function SubmitForm() {
                   </span>
                 </span>
                 <input
+                  id="deadline-input"
                   type="datetime-local"
                   value={deadline}
                   onChange={(e) => setDeadline(e.target.value)}
                   className="num mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2 text-sm outline-none focus:border-paper-3 [color-scheme:inherit]"
                 />
-              </label>
+              </div>
             )}
             <label className="block">
               <span className="label">Pre-market lasts</span>
@@ -461,12 +462,13 @@ export function SubmitForm() {
                 collects less, and if one side gets no orders, everyone is refunded.
               </span>
             </label>
-            <label className="block">
+            <div className="block">
               <span className="label flex items-center">
-                Minimum to go live
+                <label htmlFor="min-total">Minimum to go live</label>
                 <Info>If the pre-market collects less than this in total, or one side gets no orders, the market never opens and every order is refunded.</Info>
               </span>
               <select
+                id="min-total"
                 value={minTotal}
                 onChange={(e) => setMinTotal(Number(e.target.value))}
                 className="mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2 text-sm outline-none focus:border-paper-3"
@@ -479,7 +481,7 @@ export function SubmitForm() {
                 The market opens only if the pre-market collects at least this much across both sides. Otherwise everyone is refunded,
                 so a thin market cannot be pushed around with a few dollars.
               </span>
-            </label>
+            </div>
             {pooled(kind) && kind !== "hit-high" && kind !== "hit-low" && (
               <label className="block">
                 <span className="label">Resolution price</span>

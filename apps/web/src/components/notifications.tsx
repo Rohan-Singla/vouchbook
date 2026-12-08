@@ -131,7 +131,9 @@ export function Notifications() {
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    // An info bubble is drawn on the page body, outside this menu, but belongs to it.
+    const close = (e: MouseEvent) =>
+      ref.current && !ref.current.contains(e.target as Node) && !(e.target as Element).closest?.('[role="tooltip"]') && setOpen(false);
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
@@ -146,7 +148,7 @@ export function Notifications() {
     localUnread.current = 0;
     setItems((all) => all.map((n) => ({ ...n, read: true })));
     local.current.set(me, (local.current.get(me) ?? []).map((n) => ({ ...n, read: true })));
-    fetch("/api/notifications", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: me, read: true, upTo: Math.max(0, ...items.map((n) => n.id)) }) }).catch(() => {});
+    fetch("/api/notifications", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: me, read: true, ids: items.filter((n) => !n.read && n.id > 0).map((n) => n.id) }) }).catch(() => {});
   };
 
   return (

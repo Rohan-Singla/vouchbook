@@ -24,7 +24,7 @@ const NAMED: Record<string, string> = {
 const NUMBER = String.raw`\$?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(\s?[kKmM]\b)?`;
 const UP_WORDS = String.raw`to|target(?:s|ing)?|tp|hit(?:s|ting)?|reach(?:es|ing)?|break(?:s|ing)?(?: out)?(?: above)?|above|over|send(?:s|ing)?(?: it)? to|towards?|pump(?:s|ing)? to|>`;
 const DOWN_WORDS = String.raw`below|under|drop(?:s|ping)? to|dump(?:s|ing)? to|crash(?:es|ing)? to|retest(?:s|ing)?|down to|<`;
-const CALL = new RegExp(String.raw`\b(${DOWN_WORDS}|${UP_WORDS})\s+(?:the\s+)?${NUMBER}(?!\.?\d|[%xX])`, "i");
+const CALL = new RegExp(String.raw`\b(${DOWN_WORDS}|${UP_WORDS})\s+(?:the\s+)?${NUMBER}(?![.,]?\d|[%xX])`, "i");
 const DOWN = new RegExp(String.raw`^(?:${DOWN_WORDS})$`, "i");
 const LINE = /^(above|over|below|under|>|<)$/i;
 // A number followed by these is a time or a percentage, not a price.
@@ -68,7 +68,7 @@ export function horizonOf(text: string, postedAt: number): { horizon: string; de
     if (ts < postedAt - DAY) ts = Date.UTC(d.getUTCFullYear() + 1, MONTHS.indexOf(m[1]), Number(m[2])) / 1000;
     return { horizon: m[0], deadlineTs: endOfDay(ts) };
   }
-  if ((m = t.match(/\b(this|end of (the )?)month\b/))) {
+  if ((m = t.match(/\b(this month|end of (the )?month)\b/))) {
     const d = new Date(postedAt * 1000);
     return { horizon: m[0], deadlineTs: Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / 1000 };
   }
