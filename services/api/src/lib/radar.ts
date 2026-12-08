@@ -45,6 +45,10 @@ interface Tweet {
 }
 
 /** A creator's recent original posts (no retweets, no replies) from X's public embed timeline. */
+/** X serves post text HTML-escaped ("&gt;", "&amp;"); "$SOL > 200" only parses once decoded. */
+const unescapeHtml = (s: string) =>
+  s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+
 async function timeline(handle: string): Promise<Tweet[]> {
   const res = await fetch(`https://syndication.twitter.com/srv/timeline-profile/screen-name/${encodeURIComponent(handle)}`, {
     headers: { "user-agent": "Mozilla/5.0", accept: "text/html" },
@@ -75,7 +79,7 @@ export async function scanNext(): Promise<number> {
   for (const t of await timeline(c.handle)) {
     const postedAt = Date.parse(t.created_at ?? "") / 1000;
     if (!(now - postedAt < MAX_AGE_SECS)) continue;
-    const text = (t.full_text ?? t.text ?? "").replace(/https:\/\/t\.co\/\S+/g, "").trim();
+    const text = unescapeHtml(t.full_text ?? t.text ?? "").replace(/https:\/\/t\.co\/\S+/g, "").trim();
     const call = parseCall(text, postedAt);
     if (!call) continue;
     const price = await priceOf(call.asset).catch(() => null);

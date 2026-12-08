@@ -15,6 +15,8 @@ import { TraderAvatar } from "./trader-label";
 const TOAST_MS = 6000;
 /** Toasts on screen at once; older ones drop off. */
 const MAX_TOASTS = 3;
+/** Server and browser clocks can disagree by this much. */
+const CLOCK_SLACK_SECS = 120;
 
 // The mark beside a notification without a trader's face: what kind of thing happened.
 const MARK: Record<NoteKind, [string, string]> = {
@@ -63,6 +65,7 @@ export function Notifications() {
   // Ids already shown, so a refetch only toasts what is new. Null until the first load, which
   // never toasts: those were waiting from before this page opened.
   const known = useRef<Set<number> | null>(null);
+  const openedAt = useRef(Math.floor(Date.now() / 1000));
   const current = useRef(me);
   current.current = me;
   const ref = useRef<HTMLDivElement>(null);
@@ -85,7 +88,10 @@ export function Notifications() {
     }
     const body = (await res.json()) as { items: Note[]; unread: number };
     if (current.current !== me) return;
-    if (known.current) for (const n of body.items) if (!n.read && !known.current.has(n.id)) toast(n);
+    // Oldest first, so the newest ends up on top when there are more than fit. Only notes from
+    // after the page opened: a first load that failed must not replay old ones as news.
+    if (known.current)
+      for (const n of [...body.items].reverse()) if (!n.read && !known.current.has(n.id) && n.ts >= openedAt.current - CLOCK_SLACK_SECS) toast(n);
     // Added to, never replaced: a slower, older response must not forget an id and toast it again.
     known.current = new Set([...(known.current ?? []), ...body.items.map((n) => n.id)]);
     // Local notes (negative ids, from this tab) stay on top until the page reloads.
