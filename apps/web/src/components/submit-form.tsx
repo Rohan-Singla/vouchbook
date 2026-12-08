@@ -52,6 +52,9 @@ interface Submission {
 }
 
 /** Pre-market lengths the lister can pick, in minutes. The API accepts 10 minutes to 7 days. */
+/** Fast-market deadlines, in hours from now. Review still needs time, so nothing under two hours. */
+const FAST_PRESETS = [2, 4, 12, 24];
+
 const CHALLENGE = [
   [10, "10 minutes"],
   [30, "30 minutes"],
@@ -407,7 +410,27 @@ export function SubmitForm() {
               </label>
             ) : (
               <label className="block">
-                <span className="label">Deadline (your time)</span>
+                <span className="label flex items-center justify-between gap-2">
+                  Deadline (your time)
+                  {/* Fast market: resolves in hours, opens after a 10-minute pre-market with a small minimum. */}
+                  <span className="flex gap-1">
+                    {FAST_PRESETS.map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        title={`Fast market: deadline ${h} hours from now, 10-minute pre-market`}
+                        onClick={() => {
+                          setDeadline(toInput(Math.ceil((Date.now() / 1000 + h * 3600) / 300) * 300));
+                          setChallengeMins(10);
+                          setMinTotal(MIN_TOTALS[0]);
+                        }}
+                        className="rounded-full border border-rule px-2 py-0.5 normal-case tracking-normal text-paper-2 hover:border-paper-3 hover:text-paper"
+                      >
+                        {h}h
+                      </button>
+                    ))}
+                  </span>
+                </span>
                 <input
                   type="datetime-local"
                   value={deadline}

@@ -222,3 +222,7 @@ export const questionOf = (t: Take, usd: (p: Price) => string, when: (ts: number
 
 /** What the creator claimed, in plain words. */
 export const creatorClaim = (t: Take) => (t.creatorSide === "yes" ? "says Yes" : "says No");
+
+/** A fast market resolves within a day of being listed: hours, not weeks. */
+export const FAST_SECS = 26 * 3600;
+export const isFast = (t: Pick<Take, "createdAt" | "deadlineTs">) => t.deadlineTs - t.createdAt <= FAST_SECS;

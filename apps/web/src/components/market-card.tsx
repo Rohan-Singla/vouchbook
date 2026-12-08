@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { relativeSymbols } from "@backtake/shared";
-import { backOdds, questionOf, type Take } from "@/lib/takes";
+import { backOdds, isFast, questionOf, type Take } from "@/lib/takes";
 import { musdc, shortTime, usd } from "@/lib/format";
 import { formatOdds, useOddsFormat } from "@/lib/prefs";
 import { canonicalToken, MAJORS } from "@/lib/palette";
@@ -98,6 +98,7 @@ export function MarketCard({ take, featured = false }: { take: Take; takes?: Tak
           <span>·</span>
           <span className="truncate">{coin}</span>
           {featured && <span className="shrink-0">· Featured</span>}
+          {isFast(take) && <span className="shrink-0 text-gold">· Fast</span>}
         </span>
         <span className="relative z-10 shrink-0">
           <BookmarkButton id={take.id} />

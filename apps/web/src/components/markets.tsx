@@ -3,7 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { type MarketKind } from "@backtake/shared";
 import { useTakes } from "@/lib/use-takes";
-import type { Take } from "@/lib/takes";
+import { isFast, type Take } from "@/lib/takes";
 import { useBookmarks } from "@/lib/prefs";
 import { useModeration } from "@/lib/use-moderation";
 import { useMajors } from "@/lib/use-majors";
@@ -21,6 +21,7 @@ const STATUS: { key: string; label: string; phases: Take["phase"][] | null; icon
   { key: "all", label: "All", phases: null, icon: "grid" },
   { key: "live", label: "Live", phases: ["live"], icon: "live" },
   { key: "pre", label: "Pre-market", phases: ["challenge", "launching"], icon: "clock" },
+  { key: "fast", label: "Fast", phases: OPEN, icon: "bolt", hint: "open markets that resolve within a day of listing" },
   { key: "open", label: "Open", phases: OPEN, icon: "open", hint: "taking orders, trading or waiting on the result" },
   { key: "closed", label: "Closed", phases: ["observing", "resolving", "refunded", "void", "cancelled"], icon: "lock", hint: "trading over: waiting on the result, refunded, voided or cancelled" },
   { key: "settled", label: "Resolved", phases: ["resolved"], icon: "check" },
@@ -69,7 +70,8 @@ export function Markets({ limit, filterable = true }: { limit?: number; filterab
 
   const isHidden = (t: Take) => hidden.some((h) => h.takeId === t.id);
   // Hidden markets stay reachable by link and in your watchlist, but leave the listings.
-  const inStatus = (x: (typeof STATUS)[number], t: Take) => (x.key === "watch" ? saved.has(t.id) : !isHidden(t) && (!x.phases || x.phases.includes(t.phase)));
+  const inStatus = (x: (typeof STATUS)[number], t: Take) =>
+    x.key === "watch" ? saved.has(t.id) : !isHidden(t) && (!x.phases || x.phases.includes(t.phase)) && (x.key !== "fast" || isFast(t));
   const inToken = (t: Take) => !token || tokensOf(t).includes(token);
   const inKind = (t: Take) => !kind || kindKey(t.kind) === kind;
   const needle = q.trim().toLowerCase();
@@ -286,6 +288,7 @@ const ICONS = {
   grid: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
   live: "M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14",
   clock: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 2",
+  bolt: "M13 3L5 14h6l-1 7l8-11h-6z",
   open: "M4 18l5-6 4 3 7-9",
   lock: "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3",
   check: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M8 12l3 3 5-6",
