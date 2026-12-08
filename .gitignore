@@ -21,3 +21,9 @@ apps/web/data/
 
 # scripts/serve.sh pids and logs
 .serve/
+
+# Kept out of the public repo: marketing drafts, the ops runbook (project ids, VM details) and the
+# VM address used by scripts/deploy-vm.sh.
+docs/marketing/
+docs/how-vouchbook-is-deployed.md
+scripts/.vm-host

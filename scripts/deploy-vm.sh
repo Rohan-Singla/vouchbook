@@ -10,10 +10,13 @@
 #   scripts/deploy-vm.sh logs api   follow one service's log (api, indexer, projector, keeper, tunnel)
 set -euo pipefail
 
-HOST="${VM_HOST:-rohansingla@VM_IP_REDACTED}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# user@address of the VM: VM_HOST, else the one line in scripts/.vm-host (gitignored, so the
+# address stays out of the public repo).
+HOST="${VM_HOST:-$(cat "$ROOT/scripts/.vm-host" 2>/dev/null || true)}"
+[ -n "$HOST" ] || { echo "set VM_HOST=user@address or put it in scripts/.vm-host" >&2; exit 1; }
 KEY="$HOME/.ssh/google_compute_engine"
 SSH=(ssh -i "$KEY" -o UserKnownHostsFile="$HOME/.ssh/google_compute_known_hosts" "$HOST")
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SERVICES="vouchbook-api vouchbook-indexer vouchbook-projector vouchbook-keeper vouchbook-tunnel"
 
 case "${1:-deploy}" in

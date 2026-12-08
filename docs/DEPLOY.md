@@ -2,7 +2,6 @@
 
 ## What runs today: Vercel plus a Google Cloud VM
 
-A plain-language walkthrough of all of this is in [how-vouchbook-is-deployed.md](how-vouchbook-is-deployed.md).
 
 | Piece | Where |
 | -- | -- |
