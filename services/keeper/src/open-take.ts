@@ -6,7 +6,7 @@
 
 import { BN } from "@anchor-lang/core";
 import { PublicKey } from "@solana/web3.js";
-import { MIN_LIVE_SECS_AT_LAUNCH, parsePrice, partsOf, sourceToChain, termsHash, termsQuestion, usesPool, type MarketKind, type Price, type Terms } from "@backtake/shared";
+import { MAX_LIVE_SECS, MIN_LIVE_SECS_AT_LAUNCH, parsePrice, partsOf, sourceToChain, termsHash, termsQuestion, usesPool, type MarketKind, type Price, type Terms } from "@backtake/shared";
 import { curator, fetchVault, pmAmm, registry, resolver } from "./env";
 import { configPda, priceToChain, takePda } from "./registry";
 import { poolInfo, publicEvidenceUrl } from "./price-source";
@@ -149,6 +149,9 @@ export async function openTake(i: OpenTakeInput): Promise<OpenedTake> {
   const marketDurationSecs = tradingEndTarget - (nowAtCreate + i.challengeSecs) - 30;
   if (marketDurationSecs < MIN_LIVE_SECS_AT_LAUNCH + 30) {
     throw new Error(`live trading would last ${marketDurationSecs}s after the pool lookup; move the deadline or shorten the challenge`);
+  }
+  if (marketDurationSecs > MAX_LIVE_SECS) {
+    throw new Error(`live trading would last ${(marketDurationSecs / 86400).toFixed(1)} days; pm-AMM allows 30, so move the deadline earlier`);
   }
   const amm = pmAmm(curator);
   const { betVaultPda } = await amm.send.createBetVault({

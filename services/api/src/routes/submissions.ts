@@ -1,7 +1,7 @@
 import { allow } from "@backtake/db";
 import { bad, clientIp, query } from "../lib/http";
 import { PublicKey } from "@solana/web3.js";
-import { DEFAULT_MIN_TOTAL, fitBytes, MIN_LIVE_SECS_AT_LAUNCH, MIN_TOTALS, parsePrice, usesPool, type MarketKind } from "@backtake/shared";
+import { DEFAULT_MIN_TOTAL, fitBytes, MAX_LIVE_SECS, MIN_LIVE_SECS_AT_LAUNCH, MIN_TOTALS, parsePrice, usesPool, type MarketKind } from "@backtake/shared";
 import { cg, cgMain, safeSegment } from "../lib/coingecko";
 import { addSubmission, listSubmissions } from "../lib/submissions";
 import { fetchPost, postId } from "../lib/x";
@@ -121,10 +121,10 @@ export async function POST(req: Request) {
   if (!(MIN_TOTALS as readonly number[]).includes(minTotal)) return bad(`the minimum to go live must be one of ${MIN_TOTALS.join(", ")} mUSDC`);
   if (!Number.isInteger(deadlineTs) || deadlineTs % 60 !== 0) return bad("the deadline must be on a whole minute");
   if (kind === "fear-greed" && deadlineTs % 86400 !== 0) return bad("a Fear & Greed market ends at 00:00 UTC, the end of the day it is about");
-  if (deadlineTs > now + 90 * 86400) return bad("the deadline must be within 90 days");
   // Review takes time, so leave a day of slack on top of the on-chain launch rule.
   const live = deadlineTs - windowSecs - (now + challengeSecs);
   if (live < MIN_LIVE_SECS_AT_LAUNCH + 3600) return bad("leave at least an hour of live trading between the pre-market and the deadline, plus time for review");
+  if (live > MAX_LIVE_SECS) return bad("live trading can last at most 30 days after the pre-market; pick an earlier deadline or a longer pre-market");
 
   let pool: { name: string; liquidity: number; base: string; price?: number };
   if (kind === "fear-greed") {
