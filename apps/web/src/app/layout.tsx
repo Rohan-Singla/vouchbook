@@ -17,6 +17,7 @@ import { MotionRoot } from "@/components/motion";
 import { NavLinks } from "@/components/nav-links";
 import { ThemeToggle, themeBootScript } from "@/components/theme-toggle";
 import "./globals.css";
+import { CgLink } from "@/components/cg-credit";
 
 const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-instrument-serif" });
 const sans = Inter_Tight({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-inter-tight" });
@@ -107,7 +108,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <a href="https://x.com/rohanbuilds" target="_blank" rel="noreferrer" className="hover:text-paper-2">
                 Built by @rohanbuilds ↗
               </a>
-              <span>Data by CoinGecko API</span>
+              <span>Powered by <CgLink api /></span>
             </span>
             <ThemeToggle />
           </footer>

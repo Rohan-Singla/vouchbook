@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { Article } from "@backtake/shared";
 import { ago } from "@/lib/format";
 import { useNow } from "@/lib/use-takes";
+import { CgLink } from "./cg-credit";
 
 export function useNews(coin: string | null | undefined) {
   const [rows, setRows] = useState<Article[] | null>(null);
@@ -30,25 +31,28 @@ export function NewsList({ rows, error, limit, compact = false }: { rows: Articl
   if (!rows.length) return <p className="py-4 text-sm text-paper-2">No headlines in the last three days.</p>;
   const ts = (a: Article) => Math.floor(Date.parse(a.postedAt) / 1000);
   return (
-    <ul className="divide-y divide-rule">
-      {rows.slice(0, limit).map((a) => (
-        <li key={a.url}>
-          <a href={a.url} target="_blank" rel="noreferrer" className="group flex gap-4 py-3">
-            {!compact && a.image && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={a.image} alt="" width={96} height={64} className="hidden h-16 w-24 shrink-0 rounded-[4px] border border-rule object-cover sm:block" />
-            )}
-            <span className="min-w-0">
-              <span className={`block leading-snug text-paper group-hover:underline ${compact ? "text-sm" : "text-[15px]"}`}>{a.title}</span>
-              <span className="label mt-1 block">
-                {a.source || "news"}
-                {a.type === "guide" && " · guide"} · {ago(ts(a), now)}
+    <>
+      <ul className="divide-y divide-rule">
+        {rows.slice(0, limit).map((a) => (
+          <li key={a.url}>
+            <a href={a.url} target="_blank" rel="noreferrer" className="group flex gap-4 py-3">
+              {!compact && a.image && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={a.image} alt="" width={96} height={64} className="hidden h-16 w-24 shrink-0 rounded-[4px] border border-rule object-cover sm:block" />
+              )}
+              <span className="min-w-0">
+                <span className={`block leading-snug text-paper group-hover:underline ${compact ? "text-sm" : "text-[15px]"}`}>{a.title}</span>
+                <span className="label mt-1 block">
+                  {a.source || "news"}
+                  {a.type === "guide" && " · guide"} · {ago(ts(a), now)}
+                </span>
               </span>
-            </span>
-          </a>
-        </li>
-      ))}
-    </ul>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="label pt-2">News via <CgLink /></p>
+    </>
   );
 }
 

@@ -1,6 +1,7 @@
 "use client";
 import type { Major } from "@backtake/shared";
 import { SparkSvg } from "./sparkline-svg";
+import { CgLink } from "./cg-credit";
 
 const big = (n: number) => (n >= 1e12 ? `$${(n / 1e12).toFixed(2)}T` : `$${(n / 1e9).toFixed(1)}B`);
 
@@ -18,7 +19,7 @@ export function CoinPriceCard({ coin }: { coin: Major }) {
           <p className="text-[15px] font-semibold leading-tight text-paper">{coin.symbol}</p>
           <p className="text-sm text-paper-3">{coin.name}</p>
         </div>
-        <span className="label ml-auto">7 days</span>
+        <span className="label ml-auto">7 days · <CgLink /></span>
       </div>
       <div className="mt-2 flex-1">
         <SparkSvg values={coin.spark} color={up ? "var(--color-up)" : "var(--color-down)"} height={86} />

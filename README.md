@@ -11,6 +11,17 @@ receipt of who called it, who took each side, and what happened.
 Built on **Solana devnet** for the Solana Perps and Prediction Markets hackathon (main track and the
 pm-AMM bounty) and the CoinGecko Long Tail hackathon. Everything uses play money (mUSDC).
 
+Live: https://vouchbook.space · Docs: https://docs.vouchbook.space/docs
+
+| | |
+| -- | -- |
+| ![Landing page with the market closing soonest](docs/screenshots/landing.png) | ![Markets grid](docs/screenshots/markets.png) |
+| ![A resolved market: receipt, CoinGecko evidence and resolution rule](docs/screenshots/market-resolved.png) | ![A creator's scorecard](docs/screenshots/creator.png) |
+
+**Built during the hackathons.** The whole project was built from 1 December: the first commit in
+this repository is dated 4 December 2026, and everything in it, CoinGecko settlement included, came
+after that.
+
 ## How a market works
 
 ```
@@ -38,6 +49,39 @@ terms go on chain  set the opening odds  Yes and No shares     closes is the pri
 
 **Market types:** Above / Below a price, Up or Down from now, Price range, Hit price / Drop to,
 Coin A outperforms coin B, and the CoinGecko Fear & Greed index.
+
+## How CoinGecko API is used
+
+CoinGecko is the oracle: no market resolves without it. Every call goes through our own servers,
+and the key never reaches the browser.
+
+| What | Endpoint | Where |
+| -- | -- | -- |
+| **Resolving markets.** At the deadline the keeper reads 1-minute candles for the market's pool. Above/below markets use the mean close over a short window; "hits" and "drops to" markets check every candle's high or low across the live period | `/onchain/networks/solana/pools/{pool}/ohlcv/minute` | `services/keeper/src/price-source.ts` |
+| **Evidence on chain.** The keeper writes the price, the public CoinGecko URL it read, and a sha256 of the raw response to `take_registry`, so anyone can re-fetch it and check | same response | `services/keeper`, `programs/take_registry` |
+| **Listing a call.** Pool search to pick the market's pool, pool details to check its base token and liquidity (a "hits" market needs a deeper pool), and coin search to warn about copycat tickers | `/onchain/search/pools`, `/onchain/networks/solana/pools/{pool}`, `/search` | `services/api/src/routes/tokens.ts`, `submissions.ts` |
+| **Charts.** The pool price on every market page, with the line and resolution window | `/onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}` | `services/api/src/routes/candles.ts` |
+| **Scoring calls without a market.** Logged calls are checked against hourly prices | `/coins/{id}/market_chart/range`, `/coins/{id}/ohlc/range` | `services/api/src/lib/coingecko.ts` |
+| **Other market types.** "Coin A outperforms coin B" resolves on aggregated prices; Fear & Greed markets resolve on the index | `/coins/{id}/market_chart/range`, `/global/fear_and_greed_chart` | `services/keeper/src/price-source.ts` |
+| **Context.** BTC, ETH and SOL prices in the markets grid, and news on each market | `/coins/markets`, `/news` | `services/api/src/routes/majors.ts`, `news.ts` |
+
+Why on-chain DEX data matters here: creators mostly call long-tail tokens that only trade on a DEX.
+CoinGecko's pool candles let us list and settle a market on almost any Solana token with a liquid
+pool, not just the majors.
+
+## How Solana is used
+
+- **Two programs on devnet.** pm-AMM (`GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y`) holds the
+  money: pre-market orders in a bet vault, then a live market where Yes and No are SPL tokens.
+  Our Anchor program `take_registry` (`6DEH1jQgr5ZN2Wm11E4r99JFEVQsVQPkst5mmHSTbsgb`) holds each
+  market's terms, the creator's exact words and the CoinGecko evidence, and decides Yes or No
+  itself from the recorded price.
+- **Wallets.** Phantom, Solflare and Backpack, or a Privy embedded wallet created from an X login.
+  Every order, trade and claim is a transaction the user signs.
+- **Blinks.** Every market is a Solana Action, so a market link shared on X can be bet on from the
+  post.
+- **Indexing.** An indexer decodes every pm-AMM transaction into events that drive positions,
+  scorecards and the live feed.
 
 ## How we built it
 

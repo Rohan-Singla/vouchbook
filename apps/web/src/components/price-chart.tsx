@@ -4,6 +4,7 @@ import { formatPrice } from "@backtake/shared";
 import { clockTime, dayLabel, zoneLabel } from "@/lib/format";
 import { change, changeText, priceText, RANGES, useCloses, type Range } from "@/lib/candles";
 import type { Take } from "@/lib/takes";
+import { CgLink } from "./cg-credit";
 
 const H = 240;
 const PAD = { l: 4, r: 72, t: 14, b: 24 };
@@ -219,7 +220,7 @@ export function PriceChart({ take }: { take: Take }) {
       </div>
 
       <figcaption className="label mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1">
-        <span>CoinGecko on-chain candles · {range.timeframe === "minute" ? `${range.aggregate}-minute` : range.aggregate === 1 ? "hourly" : `${range.aggregate}-hour`} closes</span>
+        <span><CgLink /> on-chain candles · {range.timeframe === "minute" ? `${range.aggregate}-minute` : range.aggregate === 1 ? "hourly" : `${range.aggregate}-hour`} closes</span>
         <span>{g?.near === false ? `price line ${priceText(threshold)} is off this scale` : "dashed: price line · shaded: resolution window"}</span>
       </figcaption>
     </figure>

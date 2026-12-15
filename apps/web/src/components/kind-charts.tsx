@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { formatPrice, relativePair, relativeSymbols } from "@backtake/shared";
 import type { Take } from "@/lib/takes";
+import { CgLink } from "./cg-credit";
 
 /** The last 30 days of CoinGecko's Fear and Greed index against the market's level. */
 export function FearGreedChart({ take }: { take: Take }) {
@@ -38,7 +39,7 @@ export function FearGreedChart({ take }: { take: Take }) {
         <path d={d} fill="none" strokeWidth={2} className="stroke-sky" />
         <circle cx={x(pts.length - 1)} cy={y(last[1])} r={4} className="fill-sky" />
       </svg>
-      <figcaption className="label mt-2">CoinGecko Fear & Greed index · daily · dashed: the market&apos;s level</figcaption>
+      <figcaption className="label mt-2"><CgLink /> Fear & Greed index · daily · dashed: the market&apos;s level</figcaption>
     </figure>
   );
 }
@@ -86,7 +87,7 @@ export function RelativePanel({ take }: { take: Take }) {
           );
         })}
       </div>
-      <figcaption className="label mt-4">CoinGecko aggregated USD prices</figcaption>
+      <figcaption className="label mt-4"><CgLink /> aggregated USD prices</figcaption>
     </figure>
   );
 }
