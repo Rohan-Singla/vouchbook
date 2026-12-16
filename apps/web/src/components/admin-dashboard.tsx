@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminCalls } from "./admin-calls";
 import Link from "next/link";
 import { PublicKey } from "@solana/web3.js";
-import { KIND_LABEL, MIN_LIVE_SECS_AT_LAUNCH, touchKind, usesPool, type MarketKind } from "@backtake/shared";
+import { isTrade, KIND_LABEL, MIN_LIVE_SECS_AT_LAUNCH, touchKind, tradeProblem, usesPool, type MarketKind } from "@backtake/shared";
 import { submissionQuestion } from "@/lib/submission-text";
 import { connection, explorer, registryReader } from "@/lib/chain";
 import { valueText } from "@/lib/market-text";
@@ -526,6 +526,8 @@ function Request({ s, act, now }: { s: Submission; act: (id: string, body: Recor
   const line = Number(editing ? above : s.above);
   const minLiq = s.kind && touchKind(s.kind) ? 500_000 : 50_000;
   const gap = pool && line > 0 ? (line - pool.priceUsd) / pool.priceUsd : null;
+  // A trade's stop can be crossed while it waits for review; the keeper would refuse it then.
+  const tradeIssue = pool && s.kind && isTrade(s.kind) ? tradeProblem(s.kind, line, Number(s.upper), pool.priceUsd) : null;
   const choices = [...new Set([...PRE_MARKET_CHOICES, Math.round(s.challengeSecs / 60)])].sort((a, b) => a - b);
 
   const run = async (body: Record<string, unknown>) => {
@@ -593,6 +595,7 @@ function Request({ s, act, now }: { s: Submission; act: (id: string, body: Recor
                 <Check ok={pool ? pool.liquidityUsd >= minLiq : null}>
                   Pool liquidity {pool ? usdNum(pool.liquidityUsd) : pool === null ? "unavailable" : "…"} (minimum {usdNum(minLiq)})
                 </Check>
+                {tradeIssue && <Check ok={false}>{tradeIssue}</Check>}
                 <Check ok={gap === null ? null : Math.abs(gap) <= 0.25}>
                   {gap === null
                     ? pool === null

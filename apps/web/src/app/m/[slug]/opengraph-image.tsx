@@ -45,7 +45,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
                 {claimText(take)} · {utc(take.deadlineTs)}
               </span>
             )}
-            {take && <span>{right === null ? `${pot.toFixed(0)} mUSDC volume · back or fade` : `resolved at ${take.kind === "fear-greed" || take.kind === "outperform" ? valueText(take, take.resolution!.observed) : usdObserved(take.resolution!.observed, take.threshold, take.upper)}`}</span>}
+            {take && <span>{right === null ? `${pot.toFixed(0)} mUSDC volume · back or fade` : `resolved at ${take.kind === "fear-greed" || take.kind === "outperform" ? valueText(take, take.resolution!.observed) : usdObserved(take.resolution!.observed, take.threshold, take.upper, take.stop)}`}</span>}
           </div>
           {right !== null && (
             <div style={{ display: "flex", border: `4px solid ${right ? BACK : FADE}`, color: right ? BACK : FADE, padding: "10px 22px", fontSize: 34, letterSpacing: 4, transform: "rotate(-3deg)" }}>

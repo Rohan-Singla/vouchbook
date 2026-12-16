@@ -122,7 +122,7 @@ const PUBLIC_MAIN = "https://api.coingecko.com/api/v3";
 // live in Valkey (shared by every keeper, kept across restarts) with a set per pool, so the keeper
 // can drop a pool's pages once its result is recorded (forgetPages). A day's TTL bounds the rest.
 const PAGE_TTL_SECS = 86400;
-/** How long after the deadline a trade waits for its last minute's candle before settling on "neither". */
+/** How long after the deadline a trade waits when its result rests on the last minute's candle. */
 const NEITHER_WAIT_SECS = 600;
 const pageKey = (path: string) => `keeper:page:${path}`;
 const poolPagesKey = (pool: string) => `keeper:pages:${pool}`;
@@ -217,6 +217,9 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
   return { ok: true, obs: { value: extreme, evidenceUrl: PUBLIC_BASE + decidingPath, evidenceHash: sha(read.rawBody), rawBody: read.rawBody } };
 }
 
+/** A candle with a missing, zero or infinite high, low or close is bad data, never a touch. */
+export const goodCandle = (r: number[]) => [r[2], r[3], r[4]].every((n) => typeof n === "number" && n > 0 && Number.isFinite(n));
+
 /**
  * Which of a trade's two levels the candles (oldest first, [ts, open, high, low, close]) reach
  * first. A long's take profit is above and its stop below; a short's, the other way round. Both
@@ -224,14 +227,14 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
  * priceFromNumber) and the registry compares with the take profit: the deciding candle's high or
  * low, or the last close if neither level traded. Every comparison goes through that same
  * conversion, so what is decided here is what the chain decides; and since it never decreases, a
- * close that never beat the take profit cannot be recorded past it.
+ * close that never beat the take profit cannot be recorded past it. `rows` must be goodCandle rows.
  */
 export function firstTouch(rows: number[][], side: "long" | "short", takeProfit: Price, stop: Price):
   | { kind: "tp" | "stop" | "neither"; value: number; index: number }
   | { kind: "both"; index: number }
   | null {
-  const above = (n: number, level: Price) => n > 0 && priceGt(priceFromNumber(n), level);
-  const below = (n: number, level: Price) => !(n > 0) || priceGt(level, priceFromNumber(n));
+  const above = (n: number, level: Price) => priceGt(priceFromNumber(n), level);
+  const below = (n: number, level: Price) => priceGt(level, priceFromNumber(n));
   for (let i = 0; i < rows.length; i++) {
     const [, , high, low] = rows[i];
     const tp = side === "long" ? above(high, takeProfit) : below(low, takeProfit);
@@ -248,13 +251,16 @@ export function firstTouch(rows: number[][], side: "long" | "short", takeProfit:
 export async function observeTrade(network: string, pool: string, fromTs: number, deadlineTs: number, side: "long" | "short", takeProfit: Price, stop: Price, now: number): Promise<TakeObserveResult> {
   const read = await minuteCandles(network, pool, fromTs, deadlineTs);
   if ("error" in read) return { ok: false, reason: read.error! };
-  const hit = firstTouch(read.candles.map((c) => c.row), side, takeProfit, stop);
+  const candles = read.candles.filter((c) => goodCandle(c.row));
+  const hit = firstTouch(candles.map((c) => c.row), side, takeProfit, stop);
   if (!hit) return { ok: false, reason: "no trades between the end of the pre-market and the deadline" };
-  const at = read.candles[hit.index];
-  // "Neither" is only known once the last minute is in: CoinGecko can publish it a little late, and
-  // it may hold the touch. A minute with no trades never gets a candle, so stop waiting after that.
-  if (hit.kind === "neither" && at.row[0] < deadlineTs - 60 && now < deadlineTs + NEITHER_WAIT_SECS) {
-    return { ok: false, reason: "waiting for the candle of the deadline's last minute" };
+  const at = candles[hit.index];
+  // A decision resting on the deadline's last minute, or on "neither", waits: CoinGecko can publish
+  // that minute late, or still be filling it in, and it may hold the touch. Earlier candles are
+  // complete. A minute with no trades never gets a candle, so the wait is bounded.
+  const lastMinute = hit.kind === "neither" || at.row[0] >= deadlineTs - 60;
+  if (lastMinute && now < deadlineTs + NEITHER_WAIT_SECS) {
+    return { ok: false, reason: "waiting for the deadline's last minute to be complete on CoinGecko" };
   }
   if (hit.kind === "both") {
     return { ok: false, final: true, reason: `the ${new Date(at.row[0] * 1000).toISOString().slice(0, 16)} candle crossed both the take profit and the stop` };

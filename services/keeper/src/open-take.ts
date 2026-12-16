@@ -92,20 +92,18 @@ export function validateTake(i: OpenTakeInput, now = Math.floor(Date.now() / 100
   if (kind === "outperform" && !/^[a-z0-9-]+,[a-z0-9-]+$/.test(i.pool)) throw new Error('an outperform market needs two CoinGecko coin ids, like "solana,ethereum"');
 
   const threshold = parsePrice(i.above);
+  if (kind === "range" && !i.upper) throw new Error("a range market needs an upper line");
+  if (isTrade(kind) && !i.upper) throw new Error("a trade needs a stop");
+  // The second line: a range's upper edge, or a trade's stop (its take profit is `above`).
   let upper: Price | undefined;
-  if (kind === "range") {
-    if (!i.upper) throw new Error("a range market needs an upper line");
-    upper = parsePrice(i.upper);
-    if (upper.mantissa.toString().length > 8) throw new Error(`upper line ${i.upper} has more than 8 significant digits`);
-    if (!(Number(i.upper) > Number(i.above))) throw new Error("the upper line must be above the lower line");
-  }
   let stop: Price | undefined;
-  if (isTrade(kind)) {
-    if (!i.upper) throw new Error("a trade needs a stop");
-    stop = parsePrice(i.upper);
-    if (stop.mantissa.toString().length > 8) throw new Error(`stop ${i.upper} has more than 8 significant digits`);
-    const problem = tradeProblem(kind, Number(i.above), Number(i.upper));
+  if (i.upper && (kind === "range" || isTrade(kind))) {
+    const second = parsePrice(i.upper);
+    if (second.mantissa.toString().length > 8) throw new Error(`${kind === "range" ? "upper line" : "stop"} ${i.upper} has more than 8 significant digits`);
+    const problem = isTrade(kind) ? tradeProblem(kind, Number(i.above), Number(i.upper)) : Number(i.upper) > Number(i.above) ? null : "the upper line must be above the lower line";
     if (problem) throw new Error(problem);
+    if (kind === "range") upper = second;
+    else stop = second;
   }
   // The resolver records the observed mean to 10 significant digits, so a threshold with more digits
   // than that would be decided by rounding rather than by the price.

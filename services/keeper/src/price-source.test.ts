@@ -41,3 +41,13 @@ describe("firstTouch", () => {
     expect(firstTouch([], "long", P("65"), P("54"))).toBeNull();
   });
 });
+
+describe("goodCandle", () => {
+  test("a zero, missing or infinite price is bad data", async () => {
+    const { goodCandle } = await import("./price-source");
+    expect(goodCandle([0, 1, 2, 1, 1.5])).toBe(true);
+    expect(goodCandle([0, 1, 2, 0, 1.5])).toBe(false);
+    expect(goodCandle([0, 1, Infinity, 1, 1.5])).toBe(false);
+    expect(goodCandle([0, 1, 2, Number(null) || NaN, 1.5])).toBe(false);
+  });
+});

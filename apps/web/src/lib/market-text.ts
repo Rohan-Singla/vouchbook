@@ -44,7 +44,7 @@ export function valueText(t: Take, v: Price): string {
     const d = (num(v) - 1) * 100;
     return `${a} ${d >= 0 ? "+" : ""}${d.toFixed(2)}% vs ${b}`;
   }
-  return usdObserved(v, t.threshold, t.upper);
+  return usdObserved(v, t.threshold, t.upper, t.stop);
 }
 
 /** Where the number comes from, as one rule sentence. */

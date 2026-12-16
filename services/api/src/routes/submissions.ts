@@ -101,25 +101,17 @@ export async function POST(req: Request) {
   }
   if (threshold.mantissa.toString().length > 8) return bad("use at most 8 significant digits for the price level");
   if (kind === "fear-greed" && !(/^\d{1,2}$/.test(aboveStr) && Number(aboveStr) >= 1 && Number(aboveStr) <= 99)) return bad("the index level must be a whole number from 1 to 99");
+  // A second line: a range's upper edge, or a trade's stop (its take profit is the line).
   let upperStr: string | undefined;
-  if (kind === "range") {
+  if (kind === "range" || isTrade(kind)) {
+    const name = kind === "range" ? "the upper line" : "the stop";
     upperStr = String(b.upper ?? "").trim();
     try {
-      if (parsePrice(upperStr).mantissa.toString().length > 8) return bad("use at most 8 significant digits for the upper line");
+      if (parsePrice(upperStr).mantissa.toString().length > 8) return bad(`use at most 8 significant digits for ${name}`);
     } catch {
-      return bad("the upper line must be a plain positive number");
+      return bad(`${name} must be a plain positive number`);
     }
-    if (!(Number(upperStr) > Number(aboveStr))) return bad("the upper line must be above the lower line");
-  }
-  // A trade's take profit is the line; its stop travels in `upper`, the second line.
-  if (isTrade(kind)) {
-    upperStr = String(b.upper ?? "").trim();
-    try {
-      if (parsePrice(upperStr).mantissa.toString().length > 8) return bad("use at most 8 significant digits for the stop");
-    } catch {
-      return bad("the stop must be a plain positive number");
-    }
-    const problem = tradeProblem(kind, Number(aboveStr), Number(upperStr));
+    const problem = isTrade(kind) ? tradeProblem(kind, Number(aboveStr), Number(upperStr)) : Number(upperStr) > Number(aboveStr) ? null : "the upper line must be above the lower line";
     if (problem) return bad(problem);
   }
 

@@ -195,7 +195,7 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, m
   // CoinGecko's aggregated coin prices land a few minutes late; give them five.
   const source = sourceFromChain(take.priceSource);
   if (source === "coingecko-relative" && now < deadline + 300) return;
-  const obs = await observeTake(take, source).catch((e: unknown): { ok: false; reason: string } => ({ ok: false, reason: errMsg(e) }));
+  const obs = await observeTake(take, source, now).catch((e: unknown): { ok: false; reason: string } => ({ ok: false, reason: errMsg(e) }));
   if (!obs.ok) {
     if (("final" in obs && obs.final) || now > deadline + (source === "coingecko-fear-greed" ? MAX_WAIT_FEAR_GREED_SECS : MAX_WAIT_SECS)) {
       await curatorRegistry.methods
@@ -249,7 +249,7 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, m
 }
 
 /** The value a take settles on, from the price source its terms name. */
-async function observeTake(take: TakeAccount, source: ReturnType<typeof sourceFromChain>): Promise<TakeObserveResult> {
+async function observeTake(take: TakeAccount, source: ReturnType<typeof sourceFromChain>, now: number): Promise<TakeObserveResult> {
   const deadline = take.deadlineTs.toNumber();
   const from = take.commitEndTs.toNumber();
   switch (source) {
@@ -265,7 +265,7 @@ async function observeTake(take: TakeAccount, source: ReturnType<typeof sourceFr
       const stop = stopFromChain(take.priceSource);
       if (!stop) return { ok: false, final: true, reason: "the trade has no stop on chain" };
       const side = source === "coingecko-onchain-first-high" ? "long" : "short";
-      return observeTrade(take.network, take.pool, from, deadline, side, priceFromChain(take.threshold), stop, Math.floor(Date.now() / 1000));
+      return observeTrade(take.network, take.pool, from, deadline, side, priceFromChain(take.threshold), stop, now);
     }
     default: {
       const r = await observe(take.network, take.pool, deadline, take.observationWindowSecs);

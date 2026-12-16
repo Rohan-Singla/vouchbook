@@ -14,7 +14,7 @@ export function Receipt({ take }: { take: Take }) {
   const right = r.outcome === take.creatorSide;
   // A near-tie must not read as "settled at $67.5 against $67.5".
   const priced = take.kind !== "fear-greed" && take.kind !== "outperform";
-  const shown = priced ? usdObserved(r.observed, take.threshold, take.upper) : valueText(take, r.observed);
+  const shown = priced ? usdObserved(r.observed, take.threshold, take.upper, take.stop) : valueText(take, r.observed);
   const [copied, setCopied] = useState(false);
 
   const url = typeof window !== "undefined" ? `${window.location.origin}${marketPath(take)}` : "";
