@@ -212,7 +212,7 @@ function Timeline({ take }: { take: Take }) {
           ? "waiting for the day's index value"
           : take.kind === "outperform"
             ? "waiting for the final prices"
-            : take.kind === "hit-high" || take.kind === "hit-low"
+            : take.kind === "hit-high" || take.kind === "hit-low" || take.kind === "long" || take.kind === "short"
               ? "checking every candle"
               : `${Math.round(take.windowSecs / 60)}-minute average price`, until: take.deadlineTs },
     { label: "Resolved", sub: "winners claim", until: Infinity },
@@ -261,6 +261,13 @@ function Rules({ take }: { take: Take }) {
         {(take.kind === "hit-high" || take.kind === "hit-low") && (
           <li>Once the price is hit the answer is known, but the market still runs to its close and resolves after the deadline.</li>
         )}
+        {(take.kind === "long" || take.kind === "short") && (
+          <li>
+            If the stop trades first, or neither level trades by the deadline, it resolves No. If one candle crosses both, their order is unknown and the market is
+            refunded. Once a level is hit the answer is known, but the market still runs to its close. It follows this pool on CoinGecko, not the
+            trader&apos;s exchange.
+          </li>
+        )}
         <li>
           <span className="text-back">Back</span> means you agree with @{take.handle} ({yes ? "Yes" : "No"}).{" "}
           <span className="text-fade">Fade</span> means you don&apos;t ({yes ? "No" : "Yes"}).
@@ -284,6 +291,7 @@ export function termsOf(t: Take): Terms {
     comparator: t.comparator,
     threshold: t.threshold,
     ...(t.upper ? { upper: t.upper } : {}),
+    ...(t.stop ? { stop: t.stop } : {}),
     observationWindowSecs: t.windowSecs,
     priceSource: t.priceSource,
     commitEndTs: t.commitEndTs,
@@ -301,11 +309,14 @@ function ContractTable({ take }: { take: Take }) {
   const rows: [string, React.ReactNode][] = [
     ["Creator's side", `${take.creatorSide === "yes" ? "Yes" : "No"}: ${claimText(take)}`],
     ["Market type", KIND_LABEL[take.kind]],
+    ...(take.stop ? ([["Take profit · stop", `${usd(take.threshold)} · ${usd(take.stop)}`]] as [string, React.ReactNode][]) : []),
     ...(usesPool(take.kind)
       ? ([
           [
             "Settles on",
-            take.kind === "hit-high" || take.kind === "hit-low"
+            take.kind === "long" || take.kind === "short"
+              ? "The first one-minute candle from the end of the pre-market to the deadline that trades past the take profit or the stop"
+              : take.kind === "hit-high" || take.kind === "hit-low"
               ? "The highest high (or lowest low) of every one-minute candle from the end of the pre-market to the deadline"
               : `Mean of the ${mins} one-minute closes ending at the deadline`,
           ],

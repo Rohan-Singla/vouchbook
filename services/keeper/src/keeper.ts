@@ -19,9 +19,9 @@ import { BN } from "@anchor-lang/core";
 import type { PublicKey } from "@solana/web3.js";
 import { betOddsBps, mapAnchorError, type BetVaultAccount, type MarketAccount } from "@pm-amm/sdk";
 import { pg } from "@backtake/db";
-import { formatPrice, priceFromNumber, sourceFromChain, MIN_LIVE_SECS_AT_LAUNCH, PM_AMM_PROGRAM_ID, type MarketKind } from "@backtake/shared";
+import { formatPrice, priceFromNumber, sourceFromChain, stopFromChain, MIN_LIVE_SECS_AT_LAUNCH, PM_AMM_PROGRAM_ID, type MarketKind } from "@backtake/shared";
 import { connection, curator, pmAmm, registry, resolver } from "./env";
-import { forgetPages, observe, observeExtreme, observeFearGreed, observeRelative, publicEvidenceUrl, type TakeObserveResult } from "./price-source";
+import { forgetPages, observe, observeExtreme, observeFearGreed, observeRelative, observeTrade, publicEvidenceUrl, type TakeObserveResult } from "./price-source";
 import { openTake } from "./open-take";
 import * as house from "./house";
 import { allTakes, configPda, priceFromChain, priceToChain, takePda, variant } from "./registry";
@@ -197,7 +197,7 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, m
   if (source === "coingecko-relative" && now < deadline + 300) return;
   const obs = await observeTake(take, source).catch((e: unknown): { ok: false; reason: string } => ({ ok: false, reason: errMsg(e) }));
   if (!obs.ok) {
-    if (now > deadline + (source === "coingecko-fear-greed" ? MAX_WAIT_FEAR_GREED_SECS : MAX_WAIT_SECS)) {
+    if (("final" in obs && obs.final) || now > deadline + (source === "coingecko-fear-greed" ? MAX_WAIT_FEAR_GREED_SECS : MAX_WAIT_SECS)) {
       await curatorRegistry.methods
         .closeWithoutOutcome({ void: {} })
         .accounts({ take: takePda(id), curator: curator.publicKey })
@@ -260,6 +260,13 @@ async function observeTake(take: TakeAccount, source: ReturnType<typeof sourceFr
     case "coingecko-onchain-high":
     case "coingecko-onchain-low":
       return observeExtreme(take.network, take.pool, from, deadline, source === "coingecko-onchain-high" ? "high" : "low");
+    case "coingecko-onchain-first-high":
+    case "coingecko-onchain-first-low": {
+      const stop = stopFromChain(take.priceSource);
+      if (!stop) return { ok: false, final: true, reason: "the trade has no stop on chain" };
+      const side = source === "coingecko-onchain-first-high" ? "long" : "short";
+      return observeTrade(take.network, take.pool, from, deadline, side, Number(formatPrice(priceFromChain(take.threshold))), Number(formatPrice(stop)));
+    }
     default: {
       const r = await observe(take.network, take.pool, deadline, take.observationWindowSecs);
       if (!r.ok) return r;

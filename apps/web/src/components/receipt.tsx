@@ -33,7 +33,7 @@ export function Receipt({ take }: { take: Take }) {
             @{take.handle} said {claimText(take)}, at {fullTime(take.deadlineTs)}.
           </p>
           <p className="num mt-4 text-4xl">{shown}</p>
-          <p className="label mt-1">{take.kind === "fear-greed" ? "index for the day" : take.kind === "outperform" ? "relative change since the pre-market ended" : take.kind === "hit-high" ? "highest price in the period" : take.kind === "hit-low" ? "lowest price in the period" : `resolution price · ${Math.round(take.windowSecs / 60)}-minute mean`}</p>
+          <p className="label mt-1">{take.kind === "fear-greed" ? "index for the day" : take.kind === "outperform" ? "relative change since the pre-market ended" : take.kind === "hit-high" ? "highest price in the period" : take.kind === "hit-low" ? "lowest price in the period" : take.kind === "long" || take.kind === "short" ? "deciding price: first level reached, or the deadline close" : `resolution price · ${Math.round(take.windowSecs / 60)}-minute mean`}</p>
         </div>
         <Stamp
           className={`w-fit self-start border-2 px-3 py-1.5 font-mono text-sm font-medium uppercase tracking-[0.12em] ${

@@ -1,7 +1,7 @@
 import { allow } from "@backtake/db";
 import { bad, clientIp, query } from "../lib/http";
 import { PublicKey } from "@solana/web3.js";
-import { DEFAULT_MIN_TOTAL, fitBytes, MAX_LIVE_SECS, MIN_LIVE_SECS_AT_LAUNCH, MIN_TOTALS, parsePrice, usesPool, type MarketKind } from "@backtake/shared";
+import { DEFAULT_MIN_TOTAL, fitBytes, isTrade, MAX_LIVE_SECS, MIN_LIVE_SECS_AT_LAUNCH, MIN_TOTALS, parsePrice, touchKind, usesPool, type MarketKind } from "@backtake/shared";
 import { cg, cgMain, safeSegment } from "../lib/coingecko";
 import { addSubmission, listSubmissions } from "../lib/submissions";
 import { fetchPost, postId } from "../lib/x";
@@ -10,7 +10,7 @@ import { verifiedX, xLoginRequired } from "../lib/x-auth";
 const MIN_LIQUIDITY = 50_000;
 // One wick decides a "hit" market, so its pool must be much deeper.
 const MIN_LIQUIDITY_HIT = 500_000;
-const KINDS: MarketKind[] = ["above", "below", "range", "hit-high", "hit-low", "outperform", "fear-greed"];
+const KINDS: MarketKind[] = ["above", "below", "range", "hit-high", "hit-low", "outperform", "fear-greed", "long", "short"];
 // Markets without a pool stop trading an hour before the deadline.
 const NO_POOL_WINDOW_SECS = 3600;
 
@@ -111,6 +111,17 @@ export async function POST(req: Request) {
     }
     if (!(Number(upperStr) > Number(aboveStr))) return bad("the upper line must be above the lower line");
   }
+  // A trade's take profit is the line; its stop travels in `upper`, the second line.
+  if (isTrade(kind)) {
+    upperStr = String(b.upper ?? "").trim();
+    try {
+      if (parsePrice(upperStr).mantissa.toString().length > 8) return bad("use at most 8 significant digits for the stop");
+    } catch {
+      return bad("the stop must be a plain positive number");
+    }
+    if (kind === "long" && !(Number(upperStr) < Number(aboveStr))) return bad("a long's stop must be below its take profit");
+    if (kind === "short" && !(Number(upperStr) > Number(aboveStr))) return bad("a short's stop must be above its take profit");
+  }
 
   const challengeSecs = Math.round(Number(b.challengeMins) * 60);
   const windowSecs = pooled ? Math.round(Number(b.windowMins ?? 5) * 60) : NO_POOL_WINDOW_SECS;
@@ -163,7 +174,10 @@ export async function POST(req: Request) {
     // A hit line already behind the price would be decided by the first candle.
     if (kind === "hit-high" && !(Number(aboveStr) > (pool.price ?? NaN))) return bad(`a hit line must be above the current price ($${pool.price})`);
     if (kind === "hit-low" && !(Number(aboveStr) < (pool.price ?? NaN))) return bad(`a drop-to line must be below the current price ($${pool.price})`);
-    const min = kind === "hit-high" || kind === "hit-low" ? MIN_LIQUIDITY_HIT : MIN_LIQUIDITY;
+    const [tp, sl, px] = [Number(aboveStr), Number(upperStr), pool.price ?? NaN];
+    if (kind === "long" && !(tp > px && sl < px)) return bad(`a long needs its take profit above and its stop below the current price ($${pool.price})`);
+    if (kind === "short" && !(tp < px && sl > px)) return bad(`a short needs its take profit below and its stop above the current price ($${pool.price})`);
+    const min = touchKind(kind) ? MIN_LIQUIDITY_HIT : MIN_LIQUIDITY;
     if (pool.liquidity < min) {
       return bad(`${pool.name} has $${Math.round(pool.liquidity).toLocaleString()} of liquidity; the minimum for this market type is $${min.toLocaleString()} so one trade cannot move the resolution price`);
     }

@@ -1,6 +1,6 @@
 ---
 title: Market types
-description: Six kinds of call, each resolved by a specific CoinGecko endpoint.
+description: Seven kinds of call, each resolved by a specific CoinGecko endpoint.
 icon: Shapes
 ---
 
@@ -12,6 +12,23 @@ icon: Shapes
 | **Hit price / Drop to** | Any one-minute high (or low) from the end of the pre-market to the deadline goes past the line | Pool OHLCV |
 | **Outperforms** | Coin A's price change from the end of the pre-market to the deadline beats coin B's | `/coins/{id}/market_chart/range` |
 | **Fear & Greed** | CoinGecko's index for a UTC day is above a level (1 to 99); the deadline is 00:00 UTC after that day | `/global/fear_and_greed_chart` |
+| **Long / Short** | A posted trade reaches its take profit before its stop, by the deadline | Pool OHLCV |
+
+## Long and short (trades)
+
+For a trader who posts a position with a take profit and a stop loss: "Longed SOL at $57.30, TP
+$65, SL $54." The market asks whether the trade hits its take profit before its stop.
+
+- **Yes** if a one-minute candle trades strictly past the take profit before any candle trades
+  strictly past the stop.
+- **No** if the stop comes first, or if neither level trades by the deadline.
+- **Refunded** if a single one-minute candle crosses both levels, since its order is unknown.
+- Both levels must still be ahead of the price when the market opens, and, as with Hit price, the
+  pool needs at least $500k of liquidity, because one wick can decide it.
+
+The market follows CoinGecko's price for the pool, not the trader's exchange. A stop can trigger on
+a perp exchange and not in the pool, or the other way round, so this is a market on the trade's
+setup, not on the trader's actual profit. Nothing checks that the trader really opened the position.
 
 ## How a type is stored
 
@@ -19,13 +36,16 @@ On chain, a type is a **comparator** plus a **price source**, and both are part 
 
 - Comparators: `Above`, `Below`, `Between { upper }`.
 - Price sources: `CoinGeckoOnchainOhlcv`, `CoinGeckoOnchainHigh`, `CoinGeckoOnchainLow`,
-  `CoinGeckoRelative`, `CoinGeckoFearGreed`.
+  `CoinGeckoRelative`, `CoinGeckoFearGreed`, and for trades `CoinGeckoOnchainFirstHigh { stop }`
+  (a long, compared `Above` its take profit) and `CoinGeckoOnchainFirstLow { stop }` (a short,
+  compared `Below`). The keeper records the deciding candle's high or low, or the deadline close,
+  and the program decides Yes or No from that, as for every other type.
 
 Prices are stored as `mantissa × 10^expo`, so a BONK line of $0.000002 compares exactly.
 
 ## Details worth knowing
 
-- **Hit and Drop-to markets keep trading after the line is crossed**, when the result is already
-  known. The market page says so.
+- **Hit, Drop-to and trade markets keep trading after a level is crossed**, when the result is
+  already known, and resolve at the deadline. The market page says so.
 - **Outperforms** waits five minutes after the deadline for CoinGecko's prices to settle.
 - **Price lines must be strict**: "above $66" resolves Yes only if the price is strictly above $66.

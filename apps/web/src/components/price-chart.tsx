@@ -45,6 +45,8 @@ export function PriceChart({ take }: { take: Take }) {
   }, []);
 
   const threshold = Number(formatPrice(take.threshold));
+  // A trade's stop, drawn as a second line.
+  const stop = take.stop ? Number(formatPrice(take.stop)) : null;
   const g = useMemo(() => {
     if (!closes || closes.length < 2) return null;
     const t0 = closes[0][0];
@@ -54,15 +56,16 @@ export function PriceChart({ take }: { take: Take }) {
     const lo0 = Math.min(...vals);
     const hi0 = Math.max(...vals);
     const near = threshold > lo0 - (hi0 - lo0) * 1.5 && threshold < hi0 + (hi0 - lo0) * 1.5;
-    const lo = near ? Math.min(lo0, threshold) : lo0;
-    const hi = near ? Math.max(hi0, threshold) : hi0;
+    const stopNear = stop !== null && stop > lo0 - (hi0 - lo0) * 1.5 && stop < hi0 + (hi0 - lo0) * 1.5;
+    const lo = Math.min(lo0, near ? threshold : lo0, stopNear ? stop! : lo0);
+    const hi = Math.max(hi0, near ? threshold : hi0, stopNear ? stop! : hi0);
     const span = hi - lo || hi * 0.01;
     const x = (t: number) => PAD.l + ((t - t0) / (t1 - t0)) * (W - PAD.l - PAD.r);
     const y = (v: number) => PAD.t + (1 - (v - (lo - span * 0.1)) / (span * 1.2)) * (H - PAD.t - PAD.b);
     const path = closes.map(([t, v], i) => `${i ? "L" : "M"}${x(t).toFixed(1)},${y(v).toFixed(1)}`).join("");
     const area = `${path}L${x(t1).toFixed(1)},${H - PAD.b}L${x(t0).toFixed(1)},${H - PAD.b}Z`;
-    return { x, y, path, area, t0, t1, near, lo, hi };
-  }, [closes, threshold, W]);
+    return { x, y, path, area, t0, t1, near, stopNear, lo, hi };
+  }, [closes, threshold, stop, W]);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -181,7 +184,16 @@ export function PriceChart({ take }: { take: Take }) {
               <>
                 <line x1={PAD.l} x2={W - PAD.r} y1={g.y(threshold)} y2={g.y(threshold)} className="stroke-paper-2" strokeDasharray="4 4" />
                 <text x={W - PAD.r + 8} y={g.y(threshold) + 4} className="fill-paper font-mono text-[11px]">
+                  {stop !== null ? "TP " : ""}
                   {priceText(threshold)}
+                </text>
+              </>
+            )}
+            {g.stopNear && stop !== null && (
+              <>
+                <line x1={PAD.l} x2={W - PAD.r} y1={g.y(stop)} y2={g.y(stop)} className="stroke-fade" strokeDasharray="4 4" />
+                <text x={W - PAD.r + 8} y={g.y(stop) + 4} className="fill-fade font-mono text-[11px]">
+                  SL {priceText(stop)}
                 </text>
               </>
             )}
@@ -221,7 +233,7 @@ export function PriceChart({ take }: { take: Take }) {
 
       <figcaption className="label mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1">
         <span><CgLink /> on-chain candles · {range.timeframe === "minute" ? `${range.aggregate}-minute` : range.aggregate === 1 ? "hourly" : `${range.aggregate}-hour`} closes</span>
-        <span>{g?.near === false ? `price line ${priceText(threshold)} is off this scale` : "dashed: price line · shaded: resolution window"}</span>
+        <span>{g?.near === false ? `price line ${priceText(threshold)} is off this scale` : stop !== null ? "dashed: take profit and stop" : "dashed: price line · shaded: resolution window"}</span>
       </figcaption>
     </figure>
   );

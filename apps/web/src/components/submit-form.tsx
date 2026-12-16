@@ -7,7 +7,7 @@ import { ShareLink } from "./share-link";
 import { fullTime, localInput, shortTime, usdNum } from "@/lib/format";
 import { useWallet } from "@/lib/wallet";
 import { submissionQuestion } from "@/lib/submission-text";
-import { byteLength, DEFAULT_MIN_TOTAL, fitBytes, KIND_LABEL, MAX_QUOTE_BYTES, MIN_TOTALS, type MarketKind } from "@backtake/shared";
+import { byteLength, DEFAULT_MIN_TOTAL, fitBytes, isTrade, KIND_LABEL, MAX_QUOTE_BYTES, MIN_TOTALS, touchKind, type MarketKind } from "@backtake/shared";
 import { useXLogin } from "@/lib/x-login";
 
 interface Post {
@@ -81,6 +81,8 @@ const TYPES: { kind: FormKind; label: string; hint: string; sides: [string, stri
   { kind: "hit-low", label: "Drop to", hint: "Falls to a price at any point", sides: ["Drops to it", "Doesn't"] },
   { kind: "outperform", label: "Outperforms", hint: "One coin beats another", sides: ["First wins", "Second wins"] },
   { kind: "fear-greed", label: "Fear & Greed", hint: "CoinGecko's sentiment index", sides: ["Above", "At or below"] },
+  { kind: "long", label: "Long", hint: "A posted long: take profit before stop?", sides: ["TP first", "Stopped or out of time"] },
+  { kind: "short", label: "Short", hint: "A posted short: take profit before stop?", sides: ["TP first", "Stopped or out of time"] },
 ];
 const chainKind = (k: FormKind): MarketKind => (k === "updown" ? "above" : k);
 const pooled = (k: FormKind) => k !== "outperform" && k !== "fear-greed";
@@ -100,6 +102,9 @@ export function SubmitForm() {
     if (k && TYPES.some((t) => t.kind === k)) setKind(k as FormKind);
     const a = q.get("above");
     if (a && Number(a) > 0) setAbove(a);
+    // A range's upper line or a trade's stop.
+    const u = q.get("upper") ?? q.get("stop");
+    if (u && Number(u) > 0) setUpper(u);
     if (q.get("side") === "no") setSide("no");
     const d = Number(q.get("deadline"));
     if (d > Date.now() / 1000) setDeadline(localInput(d));
@@ -127,7 +132,7 @@ export function SubmitForm() {
       .catch(() => {});
   }, [kind, fngNow]);
   const type = TYPES.find((t) => t.kind === kind)!;
-  const minLiq = kind === "hit-high" || kind === "hit-low" ? MIN_LIQUIDITY_HIT : MIN_LIQUIDITY;
+  const minLiq = touchKind(chainKind(kind)) ? MIN_LIQUIDITY_HIT : MIN_LIQUIDITY;
 
   const [side, setSide] = useState<"yes" | "no">("yes");
   const [above, setAbove] = useState("");
@@ -181,6 +186,8 @@ export function SubmitForm() {
     poolId &&
     Number(line) > 0 &&
     (kind !== "range" || Number(upper) > Number(line)) &&
+    (kind !== "long" || (Number(upper) > 0 && Number(upper) < Number(line))) &&
+    (kind !== "short" || Number(upper) > Number(line)) &&
     (kind !== "fear-greed" || (/^\d{1,2}$/.test(line) && Number(line) >= 1)) &&
     (kind !== "outperform" || pool?.coinId !== rival?.coinId) &&
     Number.isFinite(deadlineTs);
@@ -205,7 +212,7 @@ export function SubmitForm() {
           asset,
           pool: poolId,
           above: line,
-          ...(kind === "range" ? { upper: upper.trim() } : {}),
+          ...(kind === "range" || isTrade(chainKind(kind)) ? { upper: upper.trim() } : {}),
           side,
           deadlineTs,
           challengeMins,
@@ -340,7 +347,7 @@ export function SubmitForm() {
                   <p className="mt-2 text-xs text-paper-3">
                     Pools from CoinGecko&apos;s on-chain data, deepest first. Only coins CoinGecko lists can be used, which keeps out copycat
                     tokens with the same ticker. Pools under {usdNum(minLiq)} of liquidity are refused so one trade cannot move the result
-                    {minLiq > MIN_LIQUIDITY ? "; a hit market is decided by a single candle, so it needs a deeper pool" : ""}.
+                    {minLiq > MIN_LIQUIDITY ? "; a hit or trade market is decided by a single candle, so it needs a deeper pool" : ""}.
                   </p>
                 )
               )}
@@ -376,7 +383,7 @@ export function SubmitForm() {
               </div>
             ) : (
               <label className="block">
-                <span className="label">{kind === "fear-greed" ? "Index level (1 to 99)" : kind === "range" ? "Lower line (USD)" : "Price level (USD)"}</span>
+                <span className="label">{kind === "fear-greed" ? "Index level (1 to 99)" : kind === "range" ? "Lower line (USD)" : isTrade(chainKind(kind)) ? "Take profit (USD)" : "Price level (USD)"}</span>
                 <input
                   inputMode="decimal"
                   value={above}
@@ -386,14 +393,14 @@ export function SubmitForm() {
                 />
               </label>
             )}
-            {kind === "range" && (
+            {(kind === "range" || isTrade(chainKind(kind))) && (
               <label className="block">
-                <span className="label">Upper line (USD)</span>
+                <span className="label">{kind === "range" ? "Upper line (USD)" : "Stop loss (USD)"}</span>
                 <input
                   inputMode="decimal"
                   value={upper}
                   onChange={(e) => setUpper(e.target.value.replace(/[^\d.]/g, ""))}
-                  placeholder="75"
+                  placeholder={kind === "short" ? "75" : kind === "long" ? "60" : "75"}
                   className="num mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2 text-sm outline-none focus:border-paper-3"
                 />
               </label>
@@ -476,7 +483,7 @@ export function SubmitForm() {
                 so a thin market cannot be pushed around with a few dollars.
               </span>
             </div>
-            {pooled(kind) && kind !== "hit-high" && kind !== "hit-low" && (
+            {pooled(kind) && !touchKind(chainKind(kind)) && (
               <label className="block">
                 <span className="label">Resolution price</span>
                 <select
@@ -518,7 +525,9 @@ export function SubmitForm() {
                 ? `Resolves on CoinGecko's index value for ${fngDay}, published the next morning.`
                 : kind === "outperform"
                   ? `Resolves on CoinGecko's aggregated prices at ${fullTime(deadlineTs)}.`
-                  : kind === "hit-high" || kind === "hit-low"
+                  : isTrade(chainKind(kind))
+                    ? `Resolves on which of the two levels ${pool?.name}'s one-minute candles on CoinGecko reach first, until ${fullTime(deadlineTs)}. Neither by then is No; a candle crossing both is refunded.`
+                    : kind === "hit-high" || kind === "hit-low"
                     ? `Resolves on every one-minute candle of ${pool?.name} on CoinGecko until ${fullTime(deadlineTs)}.`
                     : `Resolves on the ${windowMins}-minute average of ${pool?.name} on CoinGecko ending ${fullTime(deadlineTs)}.`}{" "}
               The pre-market runs for {CHALLENGE.find(([m]) => m === challengeMins)?.[1]} once it is listed, then it trades live.

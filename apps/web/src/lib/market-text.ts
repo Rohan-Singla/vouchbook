@@ -25,6 +25,9 @@ export function sideText(t: Take, side: "yes" | "no"): string {
     }
     case "fear-greed":
       return yes ? `Fear & Greed ends above ${formatPrice(t.threshold)}` : `Fear & Greed ends at ${formatPrice(t.threshold)} or lower`;
+    case "long":
+    case "short":
+      return yes ? `the ${t.asset} ${t.kind} hits ${line} before ${usd(t.stop ?? t.threshold)}` : `the ${t.asset} ${t.kind} is stopped out or runs out of time`;
     default:
       return yes ? `${t.asset} ends above ${line}` : `${t.asset} ends at or below ${line}`;
   }
@@ -54,6 +57,8 @@ export function sourceText(t: Take, poolName?: string, dex?: string): string {
       return "Prices come from CoinGecko's aggregated coin prices (its /coins/market_chart API), the first point at or after each time (CoinGecko keeps hourly points for past times, so a reading can be up to an hour later). CoinGecko may revise them for up to two days; the value read at resolution is recorded with a hash of the response.";
     case "hit-high":
     case "hit-low":
+    case "long":
+    case "short":
       return `The price comes from CoinGecko's 1-minute candles for the ${pool}, every candle from the end of the pre-market to the deadline.`;
     default:
       return `The price comes from CoinGecko's 1-minute candles for the ${pool}. A minute with no trades keeps the previous close.`;
@@ -69,6 +74,9 @@ export function lineText(t: Take): string {
       return `vs ${relativeSymbols(t.asset).b}`;
     case "fear-greed":
       return `index ${formatPrice(t.threshold)}`;
+    case "long":
+    case "short":
+      return `TP ${usd(t.threshold)} · SL ${usd(t.stop ?? t.threshold)}`;
     case "below":
     case "hit-low":
       return `below ${usd(t.threshold)}`;

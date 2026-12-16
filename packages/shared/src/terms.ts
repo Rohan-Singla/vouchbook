@@ -16,6 +16,8 @@ export interface Terms {
   threshold: Price;
   /** Upper line of a "between" market. Absent otherwise, so older terms hash exactly as before. */
   upper?: Price;
+  /** A trade's stop. Absent otherwise, for the same reason. */
+  stop?: Price;
   observationWindowSecs: number; // mean of 1m closes over this window, ending at the deadline
   priceSource: PriceSource;
   commitEndTs: number;
@@ -32,6 +34,7 @@ export function canonicalTerms(t: Terms): string {
     comparator: t.comparator,
     threshold: formatPrice(t.threshold),
     ...(t.comparator === "between" && t.upper ? { upper: formatPrice(t.upper) } : {}),
+    ...(t.stop ? { stop: formatPrice(t.stop) } : {}),
     observationWindowSecs: t.observationWindowSecs,
     priceSource: t.priceSource,
     commitEndTs: t.commitEndTs,
@@ -49,7 +52,7 @@ export const termsHashHex = (t: Terms) => bytesToHex(termsHash(t));
 export function termsQuestion(t: Terms): string {
   const when = (ts: number) => new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
   return questionText(
-    { kind: kindOf(t.priceSource, t.comparator), asset: t.asset, pool: t.pool, threshold: t.threshold, upper: t.upper ?? null, deadlineTs: t.deadlineTs },
+    { kind: kindOf(t.priceSource, t.comparator), asset: t.asset, pool: t.pool, threshold: t.threshold, upper: t.upper ?? null, stop: t.stop ?? null, deadlineTs: t.deadlineTs },
     (p) => `$${formatPrice(p)}`,
     when,
   );

@@ -2,7 +2,7 @@ import { BN } from "@anchor-lang/core";
 import { canonicalToken } from "./palette";
 import { PublicKey } from "@solana/web3.js";
 import type { BetVaultAccount, MarketAccount } from "@pm-amm/sdk";
-import { comparatorFromChain, kindOf, questionText, sourceFromChain, type Comparator, type MarketKind, type Price, type PriceSource } from "@backtake/shared";
+import { comparatorFromChain, kindOf, questionText, sourceFromChain, stopFromChain, type Comparator, type MarketKind, type Price, type PriceSource } from "@backtake/shared";
 import type { registryReader } from "./chain";
 import { marketState, type MarketState } from "./pm-amm/pm-amm-helpers";
 
@@ -40,6 +40,8 @@ export interface Take {
   threshold: Price;
   /** Upper line of a range market. */
   upper: Price | null;
+  /** A long or short's stop; its take profit is `threshold`. */
+  stop: Price | null;
   windowSecs: number;
   commitEndTs: number;
   tradingEndTs: number;
@@ -169,6 +171,7 @@ function buildTake(publicKey: PublicKey, t: RawTake["account"], vault: BetVaultA
     priceSource,
     threshold: price(t.threshold),
     upper,
+    stop: stopFromChain(t.priceSource),
     windowSecs: t.observationWindowSecs,
     commitEndTs: num(t.commitEndTs),
     tradingEndTs: tradingEnd,

@@ -26,7 +26,7 @@ export interface Submission {
   /** Market type; "above" when absent (submissions from before types existed). */
   kind?: MarketKind;
   above: string;
-  /** Upper line of a range market. */
+  /** Upper line of a range market, or the stop of a long or short. */
   upper?: string;
   side: "yes" | "no";
   deadlineTs: number;

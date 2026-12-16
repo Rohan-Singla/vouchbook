@@ -35,6 +35,10 @@ export function marketSlug(t: Take): string {
     case "fear-greed":
       words = `fear greed above ${line} ${by}`;
       break;
+    case "long":
+    case "short":
+      words = `${t.asset} ${t.kind} tp ${line} sl ${formatPrice(t.stop ?? t.threshold)} ${by}`;
+      break;
     default:
       words = `${t.asset} above ${line} ${by}`;
   }

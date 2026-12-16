@@ -10,6 +10,8 @@ declare_id!("6DEH1jQgr5ZN2Wm11E4r99JFEVQsVQPkst5mmHSTbsgb");
 
 /// pm-AMM program (same ID on devnet and mainnet). Every take must point at one of its bet vaults.
 pub const PM_AMM_PROGRAM_ID: Pubkey = pubkey!("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");
+/// Vouchbook's order-book exchange. A take can point at one of its markets instead.
+pub const VOUCH_EXCHANGE_PROGRAM_ID: Pubkey = pubkey!("5PHVkeXQ2LofzNsxaKBTFAiRb1jGYaTFq8eSGoQTtinD");
 
 pub const MAX_HANDLE: usize = 32;
 pub const MAX_URL: usize = 200;
@@ -50,14 +52,15 @@ pub mod take_registry {
         if let Comparator::Between { upper } = args.comparator {
             require!(upper.gt(&args.threshold)?, RegistryError::InvalidTerms);
         }
+        args.price_source.check(&args.comparator, &args.threshold)?;
         require!(args.observation_window_secs > 0, RegistryError::InvalidTerms);
 
         let now = Clock::get()?.unix_timestamp;
         require!(args.commit_end_ts > now, RegistryError::InvalidTerms);
         require!(args.deadline_ts > args.commit_end_ts, RegistryError::InvalidTerms);
-        require_keys_eq!(
-            *ctx.accounts.bet_vault.owner,
-            PM_AMM_PROGRAM_ID,
+        let venue = *ctx.accounts.bet_vault.owner;
+        require!(
+            venue == PM_AMM_PROGRAM_ID || venue == VOUCH_EXCHANGE_PROGRAM_ID,
             RegistryError::NotABetVault
         );
 
@@ -176,7 +179,8 @@ pub struct RegisterTake<'info> {
         bump
     )]
     pub take: Account<'info, Take>,
-    /// CHECK: only its owner is checked (must be the pm-AMM program). The curator created it.
+    /// CHECK: only its owner is checked (a pm-AMM bet vault or a vouch_exchange market). The
+    /// curator created it.
     pub bet_vault: UncheckedAccount<'info>,
     #[account(mut)]
     pub curator: Signer<'info>,
@@ -361,6 +365,31 @@ pub enum PriceSource {
     CoinGeckoOnchainHigh,
     /// `pool` is a pool address; the value is the lowest 1-minute low over the same span.
     CoinGeckoOnchainLow,
+    /// A long with a take profit (the threshold) and a stop below it. `pool` is a pool address.
+    /// The value is the high of the first 1-minute candle trading above the threshold, the low of
+    /// the first one trading below `stop`, or the close at the deadline if neither, so `Above`
+    /// makes Yes "take profit before stop". A candle crossing both cannot be ordered; it is void.
+    CoinGeckoOnchainFirstHigh { stop: Price },
+    /// The short mirror: take profit below, `stop` above, compared with `Below`.
+    CoinGeckoOnchainFirstLow { stop: Price },
+}
+
+impl PriceSource {
+    /// A trade's stop must sit on the losing side of its take profit, under the matching comparator.
+    pub fn check(&self, comparator: &Comparator, threshold: &Price) -> Result<()> {
+        match self {
+            PriceSource::CoinGeckoOnchainFirstHigh { stop } => {
+                require!(*comparator == Comparator::Above, RegistryError::InvalidTerms);
+                require!(stop.mantissa > 0 && threshold.gt(stop)?, RegistryError::InvalidTerms);
+            }
+            PriceSource::CoinGeckoOnchainFirstLow { stop } => {
+                require!(*comparator == Comparator::Below, RegistryError::InvalidTerms);
+                require!(stop.gt(threshold)?, RegistryError::InvalidTerms);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
@@ -412,7 +441,7 @@ pub enum RegistryError {
     FieldTooLong,
     #[msg("Terms are invalid (threshold, window or timestamps)")]
     InvalidTerms,
-    #[msg("The linked account is not owned by the pm-AMM program")]
+    #[msg("The linked account is not a pm-AMM bet vault or a Vouchbook exchange market")]
     NotABetVault,
     #[msg("Take is already confirmed by its creator")]
     AlreadyConfirmed,
@@ -446,6 +475,23 @@ mod tests {
         assert!(!range.holds(&p(60, 0), &line).unwrap()); // both edges are outside
         assert!(!range.holds(&p(65, 0), &line).unwrap());
         assert!(!range.holds(&p(70, 0), &line).unwrap());
+    }
+
+    #[test]
+    fn trades_need_the_stop_on_the_losing_side() {
+        let tp = p(65, 0);
+        let long = PriceSource::CoinGeckoOnchainFirstHigh { stop: p(54, 0) };
+        assert!(long.check(&Comparator::Above, &tp).is_ok());
+        assert!(long.check(&Comparator::Below, &tp).is_err());
+        assert!(PriceSource::CoinGeckoOnchainFirstHigh { stop: p(70, 0) }.check(&Comparator::Above, &tp).is_err());
+        assert!(PriceSource::CoinGeckoOnchainFirstHigh { stop: p(0, 0) }.check(&Comparator::Above, &tp).is_err());
+        let short = PriceSource::CoinGeckoOnchainFirstLow { stop: p(70, 0) };
+        assert!(short.check(&Comparator::Below, &tp).is_ok());
+        assert!(short.check(&Comparator::Above, &tp).is_err());
+        assert!(PriceSource::CoinGeckoOnchainFirstLow { stop: p(60, 0) }.check(&Comparator::Below, &tp).is_err());
+        // Take profit hit first is recorded above the line (Yes); a stop or the deadline close, below (No).
+        assert!(Comparator::Above.holds(&p(6510, -2), &tp).unwrap());
+        assert!(!Comparator::Above.holds(&p(5390, -2), &tp).unwrap());
     }
 
     #[test]

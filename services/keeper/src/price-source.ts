@@ -149,35 +149,35 @@ export interface TakeObservation {
   evidenceHash: Uint8Array;
   rawBody: string;
 }
-export type TakeObserveResult = { ok: true; obs: TakeObservation } | { ok: false; reason: string };
+/** `final` means waiting cannot help (a trade whose order is unknown), so the take is void now. */
+export type TakeObserveResult = { ok: true; obs: TakeObservation } | { ok: false; reason: string; final?: boolean };
 
 /**
- * Highest 1-minute high (or lowest low) of the pool from `fromTs` to `deadlineTs`, for "hits a
- * price" markets. Pages back 1000 candles at a time. Every page's raw body goes into the evidence.
+ * Every 1-minute candle of the pool from `fromTs` to `deadlineTs`, oldest first, each with the path
+ * of the page it came from. Pages back 1000 candles at a time; every page's raw body is returned
+ * for the evidence hash.
  */
-export async function observeExtreme(network: string, pool: string, fromTs: number, deadlineTs: number, which: "high" | "low"): Promise<TakeObserveResult> {
+async function minuteCandles(network: string, pool: string, fromTs: number, deadlineTs: number) {
   const key = process.env.COINGECKO_API_KEY;
   const bodies: string[] = [];
-  let extreme: number | null = null;
+  const candles: { row: number[]; path: string }[] = [];
   let before = deadlineTs;
-  let lastPath = "";
-  let decidingPath = "";
   // 1000 one-minute candles per page; enough pages to cover the whole live period (up to ~90 days).
   const pages = Math.ceil((deadlineTs - fromTs) / 60_000) + 1;
   for (let page = 0; page < pages && before > fromTs; page++) {
-    lastPath = `/networks/${network}/pools/${pool}/ohlcv/minute?aggregate=1&currency=usd&token=base&limit=1000&before_timestamp=${before}`;
+    const path = `/networks/${network}/pools/${pool}/ohlcv/minute?aggregate=1&currency=usd&token=base&limit=1000&before_timestamp=${before}`;
     // The cache only saves CoinGecko calls; if Valkey is down, fetch as if it were empty.
-    let raw = await withDeadline(redis().get(pageKey(lastPath))).catch(() => null);
+    let raw = await withDeadline(redis().get(pageKey(path))).catch(() => null);
     if (raw === null) {
-      const url = key ? `${MAIN}/onchain${lastPath}` : PUBLIC_BASE + lastPath;
+      const url = key ? `${MAIN}/onchain${path}` : PUBLIC_BASE + path;
       const res = await fetch(url, { headers: key ? { "x-cg-pro-api-key": key } : {} });
       raw = await res.text();
-      if (!res.ok) return { ok: false, reason: `HTTP ${res.status} from price source` };
+      if (!res.ok) return { error: `HTTP ${res.status} from price source` } as const;
       if (before < Date.now() / 1000 - 3600 && JSON.parse(raw)?.data?.attributes?.ohlcv_list?.length) {
         const page = raw;
         await withDeadline(Promise.all([
-          redis().set(pageKey(lastPath), page, "EX", PAGE_TTL_SECS),
-          redis().sadd(poolPagesKey(pool), pageKey(lastPath)),
+          redis().set(pageKey(path), page, "EX", PAGE_TTL_SECS),
+          redis().sadd(poolPagesKey(pool), pageKey(path)),
           redis().expire(poolPagesKey(pool), PAGE_TTL_SECS),
         ])).catch(() => {});
       }
@@ -185,20 +185,72 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
     bodies.push(raw);
     const rows: number[][] = JSON.parse(raw)?.data?.attributes?.ohlcv_list ?? [];
     if (!rows.length) break;
-    for (const r of rows) {
-      if (r[0] < fromTs || r[0] >= deadlineTs) continue;
-      const v = which === "high" ? r[2] : r[3];
-      if (extreme === null || (which === "high" ? v > extreme : v < extreme)) {
-        extreme = v;
-        decidingPath = lastPath;
-      }
-    }
+    for (const r of rows) if (r[0] >= fromTs && r[0] < deadlineTs) candles.push({ row: r, path });
     before = Math.min(...rows.map((r) => r[0]));
   }
+  candles.sort((a, b) => a.row[0] - b.row[0]);
+  return { candles, rawBody: bodies.join("\n") } as const;
+}
+
+/**
+ * Highest 1-minute high (or lowest low) of the pool from `fromTs` to `deadlineTs`, for "hits a
+ * price" markets.
+ */
+export async function observeExtreme(network: string, pool: string, fromTs: number, deadlineTs: number, which: "high" | "low"): Promise<TakeObserveResult> {
+  const read = await minuteCandles(network, pool, fromTs, deadlineTs);
+  if ("error" in read) return { ok: false, reason: read.error! };
+  let extreme: number | null = null;
+  let decidingPath = "";
+  for (const { row: r, path } of read.candles) {
+    const v = which === "high" ? r[2] : r[3];
+    if (extreme === null || (which === "high" ? v > extreme : v < extreme)) {
+      extreme = v;
+      decidingPath = path;
+    }
+  }
   if (extreme === null) return { ok: false, reason: "no trades between the end of the pre-market and the deadline" };
-  const rawBody = bodies.join("\n");
   // The evidence link is the page holding the deciding candle; the hash covers every page read.
-  return { ok: true, obs: { value: extreme, evidenceUrl: PUBLIC_BASE + decidingPath, evidenceHash: sha(rawBody), rawBody } };
+  return { ok: true, obs: { value: extreme, evidenceUrl: PUBLIC_BASE + decidingPath, evidenceHash: sha(read.rawBody), rawBody: read.rawBody } };
+}
+
+/**
+ * Which of a trade's two levels the candles (oldest first, [ts, open, high, low, close]) reach
+ * first. A long's take profit is above and its stop below; a short's, the other way round. Both
+ * are strict, like every line on the site. The value is what the registry compares with the take
+ * profit: the deciding candle's high or low, or the last close if neither level traded.
+ */
+export function firstTouch(rows: number[][], side: "long" | "short", takeProfit: number, stop: number):
+  | { kind: "tp" | "stop" | "neither"; value: number; index: number }
+  | { kind: "both"; index: number }
+  | null {
+  // Compared at the 10 significant digits the registry is sent (priceFromNumber), so a wick a hair
+  // past a level never reads as a touch here and as the level itself on chain.
+  const r = (n: number) => Number(n.toPrecision(10));
+  for (let i = 0; i < rows.length; i++) {
+    const high = r(rows[i][2]);
+    const low = r(rows[i][3]);
+    const tp = side === "long" ? high > takeProfit : low < takeProfit;
+    const sl = side === "long" ? low < stop : high > stop;
+    if (tp && sl) return { kind: "both", index: i };
+    if (tp) return { kind: "tp", value: side === "long" ? high : low, index: i };
+    if (sl) return { kind: "stop", value: side === "long" ? low : high, index: i };
+  }
+  if (!rows.length) return null;
+  return { kind: "neither", value: rows[rows.length - 1][4], index: rows.length - 1 };
+}
+
+/** A posted trade: take profit before stop, over the live period. */
+export async function observeTrade(network: string, pool: string, fromTs: number, deadlineTs: number, side: "long" | "short", takeProfit: number, stop: number): Promise<TakeObserveResult> {
+  const read = await minuteCandles(network, pool, fromTs, deadlineTs);
+  if ("error" in read) return { ok: false, reason: read.error! };
+  const hit = firstTouch(read.candles.map((c) => c.row), side, takeProfit, stop);
+  if (!hit) return { ok: false, reason: "no trades between the end of the pre-market and the deadline" };
+  const at = read.candles[hit.index];
+  if (hit.kind === "both") {
+    return { ok: false, final: true, reason: `the ${new Date(at.row[0] * 1000).toISOString().slice(0, 16)} candle crossed both the take profit and the stop` };
+  }
+  // A stop is recorded on its own losing side of the take profit, so the registry says No.
+  return { ok: true, obs: { value: hit.value, evidenceUrl: PUBLIC_BASE + at.path, evidenceHash: sha(read.rawBody), rawBody: read.rawBody } };
 }
 
 /** CoinGecko's Fear and Greed index for the UTC day that ends at `deadlineTs`. Published the next morning. */

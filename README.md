@@ -48,7 +48,8 @@ terms go on chain  set the opening odds  Yes and No shares     closes is the pri
    The creator's scorecard updates: calls, hit rate, and what their backers and faders won or lost.
 
 **Market types:** Above / Below a price, Up or Down from now, Price range, Hit price / Drop to,
-Coin A outperforms coin B, and the CoinGecko Fear & Greed index.
+Coin A outperforms coin B, the CoinGecko Fear & Greed index, and **Long / Short**: a trade posted with
+a take profit and a stop, which resolves Yes if the take profit trades first.
 
 ## How CoinGecko API is used
 

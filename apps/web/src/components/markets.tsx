@@ -37,8 +37,9 @@ const TYPES: { key: MarketKind | null; label: string }[] = [
   { key: "hit-low", label: "Drop To" },
   { key: "outperform", label: "Outperforms" },
   { key: "fear-greed", label: "Fear & Greed" },
+  { key: "long", label: "Trades" },
 ];
-const kindKey = (k: MarketKind): MarketKind => (k === "below" ? "above" : k);
+const kindKey = (k: MarketKind): MarketKind => (k === "below" ? "above" : k === "short" ? "long" : k);
 
 const SORTS: { key: string; label: string; hint: string }[] = [
   { key: "featured", label: "Featured", hint: "picked by Vouchbook first, then open markets by nearest clock" },

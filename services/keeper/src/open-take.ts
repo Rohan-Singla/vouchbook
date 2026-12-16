@@ -6,7 +6,7 @@
 
 import { BN } from "@anchor-lang/core";
 import { PublicKey } from "@solana/web3.js";
-import { MAX_LIVE_SECS, MIN_LIVE_SECS_AT_LAUNCH, parsePrice, partsOf, sourceToChain, termsHash, termsQuestion, usesPool, type MarketKind, type Price, type Terms } from "@backtake/shared";
+import { MAX_LIVE_SECS, MIN_LIVE_SECS_AT_LAUNCH, isTrade, parsePrice, partsOf, sourceToChain, termsHash, termsQuestion, touchKind, usesPool, type MarketKind, type Price, type Terms } from "@backtake/shared";
 import { curator, fetchVault, pmAmm, registry, resolver } from "./env";
 import { configPda, priceToChain, takePda } from "./registry";
 import { poolInfo, publicEvidenceUrl } from "./price-source";
@@ -22,7 +22,7 @@ export interface OpenTakeInput {
   kind?: MarketKind;
   /** Plain decimal threshold, e.g. "67.5": the line, the lower edge of a range, or the index level. */
   above: string;
-  /** Upper edge of a "range" market. */
+  /** Upper edge of a "range" market, or the stop of a "long" or "short" (whose `above` is the take profit). */
   upper?: string;
   deadlineTs: number;
   challengeSecs: number;
@@ -78,7 +78,7 @@ export function validateTake(i: OpenTakeInput, now = Math.floor(Date.now() / 100
   if (usesPool(kind)) {
     // Hit markets record a 1000-candle page as evidence, whose limit has more digits.
     let evidenceUrl = publicEvidenceUrl(i.network, i.pool, i.deadlineTs, i.windowSecs);
-    if (kind === "hit-high" || kind === "hit-low") evidenceUrl = evidenceUrl.replace(/limit=\d+/, "limit=1000");
+    if (touchKind(kind)) evidenceUrl = evidenceUrl.replace(/limit=\d+/, "limit=1000");
     if (evidenceUrl.length > 200) throw new Error(`evidence URL would be ${evidenceUrl.length} bytes; the registry allows 200`);
   }
   if ((kind === "fear-greed" || kind === "outperform") && !process.env.COINGECKO_API_KEY) {
@@ -99,6 +99,14 @@ export function validateTake(i: OpenTakeInput, now = Math.floor(Date.now() / 100
     if (upper.mantissa.toString().length > 8) throw new Error(`upper line ${i.upper} has more than 8 significant digits`);
     if (!(Number(i.upper) > Number(i.above))) throw new Error("the upper line must be above the lower line");
   }
+  let stop: Price | undefined;
+  if (isTrade(kind)) {
+    if (!i.upper) throw new Error("a trade needs a stop");
+    stop = parsePrice(i.upper);
+    if (stop.mantissa.toString().length > 8) throw new Error(`stop ${i.upper} has more than 8 significant digits`);
+    if (kind === "long" && !(Number(i.upper) < Number(i.above))) throw new Error("a long's stop must be below its take profit");
+    if (kind === "short" && !(Number(i.upper) > Number(i.above))) throw new Error("a short's stop must be above its take profit");
+  }
   // The resolver records the observed mean to 10 significant digits, so a threshold with more digits
   // than that would be decided by rounding rather than by the price.
   if (threshold.mantissa.toString().length > 8) throw new Error(`threshold ${i.above} has more than 8 significant digits`);
@@ -108,7 +116,7 @@ export function validateTake(i: OpenTakeInput, now = Math.floor(Date.now() / 100
   if (liveSecs < MIN_LIVE_SECS_AT_LAUNCH + 60) {
     throw new Error(`live trading would last ${liveSecs}s; need at least ${MIN_LIVE_SECS_AT_LAUNCH + 60}s. Move the deadline or shorten the challenge.`);
   }
-  return { handle, threshold, upper, kind };
+  return { handle, threshold, upper, stop, kind };
 }
 
 /** Pool checks against CoinGecko: enough liquidity, and the asset is the pool's base token. */
@@ -127,13 +135,17 @@ export async function checkPool(i: Pick<OpenTakeInput, "network" | "pool" | "ass
 }
 
 export async function openTake(i: OpenTakeInput): Promise<OpenedTake> {
-  const { handle, threshold, upper, kind } = validateTake(i);
-  // A single wick decides a "hit" market, so it needs a much deeper pool.
+  const { handle, threshold, upper, stop, kind } = validateTake(i);
+  // A single wick decides a "hit" market or a trade, so it needs a much deeper pool.
   if (usesPool(kind)) {
-    const pool = await checkPool({ ...i, minLiquidity: kind === "hit-high" || kind === "hit-low" ? Math.max(i.minLiquidity, 500_000) : i.minLiquidity });
+    const pool = await checkPool({ ...i, minLiquidity: touchKind(kind) ? Math.max(i.minLiquidity, 500_000) : i.minLiquidity });
     // A hit line already behind the price would be decided by the first candle.
     if (kind === "hit-high" && !(Number(i.above) > pool.priceUsd)) throw new Error(`a hit line must be above the current price ($${pool.priceUsd})`);
     if (kind === "hit-low" && !(Number(i.above) < pool.priceUsd)) throw new Error(`a drop-to line must be below the current price ($${pool.priceUsd})`);
+    // Same for a trade: both levels must still be ahead of the price.
+    const [tp, sl] = [Number(i.above), Number(i.upper)];
+    if (kind === "long" && !(tp > pool.priceUsd && sl < pool.priceUsd)) throw new Error(`a long needs its take profit above and its stop below the current price ($${pool.priceUsd})`);
+    if (kind === "short" && !(tp < pool.priceUsd && sl > pool.priceUsd)) throw new Error(`a short needs its take profit below and its stop above the current price ($${pool.priceUsd})`);
   }
   const { source, comparator } = partsOf(kind);
 
@@ -178,6 +190,7 @@ export async function openTake(i: OpenTakeInput): Promise<OpenedTake> {
     comparator,
     threshold,
     ...(upper ? { upper } : {}),
+    ...(stop ? { stop } : {}),
     observationWindowSecs: i.windowSecs,
     priceSource: source,
     commitEndTs,
@@ -198,7 +211,7 @@ export async function openTake(i: OpenTakeInput): Promise<OpenedTake> {
       comparator: comparator === "between" ? { between: { upper: priceToChain(upper!) } } : comparator === "below" ? { below: {} } : { above: {} },
       threshold: priceToChain(threshold),
       observationWindowSecs: i.windowSecs,
-      priceSource: sourceToChain(source) as never,
+      priceSource: sourceToChain(source, stop ? priceToChain(stop) : undefined) as never,
       commitEndTs: new BN(commitEndTs),
       deadlineTs: new BN(i.deadlineTs),
       termsHash: Array.from(termsHash(terms)),

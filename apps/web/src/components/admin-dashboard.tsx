@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminCalls } from "./admin-calls";
 import Link from "next/link";
 import { PublicKey } from "@solana/web3.js";
-import { KIND_LABEL, MIN_LIVE_SECS_AT_LAUNCH, usesPool, type MarketKind } from "@backtake/shared";
+import { KIND_LABEL, MIN_LIVE_SECS_AT_LAUNCH, touchKind, usesPool, type MarketKind } from "@backtake/shared";
 import { submissionQuestion } from "@/lib/submission-text";
 import { connection, explorer, registryReader } from "@/lib/chain";
 import { valueText } from "@/lib/market-text";
@@ -524,7 +524,7 @@ function Request({ s, act, now }: { s: Submission; act: (id: string, body: Recor
   const challengeSecs = editing ? mins * 60 : s.challengeSecs;
   const ok = fits(s, challengeSecs, now);
   const line = Number(editing ? above : s.above);
-  const minLiq = s.kind === "hit-high" || s.kind === "hit-low" ? 500_000 : 50_000;
+  const minLiq = s.kind && touchKind(s.kind) ? 500_000 : 50_000;
   const gap = pool && line > 0 ? (line - pool.priceUsd) / pool.priceUsd : null;
   const choices = [...new Set([...PRE_MARKET_CHOICES, Math.round(s.challengeSecs / 60)])].sort((a, b) => a - b);
 
