@@ -122,8 +122,6 @@ const PUBLIC_MAIN = "https://api.coingecko.com/api/v3";
 // live in Valkey (shared by every keeper, kept across restarts) with a set per pool, so the keeper
 // can drop a pool's pages once its result is recorded (forgetPages). A day's TTL bounds the rest.
 const PAGE_TTL_SECS = 86400;
-/** How long after the deadline a trade waits when its result rests on the last minute's candle. */
-const NEITHER_WAIT_SECS = 600;
 const pageKey = (path: string) => `keeper:page:${path}`;
 const poolPagesKey = (pool: string) => `keeper:pages:${pool}`;
 const sha = (s: string) => new Uint8Array(createHash("sha256").update(s).digest());
@@ -152,8 +150,7 @@ export interface TakeObservation {
   evidenceHash: Uint8Array;
   rawBody: string;
 }
-/** `final` means waiting cannot help (a trade whose order is unknown), so the take is void now. */
-export type TakeObserveResult = { ok: true; obs: TakeObservation } | { ok: false; reason: string; final?: boolean };
+export type TakeObserveResult = { ok: true; obs: TakeObservation } | { ok: false; reason: string };
 
 /**
  * Every 1-minute candle of the pool from `fromTs` to `deadlineTs`, oldest first, each with the path
@@ -258,32 +255,25 @@ export function firstTouch(rows: number[][], side: "long" | "short", takeProfit:
     if (tp && sl) return { kind: "both", index: i };
     if (tp) return { kind: "tp", value: tpField, index: i };
     if (sl) return { kind: "stop", value: stopField, index: i };
-    if (good(close)) {
-      // A close outside its own candle's range is bad data; never let it pass a level no wick did.
-      const bounded = side === "long" ? (good(high) ? Math.min(close, high) : close) : good(low) ? Math.max(close, low) : close;
-      last = { value: bounded, index: i };
-    }
+    // The close is held inside its own candle's range (a close outside it is bad data), so it can
+    // never pass a level no wick did; without a good bounding field the candle's close is not used.
+    const bound = side === "long" ? high : low;
+    if (good(close) && good(bound)) last = { value: side === "long" ? Math.min(close, bound) : Math.max(close, bound), index: i };
   }
   return last && { kind: "neither", ...last };
 }
 
 /** A posted trade: take profit before stop, over the live period. */
-export async function observeTrade(network: string, pool: string, fromTs: number, deadlineTs: number, side: "long" | "short", takeProfit: Price, stop: Price, now: number): Promise<TakeObserveResult> {
+export async function observeTrade(network: string, pool: string, fromTs: number, deadlineTs: number, side: "long" | "short", takeProfit: Price, stop: Price): Promise<TakeObserveResult> {
   const read = await minuteCandles(network, pool, fromTs, deadlineTs);
   if ("error" in read) return { ok: false, reason: read.error! };
   const candles = read.candles;
   const hit = firstTouch(candles.map((c) => c.row), side, takeProfit, stop);
   if (!hit) return { ok: false, reason: "no trades between the end of the pre-market and the deadline" };
   const at = candles[hit.index];
-  // A decision resting on the deadline's last minute, or on "neither", waits: CoinGecko can publish
-  // that minute late, or still be filling it in, and it may hold the touch. Earlier candles are
-  // complete. A minute with no trades never gets a candle, so the wait is bounded.
-  const lastMinute = hit.kind === "neither" || at.row[0] >= deadlineTs - 60;
-  if (lastMinute && now < deadlineTs + NEITHER_WAIT_SECS) {
-    return { ok: false, reason: "waiting for the deadline's last minute to be complete on CoinGecko" };
-  }
   if (hit.kind === "both") {
-    return { ok: false, final: true, reason: `the ${new Date(at.row[0] * 1000).toISOString().slice(0, 16)} candle crossed both the take profit and the stop` };
+    // Not void at once: CoinGecko may still correct a bad print. The keeper voids it if this persists.
+    return { ok: false, reason: `the ${new Date(at.row[0] * 1000).toISOString().slice(0, 16)} candle crossed both the take profit and the stop` };
   }
   // A stop is recorded on its own losing side of the take profit, so the registry says No.
   return { ok: true, obs: { value: hit.value, evidenceUrl: PUBLIC_BASE + at.path, evidenceHash: sha(read.rawBody), rawBody: read.rawBody } };

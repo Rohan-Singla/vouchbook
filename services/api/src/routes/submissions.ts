@@ -1,7 +1,7 @@
 import { allow } from "@backtake/db";
 import { bad, clientIp, query } from "../lib/http";
 import { PublicKey } from "@solana/web3.js";
-import { DEFAULT_MIN_TOTAL, fitBytes, isTrade, MAX_LIVE_SECS, MIN_LIVE_SECS_AT_LAUNCH, MIN_TOTALS, parsePrice, touchKind, tradeProblem, usesPool, type MarketKind } from "@backtake/shared";
+import { DEFAULT_MIN_TOTAL, fitBytes, isTrade, MAX_LIVE_SECS, MIN_LIVE_SECS_AT_LAUNCH, MIN_TOTALS, parsePrice, secondLineProblem, touchKind, tradeProblem, usesPool, type MarketKind } from "@backtake/shared";
 import { cg, cgMain, safeSegment } from "../lib/coingecko";
 import { addSubmission, listSubmissions } from "../lib/submissions";
 import { fetchPost, postId } from "../lib/x";
@@ -104,14 +104,8 @@ export async function POST(req: Request) {
   // A second line: a range's upper edge, or a trade's stop (its take profit is the line).
   let upperStr: string | undefined;
   if (kind === "range" || isTrade(kind)) {
-    const name = kind === "range" ? "the upper line" : "the stop";
     upperStr = String(b.upper ?? "").trim();
-    try {
-      if (parsePrice(upperStr).mantissa.toString().length > 8) return bad(`use at most 8 significant digits for ${name}`);
-    } catch {
-      return bad(`${name} must be a plain positive number`);
-    }
-    const problem = isTrade(kind) ? tradeProblem(kind, Number(aboveStr), Number(upperStr)) : Number(upperStr) > Number(aboveStr) ? null : "the upper line must be above the lower line";
+    const problem = secondLineProblem(kind, aboveStr, upperStr);
     if (problem) return bad(problem);
   }
 

@@ -167,11 +167,13 @@ export async function seed(id: number, take: Take, vault: BetVaultAccount, now: 
     const source = sourceFromChain(take.priceSource);
     const { comparator, upper } = comparatorFromChain(take.comparator);
     const stop = stopFromChain(take.priceSource);
+    // A trade only counts touches after the pre-market, so only that span moves its odds.
+    const secsCounted = take.deadlineTs.toNumber() - (stop ? Math.max(now, take.commitEndTs.toNumber()) : now);
     // No price (pool lookup down, pool delisted) means even odds, not no seed.
     let spot = 0;
     if (source.startsWith("coingecko-onchain")) spot = (await poolInfo(take.network, take.pool).catch(() => null))?.priceUsd ?? 0;
     const line = num(priceFromChain(take.threshold as never));
-    p = spot > 0 ? chanceOfYes({ source, comparator }, spot, line, upper ? num(upper) : stop ? num(stop) : null, take.deadlineTs.toNumber() - now) : 0.5;
+    p = spot > 0 ? chanceOfYes({ source, comparator }, spot, line, upper ? num(upper) : stop ? num(stop) : null, secsCounted) : 0.5;
     // In raw micro-units, with No taking the remainder, so the two orders add up to the total
     // exactly: rounding each side on its own can land a micro-unit under the market's minimum.
     const totalRaw = Math.min(MAX * 1e6, Math.max(SEED * 1e6, vault.minTotal.toNumber()));

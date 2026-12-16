@@ -132,7 +132,9 @@ export function SubmitForm() {
       .catch(() => {});
   }, [kind, fngNow]);
   const type = TYPES.find((t) => t.kind === kind)!;
-  const minLiq = touchKind(chainKind(kind)) ? MIN_LIQUIDITY_HIT : MIN_LIQUIDITY;
+  const marketKind = chainKind(kind);
+  const trade = isTrade(marketKind);
+  const minLiq = touchKind(marketKind) ? MIN_LIQUIDITY_HIT : MIN_LIQUIDITY;
 
   const [side, setSide] = useState<"yes" | "no">("yes");
   const [above, setAbove] = useState("");
@@ -186,7 +188,7 @@ export function SubmitForm() {
     poolId &&
     Number(line) > 0 &&
     (kind !== "range" || Number(upper) > Number(line)) &&
-    (!isTrade(chainKind(kind)) || !tradeProblem(chainKind(kind) as "long" | "short", Number(line), Number(upper))) &&
+    (!isTrade(marketKind) || !tradeProblem(marketKind, Number(line), Number(upper))) &&
     (kind !== "fear-greed" || (/^\d{1,2}$/.test(line) && Number(line) >= 1)) &&
     (kind !== "outperform" || pool?.coinId !== rival?.coinId) &&
     Number.isFinite(deadlineTs);
@@ -211,7 +213,7 @@ export function SubmitForm() {
           asset,
           pool: poolId,
           above: line,
-          ...(kind === "range" || isTrade(chainKind(kind)) ? { upper: upper.trim() } : {}),
+          ...(kind === "range" || trade ? { upper: upper.trim() } : {}),
           side,
           deadlineTs,
           challengeMins,
@@ -382,7 +384,7 @@ export function SubmitForm() {
               </div>
             ) : (
               <label className="block">
-                <span className="label">{kind === "fear-greed" ? "Index level (1 to 99)" : kind === "range" ? "Lower line (USD)" : isTrade(chainKind(kind)) ? "Take profit (USD)" : "Price level (USD)"}</span>
+                <span className="label">{kind === "fear-greed" ? "Index level (1 to 99)" : kind === "range" ? "Lower line (USD)" : trade ? "Take profit (USD)" : "Price level (USD)"}</span>
                 <input
                   inputMode="decimal"
                   value={above}
@@ -392,7 +394,7 @@ export function SubmitForm() {
                 />
               </label>
             )}
-            {(kind === "range" || isTrade(chainKind(kind))) && (
+            {(kind === "range" || trade) && (
               <label className="block">
                 <span className="label">{kind === "range" ? "Upper line (USD)" : "Stop loss (USD)"}</span>
                 <input
@@ -482,7 +484,7 @@ export function SubmitForm() {
                 so a thin market cannot be pushed around with a few dollars.
               </span>
             </div>
-            {pooled(kind) && !touchKind(chainKind(kind)) && (
+            {pooled(kind) && !touchKind(marketKind) && (
               <label className="block">
                 <span className="label">Resolution price</span>
                 <select
@@ -524,9 +526,9 @@ export function SubmitForm() {
                 ? `Resolves on CoinGecko's index value for ${fngDay}, published the next morning.`
                 : kind === "outperform"
                   ? `Resolves on CoinGecko's aggregated prices at ${fullTime(deadlineTs)}.`
-                  : isTrade(chainKind(kind))
+                  : trade
                     ? `Resolves on which of the two levels ${pool?.name}'s one-minute candles on CoinGecko reach first, until ${fullTime(deadlineTs)}. Neither by then is No; a candle crossing both is refunded.`
-                    : touchKind(chainKind(kind))
+                    : touchKind(marketKind)
                     ? `Resolves on every one-minute candle of ${pool?.name} on CoinGecko until ${fullTime(deadlineTs)}.`
                     : `Resolves on the ${windowMins}-minute average of ${pool?.name} on CoinGecko ending ${fullTime(deadlineTs)}.`}{" "}
               The pre-market runs for {CHALLENGE.find(([m]) => m === challengeMins)?.[1]} once it is listed, then it trades live.

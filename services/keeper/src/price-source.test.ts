@@ -51,8 +51,13 @@ describe("firstTouch with bad data", () => {
     // Low 52 is below the stop although the close is missing; a later take profit must not win.
     expect(firstTouch([[0, 56, 57, 52, NaN], c(66, 60)], "long", P("65"), P("54"))).toEqual({ kind: "stop", value: 52, index: 0 });
   });
-  test("a zero or infinite price is never a touch", () => {
-    expect(firstTouch([[0, 60, Infinity, 0, 60]], "long", P("65"), P("54"))).toEqual({ kind: "neither", value: 60, index: 0 });
+  test("a zero or infinite price is never a touch, and an unbounded close is not used", () => {
+    expect(firstTouch([[0, 60, Infinity, 0, 60]], "long", P("65"), P("54"))).toBeNull();
+    expect(firstTouch([c(60, 58, 59), [0, 60, Infinity, 0, 60]], "long", P("65"), P("54"))).toEqual({ kind: "neither", value: 59, index: 0 });
+  });
+  test("a missing high cannot let the close pass the take profit (round 4 regression)", () => {
+    expect(firstTouch([[0, 60, NaN, 58, 66]], "long", P("65"), P("54"))).toBeNull();
+    expect(firstTouch([[0, 1200, 1300, 0, 1050]], "short", P("1110"), P("1500"))).toBeNull();
   });
   test("a 30-day trade checks quickly", () => {
     const rows = Array.from({ length: 43_200 }, (_, i) => c(60 + Math.sin(i / 50), 59 + Math.sin(i / 50)));

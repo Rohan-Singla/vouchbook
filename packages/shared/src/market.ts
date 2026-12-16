@@ -1,4 +1,4 @@
-import { formatPrice, type Price } from "./price";
+import { formatPrice, parsePrice, type Price } from "./price";
 
 /**
  * Market types. On chain a market is a price source plus a comparison; the kind is how we name
@@ -65,6 +65,23 @@ export function tradeProblem(kind: "long" | "short", takeProfit: number, stop: n
   if (kind === "long" && !(takeProfit > price && stop < price)) return `a long needs its take profit above and its stop below the current price ($${price})`;
   if (kind === "short" && !(takeProfit < price && stop > price)) return `a short needs its take profit below and its stop above the current price ($${price})`;
   return null;
+}
+
+/**
+ * What is wrong with a market's second line, or null: a range's upper edge, or a trade's stop. Plain
+ * decimal, at most 8 significant digits, on the right side of the first line (`above`).
+ */
+export function secondLineProblem(kind: "range" | "long" | "short", above: string, upper: string | undefined): string | null {
+  const name = kind === "range" ? "the upper line" : "the stop";
+  let digits: number;
+  try {
+    digits = parsePrice((upper ?? "").trim()).mantissa.toString().length;
+  } catch {
+    return `${name} must be a plain positive number`;
+  }
+  if (digits > 8) return `use at most 8 significant digits for ${name}`;
+  if (kind === "range") return Number(upper) > Number(above) ? null : "the upper line must be above the lower line";
+  return tradeProblem(kind, Number(above), Number(upper));
 }
 
 /** Decided by a single candle's wick, so it needs a much deeper pool than a deadline price. */
