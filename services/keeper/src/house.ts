@@ -91,11 +91,12 @@ export function chanceHighFirst(spot: number, hi: number, lo: number, variance: 
   const i0 = Math.floor(pos);
   let p = new Float64Array(cells + 1);
   let q = new Float64Array(cells + 1);
-  p[i0] += 1 - (pos - i0);
-  p[Math.min(cells, i0 + 1)] += pos - i0;
-  let up = p[cells];
-  p[0] = 0;
-  p[cells] = 0;
+  // Kept off the two edge cells, which count as already reached: a start one cell from a level has
+  // not touched it, and with very few steps that would otherwise decide the answer.
+  const inside = (i: number) => Math.min(cells - 1, Math.max(1, i));
+  p[inside(i0)] += 1 - (pos - i0);
+  p[inside(i0 + 1)] += pos - i0;
+  let up = 0;
   for (let n = 0; n < steps; n++) {
     q.fill(0);
     for (let i = 1; i < cells; i++) {
@@ -111,13 +112,26 @@ export function chanceHighFirst(spot: number, hi: number, lo: number, variance: 
   return up;
 }
 
+/** z from -4 to 4 in steps of 0.25, weighted by the normal density and normalised to sum to 1. */
+const START_GRID: [number, number][] = (() => {
+  const zs = Array.from({ length: 33 }, (_, i) => -4 + i * 0.25);
+  const ws = zs.map((z) => Math.exp((-z * z) / 2));
+  const total = ws.reduce((a, b) => a + b, 0);
+  return zs.map((z, i) => [z, ws[i] / total]);
+})();
+
 /**
  * The house's chance the market resolves Yes, 5% to 95%. Pool markets use the price model; Fear &
  * Greed and outperform markets have no price to model and open at even odds. `second` is a range's
  * upper line or a trade's stop.
  */
-export function chanceOfYes(kind: { source: string; comparator: string }, spot: number, line: number, second: number | null, secsLeft: number): number {
+export function chanceOfYes(kind: { source: string; comparator: string }, spot: number, line: number, second: number | null, secsLeft: number, preSecs = 0): number {
   const sd = VOL * Math.sqrt(Math.max(secsLeft, 60) / (365 * 86400));
+  // A trade counts touches only after the pre-market, but the price still moves during it: average
+  // over where it may start, on a grid of the pre-market's lognormal move. A fine grid, because the
+  // answer jumps at the two levels; starts outside them cost nothing.
+  const sdPre = VOL * Math.sqrt(Math.max(preSecs, 0) / (365 * 86400));
+  const fromStart = (f: (start: number) => number) => (sdPre > 0 ? START_GRID.reduce((sum, [z, w]) => sum + w * f(spot * Math.exp(sdPre * z)), 0) : f(spot));
   const above = (l: number) => cdf(Math.log(spot / l) / sd); // chance the price ends above l
   let p = 0.5;
   if (kind.source === "coingecko-onchain-ohlcv") {
@@ -129,10 +143,10 @@ export function chanceOfYes(kind: { source: string; comparator: string }, spot: 
   } else if (kind.source === "coingecko-onchain-low") {
     p = spot <= line ? 1 : 2 * (1 - above(line));
   } else if (kind.source === "coingecko-onchain-first-high" && second) {
-    p = chanceHighFirst(spot, line, second, sd * sd);
+    p = fromStart((s) => chanceHighFirst(s, line, second, sd * sd));
   } else if (kind.source === "coingecko-onchain-first-low" && second) {
     // A short is the long's mirror: in 1/price its take profit is the level above.
-    p = chanceHighFirst(1 / spot, 1 / line, 1 / second, sd * sd);
+    p = fromStart((s) => chanceHighFirst(1 / s, 1 / line, 1 / second, sd * sd));
   }
   return Math.min(0.95, Math.max(0.05, p));
 }
@@ -167,13 +181,15 @@ export async function seed(id: number, take: Take, vault: BetVaultAccount, now: 
     const source = sourceFromChain(take.priceSource);
     const { comparator, upper } = comparatorFromChain(take.comparator);
     const stop = stopFromChain(take.priceSource);
-    // A trade only counts touches after the pre-market, so only that span moves its odds.
-    const secsCounted = take.deadlineTs.toNumber() - (stop ? Math.max(now, take.commitEndTs.toNumber()) : now);
+    // A trade only counts touches after the pre-market; the pre-market itself moves where it starts.
+    const commitEnd = take.commitEndTs.toNumber();
+    const secsCounted = take.deadlineTs.toNumber() - (stop ? Math.max(now, commitEnd) : now);
+    const preSecs = stop ? Math.max(0, commitEnd - now) : 0;
     // No price (pool lookup down, pool delisted) means even odds, not no seed.
     let spot = 0;
     if (source.startsWith("coingecko-onchain")) spot = (await poolInfo(take.network, take.pool).catch(() => null))?.priceUsd ?? 0;
     const line = num(priceFromChain(take.threshold as never));
-    p = spot > 0 ? chanceOfYes({ source, comparator }, spot, line, upper ? num(upper) : stop ? num(stop) : null, secsCounted) : 0.5;
+    p = spot > 0 ? chanceOfYes({ source, comparator }, spot, line, upper ? num(upper) : stop ? num(stop) : null, secsCounted, preSecs) : 0.5;
     // In raw micro-units, with No taking the remainder, so the two orders add up to the total
     // exactly: rounding each side on its own can land a micro-unit under the market's minimum.
     const totalRaw = Math.min(MAX * 1e6, Math.max(SEED * 1e6, vault.minTotal.toNumber()));

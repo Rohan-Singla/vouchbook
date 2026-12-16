@@ -237,10 +237,12 @@ export function firstTouch(rows: number[][], side: "long" | "short", takeProfit:
   | null {
   const tpNum = Number(formatPrice(takeProfit));
   const stopNum = Number(formatPrice(stop));
-  // Plain float comparison, except within 1e-9 of the level, where rounding could decide it.
+  // Plain float comparison where priceFromNumber keeps 10 significant digits (1e-6 to 1e10) and the
+  // price is more than 1e-9 from the level; anywhere else the recorded value itself is compared.
   const past = (n: number, level: Price, levelNum: number, dir: "above" | "below") => {
     if (!good(n)) return false;
-    if (Math.abs(n - levelNum) > levelNum * 1e-9) return dir === "above" ? n > levelNum : n < levelNum;
+    const tenDigits = n >= 1e-6 && n < 1e10 && levelNum >= 1e-6 && levelNum < 1e10;
+    if (tenDigits && Math.abs(n - levelNum) > levelNum * 1e-9) return dir === "above" ? n > levelNum : n < levelNum;
     const p = priceFromNumber(n);
     return dir === "above" ? priceGt(p, level) : priceGt(level, p);
   };
@@ -272,7 +274,9 @@ export async function observeTrade(network: string, pool: string, fromTs: number
   if (!hit) return { ok: false, reason: "no trades between the end of the pre-market and the deadline" };
   const at = candles[hit.index];
   if (hit.kind === "both") {
-    // Not void at once: CoinGecko may still correct a bad print. The keeper voids it if this persists.
+    // Not void at once: CoinGecko may still correct a bad print, so that page is read fresh next
+    // time instead of from the cache. The keeper voids it if this persists.
+    await withDeadline(redis().del(pageKey(at.path))).catch(() => {});
     return { ok: false, reason: `the ${new Date(at.row[0] * 1000).toISOString().slice(0, 16)} candle crossed both the take profit and the stop` };
   }
   // A stop is recorded on its own losing side of the take profit, so the registry says No.

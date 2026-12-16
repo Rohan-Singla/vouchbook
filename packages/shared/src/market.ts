@@ -51,6 +51,8 @@ export function partsOf(kind: MarketKind): { source: PriceSource; comparator: Co
   }
 }
 
+/** The price sources of posted trades. */
+export const isTradeSource = (s: PriceSource) => s === "coingecko-onchain-first-high" || s === "coingecko-onchain-first-low";
 /** A posted trade: take profit (the line) against a stop. */
 export const isTrade = (k: MarketKind): k is "long" | "short" => k === "long" || k === "short";
 /**

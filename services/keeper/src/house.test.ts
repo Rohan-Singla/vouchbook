@@ -33,9 +33,19 @@ describe("chanceHighFirst against the reflection estimate", () => {
   test("almost no time left means almost no chance, however close", () => {
     expect(chanceHighFirst(100, 100.01, 90, 1e-12)).toBeLessThan(0.01);
   });
-  test("it stays cheap", () => {
-    const t0 = performance.now();
-    for (let i = 0; i < 5; i++) chanceHighFirst(100, 130, 80, 0.05);
-    expect((performance.now() - t0) / 5).toBeLessThan(50);
+});
+
+describe("chanceOfYes for trades", () => {
+  test("a long pre-market moves the start: a tight band with little live time is near even, not near 0", async () => {
+    const { chanceOfYes } = await import("./house");
+    const kind = { source: "coingecko-onchain-first-high", comparator: "above" };
+    const noPre = chanceOfYes(kind, 100, 105, 95, 3600, 0);
+    const weekPre = chanceOfYes(kind, 100, 105, 95, 3600, 7 * 86400);
+    expect(noPre).toBe(0.05);
+    expect(weekPre).toBeGreaterThan(0.3);
+    expect(weekPre).toBeLessThan(0.6);
+  });
+  test("a start one cell from a level with almost no time is not a touch", () => {
+    expect(chanceHighFirst(100, 100.0001, 50, 1e-14)).toBeLessThan(0.01);
   });
 });

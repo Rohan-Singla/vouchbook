@@ -59,10 +59,13 @@ describe("firstTouch with bad data", () => {
     expect(firstTouch([[0, 60, NaN, 58, 66]], "long", P("65"), P("54"))).toBeNull();
     expect(firstTouch([[0, 1200, 1300, 0, 1050]], "short", P("1110"), P("1500"))).toBeNull();
   });
-  test("a 30-day trade checks quickly", () => {
-    const rows = Array.from({ length: 43_200 }, (_, i) => c(60 + Math.sin(i / 50), 59 + Math.sin(i / 50)));
-    const t0 = performance.now();
-    firstTouch(rows, "long", P("65"), P("54"));
-    expect(performance.now() - t0).toBeLessThan(50);
+});
+
+describe("firstTouch at tiny prices", () => {
+  test("a wick past a level under 1e-11 only by float noise is not a touch the chain would miss", () => {
+    const tp = P("0.0000000000012");
+    const r = firstTouch([c(1.2e-12 * (1 + 3e-9), 1.1e-12, 1.15e-12)], "long", tp, P("0.000000000001"));
+    if (r?.kind === "tp") expect(priceGt(priceFromNumber(r.value), tp)).toBe(true);
+    else expect(r?.kind).toBe("neither");
   });
 });

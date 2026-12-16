@@ -7,7 +7,7 @@ import { ShareLink } from "./share-link";
 import { fullTime, localInput, shortTime, usdNum } from "@/lib/format";
 import { useWallet } from "@/lib/wallet";
 import { submissionQuestion } from "@/lib/submission-text";
-import { byteLength, DEFAULT_MIN_TOTAL, fitBytes, isTrade, KIND_LABEL, MAX_QUOTE_BYTES, MIN_TOTALS, touchKind, tradeProblem, type MarketKind } from "@backtake/shared";
+import { byteLength, DEFAULT_MIN_TOTAL, fitBytes, isTrade, KIND_LABEL, MAX_QUOTE_BYTES, MIN_TOTALS, secondLineProblem, touchKind, type MarketKind } from "@backtake/shared";
 import { useXLogin } from "@/lib/x-login";
 
 interface Post {
@@ -134,6 +134,9 @@ export function SubmitForm() {
   const type = TYPES.find((t) => t.kind === kind)!;
   const marketKind = chainKind(kind);
   const trade = isTrade(marketKind);
+  // Shown under the second line once both lines are filled in, so a disabled Submit has a reason.
+  const secondProblem =
+    (marketKind === "range" || isTrade(marketKind)) && Number(above) > 0 && upper.trim() ? secondLineProblem(marketKind, above.trim(), upper) : null;
   const minLiq = touchKind(marketKind) ? MIN_LIQUIDITY_HIT : MIN_LIQUIDITY;
 
   const [side, setSide] = useState<"yes" | "no">("yes");
@@ -187,8 +190,7 @@ export function SubmitForm() {
     asset &&
     poolId &&
     Number(line) > 0 &&
-    (kind !== "range" || Number(upper) > Number(line)) &&
-    (!isTrade(marketKind) || !tradeProblem(marketKind, Number(line), Number(upper))) &&
+    ((marketKind !== "range" && !isTrade(marketKind)) || !secondLineProblem(marketKind, line, upper)) &&
     (kind !== "fear-greed" || (/^\d{1,2}$/.test(line) && Number(line) >= 1)) &&
     (kind !== "outperform" || pool?.coinId !== rival?.coinId) &&
     Number.isFinite(deadlineTs);
@@ -404,6 +406,7 @@ export function SubmitForm() {
                   placeholder={kind === "short" ? "75" : kind === "long" ? "60" : "75"}
                   className="num mt-2 w-full rounded-[4px] border border-rule bg-ink-2 px-3 py-2 text-sm outline-none focus:border-paper-3"
                 />
+                {secondProblem && <span className="mt-1 block text-xs text-fade">{secondProblem}</span>}
               </label>
             )}
             {kind === "fear-greed" ? (

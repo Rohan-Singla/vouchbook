@@ -19,7 +19,7 @@ import { BN } from "@anchor-lang/core";
 import type { PublicKey } from "@solana/web3.js";
 import { betOddsBps, mapAnchorError, type BetVaultAccount, type MarketAccount } from "@pm-amm/sdk";
 import { pg } from "@backtake/db";
-import { formatPrice, priceFromNumber, sourceFromChain, stopFromChain, MIN_LIVE_SECS_AT_LAUNCH, PM_AMM_PROGRAM_ID, type MarketKind } from "@backtake/shared";
+import { formatPrice, isTradeSource, priceFromNumber, sourceFromChain, stopFromChain, MIN_LIVE_SECS_AT_LAUNCH, PM_AMM_PROGRAM_ID, type MarketKind } from "@backtake/shared";
 import { connection, curator, pmAmm, registry, resolver } from "./env";
 import { forgetPages, observe, observeExtreme, observeFearGreed, observeRelative, observeTrade, publicEvidenceUrl, type TakeObserveResult } from "./price-source";
 import { openTake } from "./open-take";
@@ -200,7 +200,7 @@ async function stepOpen(id: number, take: TakeAccount, vault: BetVaultAccount, m
   // A trade can rest on the deadline's last minute (or on neither level trading), and CoinGecko can
   // publish that minute late or still be filling it in. Earlier minutes are settled, so waiting only
   // delays the record; it also keeps a long trade's many candle pages from being re-read each tick.
-  if ((source === "coingecko-onchain-first-high" || source === "coingecko-onchain-first-low") && now < deadline + TRADE_WAIT_SECS) return;
+  if (isTradeSource(source) && now < deadline + TRADE_WAIT_SECS) return;
   const obs = await observeTake(take, source).catch((e: unknown): { ok: false; reason: string } => ({ ok: false, reason: errMsg(e) }));
   if (!obs.ok) {
     if (now > deadline + (source === "coingecko-fear-greed" ? MAX_WAIT_FEAR_GREED_SECS : MAX_WAIT_SECS)) {
