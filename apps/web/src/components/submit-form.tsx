@@ -134,13 +134,13 @@ export function SubmitForm() {
   const type = TYPES.find((t) => t.kind === kind)!;
   const marketKind = chainKind(kind);
   const trade = isTrade(marketKind);
-  // Shown under the second line once both lines are filled in, so a disabled Submit has a reason.
-  const secondProblem =
-    (marketKind === "range" || isTrade(marketKind)) && Number(above) > 0 && upper.trim() ? secondLineProblem(marketKind, above.trim(), upper) : null;
   const minLiq = touchKind(marketKind) ? MIN_LIQUIDITY_HIT : MIN_LIQUIDITY;
 
   const [side, setSide] = useState<"yes" | "no">("yes");
   const [above, setAbove] = useState("");
+  // Shown under the second line once both lines are filled in, so a disabled Submit has a reason.
+  const secondProblem =
+    (marketKind === "range" || isTrade(marketKind)) && Number(above) > 0 && upper.trim() ? secondLineProblem(marketKind, above.trim(), upper) : null;
   const [deadline, setDeadline] = useState(() => localInput(Math.ceil((Date.now() / 1000 + 2 * 86400) / 3600) * 3600));
   const [challengeMins, setChallengeMins] = useState(360);
   const [windowMins, setWindowMins] = useState(5);
