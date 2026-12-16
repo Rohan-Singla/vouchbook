@@ -60,7 +60,7 @@ type Take = {
 const num = (p: Price) => Number(p.mantissa) * 10 ** p.expo;
 
 /** Standard normal CDF (Abramowitz and Stegun 7.1.26), plenty for a seed price. */
-function cdf(x: number) {
+export function cdf(x: number) {
   const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2);
   const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(x * x) / 2);
   return x >= 0 ? (1 + y) / 2 : (1 - y) / 2;
@@ -81,12 +81,12 @@ export function chanceHighFirst(spot: number, hi: number, lo: number, variance: 
   const MAX_STEPS = 40_000;
   const MAX_CELLS = 4_000;
   const dx = Math.max(Math.min(width / 20, Math.sqrt(variance) / 8), width / MAX_CELLS);
-  const steps = Math.round(variance / (dx * dx));
-  if (steps > MAX_STEPS) return (x - a) / width;
+  if (variance / (dx * dx) > MAX_STEPS) return (x - a) / width;
+  // Cells span the gap exactly, and the step count comes from that exact step. The start sits
+  // between two cells, split so the no-deadline answer, which is linear in log price, stays exact.
   const cells = Math.round(width / dx);
-  // Cells span the gap exactly; the start sits between two of them, split so the no-deadline
-  // answer, which is linear in log price, stays exact on any grid.
   const step = width / cells;
+  const steps = Math.round(variance / (step * step));
   const pos = (x - a) / step;
   const i0 = Math.floor(pos);
   let p = new Float64Array(cells + 1);

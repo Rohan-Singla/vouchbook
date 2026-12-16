@@ -6,7 +6,7 @@
 // or in the 60 minutes before it, the observation is unavailable and the take is not resolved.
 
 import { cached, redis, withDeadline } from "@backtake/db";
-import { priceFromNumber, priceGt, type Price } from "@backtake/shared";
+import { formatPrice, priceFromNumber, priceGt, type Price } from "@backtake/shared";
 import { createHash } from "node:crypto";
 
 export interface Observation {
@@ -164,6 +164,7 @@ async function minuteCandles(network: string, pool: string, fromTs: number, dead
   const key = process.env.COINGECKO_API_KEY;
   const bodies: string[] = [];
   const candles: { row: number[]; path: string }[] = [];
+  const seen = new Set<number>();
   let before = deadlineTs;
   // 1000 one-minute candles per page; enough pages to cover the whole live period (up to ~90 days).
   const pages = Math.ceil((deadlineTs - fromTs) / 60_000) + 1;
@@ -188,7 +189,11 @@ async function minuteCandles(network: string, pool: string, fromTs: number, dead
     bodies.push(raw);
     const rows: number[][] = JSON.parse(raw)?.data?.attributes?.ohlcv_list ?? [];
     if (!rows.length) break;
-    for (const r of rows) if (r[0] >= fromTs && r[0] < deadlineTs) candles.push({ row: r, path });
+    // A boundary candle can come back on two pages; the first (newer) page's copy is kept.
+    for (const r of rows) if (r[0] >= fromTs && r[0] < deadlineTs && !seen.has(r[0])) {
+      seen.add(r[0]);
+      candles.push({ row: r, path });
+    }
     before = Math.min(...rows.map((r) => r[0]));
   }
   candles.sort((a, b) => a.row[0] - b.row[0]);
@@ -217,41 +222,56 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
   return { ok: true, obs: { value: extreme, evidenceUrl: PUBLIC_BASE + decidingPath, evidenceHash: sha(read.rawBody), rawBody: read.rawBody } };
 }
 
-/** A candle with a missing, zero or infinite high, low or close is bad data, never a touch. */
-export const goodCandle = (r: number[]) => [r[2], r[3], r[4]].every((n) => typeof n === "number" && n > 0 && Number.isFinite(n));
+const good = (n: unknown): n is number => typeof n === "number" && n > 0 && Number.isFinite(n);
 
 /**
  * Which of a trade's two levels the candles (oldest first, [ts, open, high, low, close]) reach
  * first. A long's take profit is above and its stop below; a short's, the other way round. Both
  * are strict, like every line on the site. The value is what the keeper records (through
  * priceFromNumber) and the registry compares with the take profit: the deciding candle's high or
- * low, or the last close if neither level traded. Every comparison goes through that same
- * conversion, so what is decided here is what the chain decides; and since it never decreases, a
- * close that never beat the take profit cannot be recorded past it. `rows` must be goodCandle rows.
+ * low, or if neither level traded the last close, held inside that candle's range. A price within
+ * a hair of a level is compared through that same conversion, so what is decided here is what the
+ * chain decides. A missing, zero or infinite field is bad data: it is never a touch, and the
+ * candle's other fields still count.
  */
 export function firstTouch(rows: number[][], side: "long" | "short", takeProfit: Price, stop: Price):
   | { kind: "tp" | "stop" | "neither"; value: number; index: number }
   | { kind: "both"; index: number }
   | null {
-  const above = (n: number, level: Price) => priceGt(priceFromNumber(n), level);
-  const below = (n: number, level: Price) => priceGt(level, priceFromNumber(n));
+  const tpNum = Number(formatPrice(takeProfit));
+  const stopNum = Number(formatPrice(stop));
+  // Plain float comparison, except within 1e-9 of the level, where rounding could decide it.
+  const past = (n: number, level: Price, levelNum: number, dir: "above" | "below") => {
+    if (!good(n)) return false;
+    if (Math.abs(n - levelNum) > levelNum * 1e-9) return dir === "above" ? n > levelNum : n < levelNum;
+    const p = priceFromNumber(n);
+    return dir === "above" ? priceGt(p, level) : priceGt(level, p);
+  };
+  const [tpDir, stopDir] = side === "long" ? (["above", "below"] as const) : (["below", "above"] as const);
+  let last: { value: number; index: number } | null = null;
   for (let i = 0; i < rows.length; i++) {
-    const [, , high, low] = rows[i];
-    const tp = side === "long" ? above(high, takeProfit) : below(low, takeProfit);
-    const sl = side === "long" ? below(low, stop) : above(high, stop);
+    const [, , high, low, close] = rows[i];
+    const tpField = side === "long" ? high : low;
+    const stopField = side === "long" ? low : high;
+    const tp = past(tpField, takeProfit, tpNum, tpDir);
+    const sl = past(stopField, stop, stopNum, stopDir);
     if (tp && sl) return { kind: "both", index: i };
-    if (tp) return { kind: "tp", value: side === "long" ? high : low, index: i };
-    if (sl) return { kind: "stop", value: side === "long" ? low : high, index: i };
+    if (tp) return { kind: "tp", value: tpField, index: i };
+    if (sl) return { kind: "stop", value: stopField, index: i };
+    if (good(close)) {
+      // A close outside its own candle's range is bad data; never let it pass a level no wick did.
+      const bounded = side === "long" ? (good(high) ? Math.min(close, high) : close) : good(low) ? Math.max(close, low) : close;
+      last = { value: bounded, index: i };
+    }
   }
-  if (!rows.length) return null;
-  return { kind: "neither", value: rows[rows.length - 1][4], index: rows.length - 1 };
+  return last && { kind: "neither", ...last };
 }
 
 /** A posted trade: take profit before stop, over the live period. */
 export async function observeTrade(network: string, pool: string, fromTs: number, deadlineTs: number, side: "long" | "short", takeProfit: Price, stop: Price, now: number): Promise<TakeObserveResult> {
   const read = await minuteCandles(network, pool, fromTs, deadlineTs);
   if ("error" in read) return { ok: false, reason: read.error! };
-  const candles = read.candles.filter((c) => goodCandle(c.row));
+  const candles = read.candles;
   const hit = firstTouch(candles.map((c) => c.row), side, takeProfit, stop);
   if (!hit) return { ok: false, reason: "no trades between the end of the pre-market and the deadline" };
   const at = candles[hit.index];

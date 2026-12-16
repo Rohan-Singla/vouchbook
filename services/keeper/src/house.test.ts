@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chanceHighFirst } from "./house";
+import { cdf, chanceHighFirst } from "./house";
 
 describe("chanceHighFirst", () => {
   test("with lots of time it approaches the no-deadline answer, the log distance ratio", () => {
@@ -25,12 +25,6 @@ describe("chanceHighFirst", () => {
 
 describe("chanceHighFirst against the reflection estimate", () => {
   // With the other level far away, reaching a near level is the one-barrier touch: 2 * (1 - N(d)).
-  const cdf = (z: number) => 0.5 * (1 + erf(z / Math.SQRT2));
-  function erf(x: number) {
-    const t = 1 / (1 + 0.3275911 * Math.abs(x));
-    const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
-    return x >= 0 ? y : -y;
-  }
   test("a near level with a far stop and little time", () => {
     const variance = 0.8 ** 2 * (600 / (365 * 86400));
     const touch = 2 * (1 - cdf(Math.log(100.5 / 100) / Math.sqrt(variance)));

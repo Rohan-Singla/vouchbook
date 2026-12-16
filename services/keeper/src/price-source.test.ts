@@ -42,12 +42,22 @@ describe("firstTouch", () => {
   });
 });
 
-describe("goodCandle", () => {
-  test("a zero, missing or infinite price is bad data", async () => {
-    const { goodCandle } = await import("./price-source");
-    expect(goodCandle([0, 1, 2, 1, 1.5])).toBe(true);
-    expect(goodCandle([0, 1, 2, 0, 1.5])).toBe(false);
-    expect(goodCandle([0, 1, Infinity, 1, 1.5])).toBe(false);
-    expect(goodCandle([0, 1, 2, Number(null) || NaN, 1.5])).toBe(false);
+describe("firstTouch with bad data", () => {
+  test("a close outside its own candle is held inside the range, so it cannot pass the take profit", () => {
+    const r = firstTouch([[0, 60, 64, 58, 66]], "long", P("65"), P("54"));
+    expect(r).toEqual({ kind: "neither", value: 64, index: 0 });
+  });
+  test("one bad field does not hide a touch on another field", () => {
+    // Low 52 is below the stop although the close is missing; a later take profit must not win.
+    expect(firstTouch([[0, 56, 57, 52, NaN], c(66, 60)], "long", P("65"), P("54"))).toEqual({ kind: "stop", value: 52, index: 0 });
+  });
+  test("a zero or infinite price is never a touch", () => {
+    expect(firstTouch([[0, 60, Infinity, 0, 60]], "long", P("65"), P("54"))).toEqual({ kind: "neither", value: 60, index: 0 });
+  });
+  test("a 30-day trade checks quickly", () => {
+    const rows = Array.from({ length: 43_200 }, (_, i) => c(60 + Math.sin(i / 50), 59 + Math.sin(i / 50)));
+    const t0 = performance.now();
+    firstTouch(rows, "long", P("65"), P("54"));
+    expect(performance.now() - t0).toBeLessThan(50);
   });
 });
