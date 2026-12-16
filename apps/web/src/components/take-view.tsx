@@ -264,8 +264,8 @@ function Rules({ take }: { take: Take }) {
         {isTrade(take.kind) && (
           <li>
             If the stop trades first, or neither level trades by the deadline, it resolves No. If one candle crosses both, their order is unknown and the market is
-            refunded. Once a level is hit the answer is known, but the market still runs to its close. It follows this pool on CoinGecko, not the
-            trader&apos;s exchange.
+            voided: pre-market orders are refunded pro-rata, shares bought on the live market are not. Once a level is hit the answer is known, but the market
+            still runs to its close. It follows this pool on CoinGecko, not the trader&apos;s exchange.
           </li>
         )}
         <li>

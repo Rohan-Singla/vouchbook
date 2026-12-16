@@ -197,6 +197,9 @@ async function minuteCandles(network: string, pool: string, fromTs: number, dead
   return { candles, rawBody: bodies.join("\n") } as const;
 }
 
+/** A usable price: a finite number above zero. A missing, zero or infinite one is bad data. */
+const good = (n: unknown): n is number => typeof n === "number" && n > 0 && Number.isFinite(n);
+
 /**
  * Highest 1-minute high (or lowest low) of the pool from `fromTs` to `deadlineTs`, for "hits a
  * price" markets.
@@ -208,6 +211,8 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
   let decidingPath = "";
   for (const { row: r, path } of read.candles) {
     const v = which === "high" ? r[2] : r[3];
+    // A missing or bad value is skipped, not taken as the extreme.
+    if (!good(v)) continue;
     // Oldest first, so >= keeps the newest candle on a tie, as the newest-first scan did.
     if (extreme === null || (which === "high" ? v >= extreme : v <= extreme)) {
       extreme = v;
@@ -218,8 +223,6 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
   // The evidence link is the page holding the deciding candle; the hash covers every page read.
   return { ok: true, obs: { value: extreme, evidenceUrl: PUBLIC_BASE + decidingPath, evidenceHash: sha(read.rawBody), rawBody: read.rawBody } };
 }
-
-const good = (n: unknown): n is number => typeof n === "number" && n > 0 && Number.isFinite(n);
 
 /**
  * Which of a trade's two levels the candles (oldest first, [ts, open, high, low, close]) reach

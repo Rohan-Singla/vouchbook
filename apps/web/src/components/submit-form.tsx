@@ -530,7 +530,7 @@ export function SubmitForm() {
                 : kind === "outperform"
                   ? `Resolves on CoinGecko's aggregated prices at ${fullTime(deadlineTs)}.`
                   : trade
-                    ? `Resolves on which of the two levels ${pool?.name}'s one-minute candles on CoinGecko reach first, until ${fullTime(deadlineTs)}. Neither by then is No; a candle crossing both is refunded.`
+                    ? `Resolves on which of the two levels ${pool?.name}'s one-minute candles on CoinGecko reach first, until ${fullTime(deadlineTs)}. Neither by then is No; a candle crossing both voids the market (pre-market orders refunded, live shares not).`
                     : touchKind(marketKind)
                     ? `Resolves on every one-minute candle of ${pool?.name} on CoinGecko until ${fullTime(deadlineTs)}.`
                     : `Resolves on the ${windowMins}-minute average of ${pool?.name} on CoinGecko ending ${fullTime(deadlineTs)}.`}{" "}

@@ -156,7 +156,7 @@ export function PriceChart({ take }: { take: Take }) {
             {[g.lo, g.hi].map((v) => (
               <g key={v}>
                 <line x1={PAD.l} x2={W - PAD.r} y1={g.y(v)} y2={g.y(v)} className="stroke-rule" strokeWidth={1} />
-                {!(g.near && Math.abs(g.y(v) - g.y(threshold)) < 18) && (
+                {!(g.near && Math.abs(g.y(v) - g.y(threshold)) < 18) && !(g.stopNear && stop !== null && Math.abs(g.y(v) - g.y(stop)) < 18) && (
                   <text x={W - PAD.r + 8} y={g.y(v) + 4} className="fill-paper-3 font-mono text-[10px]">
                     {priceText(v)}
                   </text>
@@ -235,7 +235,7 @@ export function PriceChart({ take }: { take: Take }) {
 
       <figcaption className="label mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1">
         <span><CgLink /> on-chain candles · {range.timeframe === "minute" ? `${range.aggregate}-minute` : range.aggregate === 1 ? "hourly" : `${range.aggregate}-hour`} closes</span>
-        <span>{stop !== null ? tradeCaption(g?.near !== false, !!g?.stopNear) : g?.near === false ? `price line ${priceText(threshold)} is off this scale` : "dashed: price line · shaded: resolution window"}</span>
+        <span>{stop !== null ? (g ? tradeCaption(g.near, g.stopNear) : "") : g?.near === false ? `price line ${priceText(threshold)} is off this scale` : "dashed: price line · shaded: resolution window"}</span>
       </figcaption>
     </figure>
   );

@@ -22,7 +22,9 @@ $65, SL $54." The market asks whether the trade hits its take profit before its 
 - **Yes** if a one-minute candle trades strictly past the take profit before any candle trades
   strictly past the stop.
 - **No** if the stop comes first, or if neither level trades by the deadline.
-- **Refunded** if a single one-minute candle crosses both levels, since its order is unknown.
+- **Voided** if a single one-minute candle crosses both levels, since its order is unknown. The
+  keeper retries for a few hours in case CoinGecko corrects a bad print first. A void refunds
+  pre-market orders pro-rata; shares bought on the live market are not refunded.
 - Both levels must still be ahead of the price when the market opens, and, as with Hit price, the
   pool needs at least $500k of liquidity, because one wick can decide it.
 
