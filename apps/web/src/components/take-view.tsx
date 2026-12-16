@@ -2,7 +2,7 @@
 import { isAddress } from "@/lib/address";
 import { idOfSlug, marketPath } from "@/lib/market-path";
 import { claimText, sourceText } from "@/lib/market-text";
-import { CREATOR_CLAIM_DAYS, CREATOR_FEE_BPS, KIND_LABEL, creatorFeeOf, usesPool, yesRule } from "@backtake/shared";
+import { CREATOR_CLAIM_DAYS, CREATOR_FEE_BPS, KIND_LABEL, creatorFeeOf, isTrade, touchKind, usesPool, yesRule } from "@backtake/shared";
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { bytesToHex } from "@noble/hashes/utils";
@@ -212,7 +212,7 @@ function Timeline({ take }: { take: Take }) {
           ? "waiting for the day's index value"
           : take.kind === "outperform"
             ? "waiting for the final prices"
-            : take.kind === "hit-high" || take.kind === "hit-low" || take.kind === "long" || take.kind === "short"
+            : touchKind(take.kind)
               ? "checking every candle"
               : `${Math.round(take.windowSecs / 60)}-minute average price`, until: take.deadlineTs },
     { label: "Resolved", sub: "winners claim", until: Infinity },
@@ -261,7 +261,7 @@ function Rules({ take }: { take: Take }) {
         {(take.kind === "hit-high" || take.kind === "hit-low") && (
           <li>Once the price is hit the answer is known, but the market still runs to its close and resolves after the deadline.</li>
         )}
-        {(take.kind === "long" || take.kind === "short") && (
+        {isTrade(take.kind) && (
           <li>
             If the stop trades first, or neither level trades by the deadline, it resolves No. If one candle crosses both, their order is unknown and the market is
             refunded. Once a level is hit the answer is known, but the market still runs to its close. It follows this pool on CoinGecko, not the
@@ -314,7 +314,7 @@ function ContractTable({ take }: { take: Take }) {
       ? ([
           [
             "Settles on",
-            take.kind === "long" || take.kind === "short"
+            isTrade(take.kind)
               ? "The first one-minute candle from the end of the pre-market to the deadline that trades past the take profit or the stop"
               : take.kind === "hit-high" || take.kind === "hit-low"
               ? "The highest high (or lowest low) of every one-minute candle from the end of the pre-market to the deadline"

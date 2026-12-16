@@ -52,7 +52,21 @@ export function partsOf(kind: MarketKind): { source: PriceSource; comparator: Co
 }
 
 /** A posted trade: take profit (the line) against a stop. */
-export const isTrade = (k: MarketKind) => k === "long" || k === "short";
+export const isTrade = (k: MarketKind): k is "long" | "short" => k === "long" || k === "short";
+/**
+ * What is wrong with a trade's levels, or null. The stop must sit on the losing side of the take
+ * profit; with the current price, both must still be ahead of it, or the first candle decides.
+ */
+export function tradeProblem(kind: "long" | "short", takeProfit: number, stop: number, price?: number): string | null {
+  if (!(stop > 0) || !(takeProfit > 0)) return "the take profit and the stop must be positive numbers";
+  if (kind === "long" && !(stop < takeProfit)) return "a long's stop must be below its take profit";
+  if (kind === "short" && !(stop > takeProfit)) return "a short's stop must be above its take profit";
+  if (price === undefined) return null;
+  if (kind === "long" && !(takeProfit > price && stop < price)) return `a long needs its take profit above and its stop below the current price ($${price})`;
+  if (kind === "short" && !(takeProfit < price && stop > price)) return `a short needs its take profit below and its stop above the current price ($${price})`;
+  return null;
+}
+
 /** Decided by a single candle's wick, so it needs a much deeper pool than a deadline price. */
 export const touchKind = (k: MarketKind) => k === "hit-high" || k === "hit-low" || isTrade(k);
 

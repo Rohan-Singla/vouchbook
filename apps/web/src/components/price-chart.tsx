@@ -105,7 +105,9 @@ export function PriceChart({ take }: { take: Take }) {
                 <>
                   <span className={up ? "text-up" : "text-down"}>{changeText(change(closes))}</span> over {atDeadline ? "the 2h to the deadline" : range.label}
                   {" · "}
-                  {shown[1] > threshold ? "above" : "at or below"} the {priceText(threshold)} line
+                  {stop !== null
+                    ? `take profit ${priceText(threshold)} · stop ${priceText(stop)}`
+                    : `${shown[1] > threshold ? "above" : "at or below"} the ${priceText(threshold)} line`}
                 </>
               )
             ) : (
@@ -233,8 +235,15 @@ export function PriceChart({ take }: { take: Take }) {
 
       <figcaption className="label mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1">
         <span><CgLink /> on-chain candles · {range.timeframe === "minute" ? `${range.aggregate}-minute` : range.aggregate === 1 ? "hourly" : `${range.aggregate}-hour`} closes</span>
-        <span>{g?.near === false ? `price line ${priceText(threshold)} is off this scale` : stop !== null ? "dashed: take profit and stop" : "dashed: price line · shaded: resolution window"}</span>
+        <span>{stop !== null ? tradeCaption(g?.near !== false, !!g?.stopNear) : g?.near === false ? `price line ${priceText(threshold)} is off this scale` : "dashed: price line · shaded: resolution window"}</span>
       </figcaption>
     </figure>
   );
+}
+
+/** A trade chart's caption: which of its two levels are drawn. */
+function tradeCaption(tpShown: boolean, stopShown: boolean) {
+  const drawn = [tpShown && "take profit", stopShown && "stop"].filter(Boolean).join(" and ");
+  const off = !tpShown || !stopShown ? `${drawn ? "; " : ""}${!tpShown && !stopShown ? "both levels are" : "the other level is"} off this scale` : "";
+  return `${drawn ? `dashed: ${drawn}` : ""}${off} · shaded: after trading closes`;
 }

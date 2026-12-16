@@ -1,5 +1,5 @@
 import { bad } from "../lib/http";
-import { MAX_QUOTE_BYTES, MIN_LIVE_SECS_AT_LAUNCH, parsePrice } from "@backtake/shared";
+import { isTrade, MAX_QUOTE_BYTES, MIN_LIVE_SECS_AT_LAUNCH, parsePrice, tradeProblem } from "@backtake/shared";
 import { keeperSeenAt, reviewer } from "../lib/admin";
 import { getSubmission, listSubmissions, updateSubmission, type Submission } from "../lib/submissions";
 
@@ -55,8 +55,10 @@ export async function POST(req: Request) {
         if (kind === "outperform") return bad("an outperform market has no price line to edit");
         if (kind === "fear-greed" && !(/^\d{1,2}$/.test(line) && Number(line) >= 1)) return bad("the index level must be a whole number from 1 to 99");
         if (kind === "range" && !(Number(row.upper) > Number(line))) return bad(`the lower line must stay below the upper line (${row.upper})`);
-        if (kind === "long" && !(Number(row.upper) < Number(line))) return bad(`the take profit must stay above the stop (${row.upper})`);
-        if (kind === "short" && !(Number(row.upper) > Number(line))) return bad(`the take profit must stay below the stop (${row.upper})`);
+        if (isTrade(kind)) {
+          const problem = tradeProblem(kind, Number(line), Number(row.upper));
+          if (problem) return bad(`${problem} (the stop is ${row.upper})`);
+        }
         patch.above = line;
         edits.push(`price line ${row.above} to ${patch.above}`);
         // The creator confirmed the old line, not this one. Set even if it read false: a confirmation

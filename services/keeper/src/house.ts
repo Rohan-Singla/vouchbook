@@ -69,8 +69,9 @@ function cdf(x: number) {
 /**
  * The chance a driftless lognormal price starting at `spot` reaches `hi` before `lo`, within a
  * total variance of `variance` (log units). Worked on a symmetric random walk between the two
- * levels, with the step count capped so it stays cheap; with too little room for that, the levels
- * are close enough that one is all but sure to be hit, and the no-deadline answer is used.
+ * levels, with steps small next to both the gap and the deviation (sqrt(variance)) so near and far
+ * levels both come out right. When that would take too many steps, the time is long next to the
+ * gap, and the no-deadline answer (the start's position between the levels) is used.
  */
 export function chanceHighFirst(spot: number, hi: number, lo: number, variance: number): number {
   if (spot >= hi) return 1;
@@ -78,22 +79,25 @@ export function chanceHighFirst(spot: number, hi: number, lo: number, variance: 
   const [x, a, b] = [Math.log(spot), Math.log(lo), Math.log(hi)];
   const width = b - a;
   const MAX_STEPS = 40_000;
-  const cells = Math.min(200, Math.floor(width * Math.sqrt(MAX_STEPS / variance)));
-  if (cells < 10) return (x - a) / width;
-  const dx = width / cells;
+  const MAX_CELLS = 4_000;
+  const dx = Math.max(Math.min(width / 20, Math.sqrt(variance) / 8), width / MAX_CELLS);
   const steps = Math.round(variance / (dx * dx));
-  // The start sits between two cells; splitting it between them keeps a coarse grid exact for the
-  // no-deadline answer, which is linear in log price.
-  const pos = (x - a) / dx;
+  if (steps > MAX_STEPS) return (x - a) / width;
+  const cells = Math.round(width / dx);
+  // Cells span the gap exactly; the start sits between two of them, split so the no-deadline
+  // answer, which is linear in log price, stays exact on any grid.
+  const step = width / cells;
+  const pos = (x - a) / step;
   const i0 = Math.floor(pos);
   let p = new Float64Array(cells + 1);
+  let q = new Float64Array(cells + 1);
   p[i0] += 1 - (pos - i0);
-  p[i0 + 1] += pos - i0;
+  p[Math.min(cells, i0 + 1)] += pos - i0;
   let up = p[cells];
   p[0] = 0;
   p[cells] = 0;
   for (let n = 0; n < steps; n++) {
-    const q = new Float64Array(cells + 1);
+    q.fill(0);
     for (let i = 1; i < cells; i++) {
       if (!p[i]) continue;
       q[i - 1] += p[i] / 2;
@@ -102,7 +106,7 @@ export function chanceHighFirst(spot: number, hi: number, lo: number, variance: 
     up += q[cells];
     q[0] = 0;
     q[cells] = 0;
-    p = q;
+    [p, q] = [q, p];
   }
   return up;
 }

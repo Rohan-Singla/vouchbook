@@ -7,7 +7,7 @@ import { ShareLink } from "./share-link";
 import { fullTime, localInput, shortTime, usdNum } from "@/lib/format";
 import { useWallet } from "@/lib/wallet";
 import { submissionQuestion } from "@/lib/submission-text";
-import { byteLength, DEFAULT_MIN_TOTAL, fitBytes, isTrade, KIND_LABEL, MAX_QUOTE_BYTES, MIN_TOTALS, touchKind, type MarketKind } from "@backtake/shared";
+import { byteLength, DEFAULT_MIN_TOTAL, fitBytes, isTrade, KIND_LABEL, MAX_QUOTE_BYTES, MIN_TOTALS, touchKind, tradeProblem, type MarketKind } from "@backtake/shared";
 import { useXLogin } from "@/lib/x-login";
 
 interface Post {
@@ -186,8 +186,7 @@ export function SubmitForm() {
     poolId &&
     Number(line) > 0 &&
     (kind !== "range" || Number(upper) > Number(line)) &&
-    (kind !== "long" || (Number(upper) > 0 && Number(upper) < Number(line))) &&
-    (kind !== "short" || Number(upper) > Number(line)) &&
+    (!isTrade(chainKind(kind)) || !tradeProblem(chainKind(kind) as "long" | "short", Number(line), Number(upper))) &&
     (kind !== "fear-greed" || (/^\d{1,2}$/.test(line) && Number(line) >= 1)) &&
     (kind !== "outperform" || pool?.coinId !== rival?.coinId) &&
     Number.isFinite(deadlineTs);
@@ -527,7 +526,7 @@ export function SubmitForm() {
                   ? `Resolves on CoinGecko's aggregated prices at ${fullTime(deadlineTs)}.`
                   : isTrade(chainKind(kind))
                     ? `Resolves on which of the two levels ${pool?.name}'s one-minute candles on CoinGecko reach first, until ${fullTime(deadlineTs)}. Neither by then is No; a candle crossing both is refunded.`
-                    : kind === "hit-high" || kind === "hit-low"
+                    : touchKind(chainKind(kind))
                     ? `Resolves on every one-minute candle of ${pool?.name} on CoinGecko until ${fullTime(deadlineTs)}.`
                     : `Resolves on the ${windowMins}-minute average of ${pool?.name} on CoinGecko ending ${fullTime(deadlineTs)}.`}{" "}
               The pre-market runs for {CHALLENGE.find(([m]) => m === challengeMins)?.[1]} once it is listed, then it trades live.

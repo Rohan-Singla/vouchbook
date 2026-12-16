@@ -6,7 +6,7 @@
 
 import { BN } from "@anchor-lang/core";
 import { PublicKey } from "@solana/web3.js";
-import { MAX_LIVE_SECS, MIN_LIVE_SECS_AT_LAUNCH, isTrade, parsePrice, partsOf, sourceToChain, termsHash, termsQuestion, touchKind, usesPool, type MarketKind, type Price, type Terms } from "@backtake/shared";
+import { MAX_LIVE_SECS, MIN_LIVE_SECS_AT_LAUNCH, isTrade, parsePrice, partsOf, sourceToChain, termsHash, termsQuestion, touchKind, tradeProblem, usesPool, type MarketKind, type Price, type Terms } from "@backtake/shared";
 import { curator, fetchVault, pmAmm, registry, resolver } from "./env";
 import { configPda, priceToChain, takePda } from "./registry";
 import { poolInfo, publicEvidenceUrl } from "./price-source";
@@ -104,8 +104,8 @@ export function validateTake(i: OpenTakeInput, now = Math.floor(Date.now() / 100
     if (!i.upper) throw new Error("a trade needs a stop");
     stop = parsePrice(i.upper);
     if (stop.mantissa.toString().length > 8) throw new Error(`stop ${i.upper} has more than 8 significant digits`);
-    if (kind === "long" && !(Number(i.upper) < Number(i.above))) throw new Error("a long's stop must be below its take profit");
-    if (kind === "short" && !(Number(i.upper) > Number(i.above))) throw new Error("a short's stop must be above its take profit");
+    const problem = tradeProblem(kind, Number(i.above), Number(i.upper));
+    if (problem) throw new Error(problem);
   }
   // The resolver records the observed mean to 10 significant digits, so a threshold with more digits
   // than that would be decided by rounding rather than by the price.
@@ -143,15 +143,14 @@ export async function openTake(i: OpenTakeInput): Promise<OpenedTake> {
     if (kind === "hit-high" && !(Number(i.above) > pool.priceUsd)) throw new Error(`a hit line must be above the current price ($${pool.priceUsd})`);
     if (kind === "hit-low" && !(Number(i.above) < pool.priceUsd)) throw new Error(`a drop-to line must be below the current price ($${pool.priceUsd})`);
     // Same for a trade: both levels must still be ahead of the price.
-    const [tp, sl] = [Number(i.above), Number(i.upper)];
-    if (kind === "long" && !(tp > pool.priceUsd && sl < pool.priceUsd)) throw new Error(`a long needs its take profit above and its stop below the current price ($${pool.priceUsd})`);
-    if (kind === "short" && !(tp < pool.priceUsd && sl > pool.priceUsd)) throw new Error(`a short needs its take profit below and its stop above the current price ($${pool.priceUsd})`);
+    const problem = isTrade(kind) ? tradeProblem(kind, Number(i.above), Number(i.upper), pool.priceUsd) : null;
+    if (problem) throw new Error(problem);
   }
   const { source, comparator } = partsOf(kind);
 
   const tradingEndTarget = i.deadlineTs - i.windowSecs;
   const deadlineLabel = new Date(i.deadlineTs * 1000).toISOString().slice(5, 16).replace("T", " ");
-  const vaultName = `@${handle} ${i.asset}>${i.above} ${deadlineLabel}`.slice(0, 64);
+  const vaultName = (isTrade(kind) ? `@${handle} ${i.asset} ${kind} ${i.above}/${i.upper} ${deadlineLabel}` : `@${handle} ${i.asset}>${i.above} ${deadlineLabel}`).slice(0, 64);
 
   // 1. Bet vault. The chain stamps commit_end_ts / market_end_ts from its own clock, so read them
   // back and build the terms from what was actually created. The pool lookup above can take

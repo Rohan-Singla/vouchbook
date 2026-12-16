@@ -6,6 +6,7 @@
 // or in the 60 minutes before it, the observation is unavailable and the take is not resolved.
 
 import { cached, redis, withDeadline } from "@backtake/db";
+import { priceFromNumber, priceGt, type Price } from "@backtake/shared";
 import { createHash } from "node:crypto";
 
 export interface Observation {
@@ -121,6 +122,8 @@ const PUBLIC_MAIN = "https://api.coingecko.com/api/v3";
 // live in Valkey (shared by every keeper, kept across restarts) with a set per pool, so the keeper
 // can drop a pool's pages once its result is recorded (forgetPages). A day's TTL bounds the rest.
 const PAGE_TTL_SECS = 86400;
+/** How long after the deadline a trade waits for its last minute's candle before settling on "neither". */
+const NEITHER_WAIT_SECS = 600;
 const pageKey = (path: string) => `keeper:page:${path}`;
 const poolPagesKey = (pool: string) => `keeper:pages:${pool}`;
 const sha = (s: string) => new Uint8Array(createHash("sha256").update(s).digest());
@@ -203,7 +206,8 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
   let decidingPath = "";
   for (const { row: r, path } of read.candles) {
     const v = which === "high" ? r[2] : r[3];
-    if (extreme === null || (which === "high" ? v > extreme : v < extreme)) {
+    // Oldest first, so >= keeps the newest candle on a tie, as the newest-first scan did.
+    if (extreme === null || (which === "high" ? v >= extreme : v <= extreme)) {
       extreme = v;
       decidingPath = path;
     }
@@ -216,21 +220,22 @@ export async function observeExtreme(network: string, pool: string, fromTs: numb
 /**
  * Which of a trade's two levels the candles (oldest first, [ts, open, high, low, close]) reach
  * first. A long's take profit is above and its stop below; a short's, the other way round. Both
- * are strict, like every line on the site. The value is what the registry compares with the take
- * profit: the deciding candle's high or low, or the last close if neither level traded.
+ * are strict, like every line on the site. The value is what the keeper records (through
+ * priceFromNumber) and the registry compares with the take profit: the deciding candle's high or
+ * low, or the last close if neither level traded. Every comparison goes through that same
+ * conversion, so what is decided here is what the chain decides; and since it never decreases, a
+ * close that never beat the take profit cannot be recorded past it.
  */
-export function firstTouch(rows: number[][], side: "long" | "short", takeProfit: number, stop: number):
+export function firstTouch(rows: number[][], side: "long" | "short", takeProfit: Price, stop: Price):
   | { kind: "tp" | "stop" | "neither"; value: number; index: number }
   | { kind: "both"; index: number }
   | null {
-  // Compared at the 10 significant digits the registry is sent (priceFromNumber), so a wick a hair
-  // past a level never reads as a touch here and as the level itself on chain.
-  const r = (n: number) => Number(n.toPrecision(10));
+  const above = (n: number, level: Price) => n > 0 && priceGt(priceFromNumber(n), level);
+  const below = (n: number, level: Price) => !(n > 0) || priceGt(level, priceFromNumber(n));
   for (let i = 0; i < rows.length; i++) {
-    const high = r(rows[i][2]);
-    const low = r(rows[i][3]);
-    const tp = side === "long" ? high > takeProfit : low < takeProfit;
-    const sl = side === "long" ? low < stop : high > stop;
+    const [, , high, low] = rows[i];
+    const tp = side === "long" ? above(high, takeProfit) : below(low, takeProfit);
+    const sl = side === "long" ? below(low, stop) : above(high, stop);
     if (tp && sl) return { kind: "both", index: i };
     if (tp) return { kind: "tp", value: side === "long" ? high : low, index: i };
     if (sl) return { kind: "stop", value: side === "long" ? low : high, index: i };
@@ -240,12 +245,17 @@ export function firstTouch(rows: number[][], side: "long" | "short", takeProfit:
 }
 
 /** A posted trade: take profit before stop, over the live period. */
-export async function observeTrade(network: string, pool: string, fromTs: number, deadlineTs: number, side: "long" | "short", takeProfit: number, stop: number): Promise<TakeObserveResult> {
+export async function observeTrade(network: string, pool: string, fromTs: number, deadlineTs: number, side: "long" | "short", takeProfit: Price, stop: Price, now: number): Promise<TakeObserveResult> {
   const read = await minuteCandles(network, pool, fromTs, deadlineTs);
   if ("error" in read) return { ok: false, reason: read.error! };
   const hit = firstTouch(read.candles.map((c) => c.row), side, takeProfit, stop);
   if (!hit) return { ok: false, reason: "no trades between the end of the pre-market and the deadline" };
   const at = read.candles[hit.index];
+  // "Neither" is only known once the last minute is in: CoinGecko can publish it a little late, and
+  // it may hold the touch. A minute with no trades never gets a candle, so stop waiting after that.
+  if (hit.kind === "neither" && at.row[0] < deadlineTs - 60 && now < deadlineTs + NEITHER_WAIT_SECS) {
+    return { ok: false, reason: "waiting for the candle of the deadline's last minute" };
+  }
   if (hit.kind === "both") {
     return { ok: false, final: true, reason: `the ${new Date(at.row[0] * 1000).toISOString().slice(0, 16)} candle crossed both the take profit and the stop` };
   }

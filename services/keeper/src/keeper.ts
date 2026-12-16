@@ -265,7 +265,7 @@ async function observeTake(take: TakeAccount, source: ReturnType<typeof sourceFr
       const stop = stopFromChain(take.priceSource);
       if (!stop) return { ok: false, final: true, reason: "the trade has no stop on chain" };
       const side = source === "coingecko-onchain-first-high" ? "long" : "short";
-      return observeTrade(take.network, take.pool, from, deadline, side, Number(formatPrice(priceFromChain(take.threshold))), Number(formatPrice(stop)));
+      return observeTrade(take.network, take.pool, from, deadline, side, priceFromChain(take.threshold), stop, Math.floor(Date.now() / 1000));
     }
     default: {
       const r = await observe(take.network, take.pool, deadline, take.observationWindowSecs);
