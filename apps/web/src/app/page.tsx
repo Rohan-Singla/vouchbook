@@ -42,7 +42,7 @@ const STEPS = [
   ["A creator makes a call", "A price call from X, like “SOL above $70 by Friday”, is listed as a Yes/No market with a price line, a deadline and the exact pool that resolves it. The creator's words and the terms are written on-chain."],
   ["Back them or fade them", "In the pre-market, buy Back if you think the creator is right or Fade if not. Early orders set the opening odds. If they miss the market's minimum to go live or one side gets no orders, everyone is refunded."],
   ["It becomes a live market", "When the pre-market ends, its pool seeds a pm-AMM market. Anyone can buy or sell Yes and No shares until trading ends, and the odds move with every trade."],
-  ["CoinGecko resolves it", "At the deadline, CoinGecko data decides Yes or No: the average of the pool's 1-minute closes for most markets, or the high or low, two coins' moves, or the Fear & Greed index, depending on the type. The price and the evidence are recorded on-chain, and winners claim."],
+  ["CoinGecko resolves it", "At the deadline, CoinGecko data decides Yes or No: the average of the pool's 1-minute closes for most markets, or the high or low, which of a trade's take profit and stop trades first, two coins' moves, or the Fear & Greed index, depending on the type. The price and the evidence are recorded on-chain, and winners claim."],
 ];
 
 // The steps walk through the phase colours: listing, challenge, live market, settlement.
@@ -59,7 +59,7 @@ const LIMITS = [
   ["A speed limit per market", "Every trade is a swap against one pm-AMM pool, so a single market handles about 55 trades a second, and each trade is its own wallet transaction with a network fee. Different markets run in parallel."],
   ["Limited X data", "We read posts and profiles through X's free public embed pages, not the paid X API. They are rate limited, sometimes return nothing (follower counts show n/a), and can stop working without notice."],
   ["Thin markets", "A market is only as deep as its pre-market, and one wallet can meet the minimum alone."],
-  ["A fixed set of market types", "Above or below, up or down, range, hit, drop to, outperform and Fear & Greed. Free-form calls are not supported."],
+  ["A fixed set of market types", "Above or below, up or down, range, hit, drop to, outperform, Fear & Greed, and long or short trades. Free-form calls are not supported."],
 ];
 
 const NEXT = [
@@ -108,6 +108,11 @@ export default function Landing() {
             </a>
           </div>
           <p className="mt-4 text-xs text-paper-3">No wallet? Create one with your X account and get test mUSDC. Or connect Phantom, Solflare or Backpack set to devnet.</p>
+          <Link href="/create?kind=long" className="mt-5 inline-flex items-center gap-2 text-sm text-paper-2 hover:text-paper">
+            <span className="rounded-[3px] border border-gold px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-gold">New</span>
+            Trade markets: a posted long or short, Yes if the take profit trades before the stop
+            <span aria-hidden="true">&rarr;</span>
+          </Link>
         </div>
         <Rise delay={TIMING.featured} x={24} y={0} className="lg:col-span-5">
           <FeaturedMarket />
